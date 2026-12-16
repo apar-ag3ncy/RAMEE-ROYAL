@@ -1,0 +1,60 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { frameRoute, line, perspective, rad } from '../src/flight/projection.ts'
+import { nodes, route } from '../src/geo.ts'
+import { world } from '../src/flight/registration.ts'
+
+const view = { w: 390, h: 844, fov: 57, top: 63, bottom: 210, offsetX: 0, offsetY: -73.5 }
+test('pins, ground routes and live GPS agree with the Three.js camera through 360 degrees', () => {
+  for (const pitch of [25, 39, 57, 84])
+    for (const yaw of [0, 40, 90, 174, 214, 295, 359]) {
+      const p = { x: 14, z: -12, yaw, pitch, distance: 159 }
+      const project = perspective(view, p)
+      const camera = new PerspectiveCamera(view.fov, view.w / view.h, 0.65, 6700)
+      camera.setViewOffset(view.w, view.h, -view.offsetX, -view.offsetY, view.w, view.h)
+      const r = p.distance * Math.cos(pitch * rad)
+      camera.position.set(
+        p.x + r * Math.sin(yaw * rad),
+        p.distance * Math.sin(pitch * rad),
+        p.z + r * Math.cos(yaw * rad),
+      )
+      camera.lookAt(p.x, 0, p.z)
+      camera.updateMatrixWorld()
+      for (const point of Object.values(nodes))
+        for (const y of [0, 0.25, 13]) {
+          const [x, z] = world(point)
+          const xy = project(x, z, y)
+          if (xy.depth < 1) continue
+          const clip = new Vector3(x, y, z).project(camera)
+          assert.ok(Math.abs(xy.x - ((clip.x + 1) * view.w) / 2) < 0.001)
+          assert.ok(Math.abs(xy.y - ((1 - clip.y) * view.h) / 2) < 0.001)
+        }
+    }
+})
+test('live route points fit above the directions panel on small and large phones', () => {
+  for (const [w, h, bottom] of [
+    [320, 568, 192],
+    [390, 844, 210],
+    [430, 932, 226],
+  ]) {
+    const v = { ...view, w, h, bottom, offsetY: (view.top - bottom) / 2 }
+    for (const stop of Object.keys(nodes)) {
+      const walk = route([556, 235], stop).path.map(world)
+      const frame = frameRoute(v, walk)
+      assert.ok(frame.distance <= 800)
+      const screen = perspective(v, frame)
+      for (const p of walk) {
+        const { x, y } = screen(...p)
+        assert.ok(x >= 34 && y > v.top + 32 && x < w - 34 && y < h - bottom - 32)
+      }
+    }
+  }
+})
+test('the route disappears behind the camera without mirroring', () => {
+  const screen = perspective(view, { x: 0, z: 0, pitch: 25, yaw: 0, distance: 65 })
+  assert.equal(line([screen(0, 119), screen(-10, 150)]), '')
+  const clipped = line([screen(0, 0), screen(2, 116), screen(5, 14)])
+  assert.equal(clipped.split('M').length, 3)
+  assert.doesNotMatch(clipped, /NaN|Infinity/)
+})

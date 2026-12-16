@@ -1,0 +1,50 @@
+{
+  "sample": true,
+  "events": [
+    {
+      "id": "garden-yoga",
+      "title": "Morning yoga",
+      "description": "Start the day with gentle stretches and a guided breathing session on the grass.",
+      "placeId": "garden",
+      "venue": "Santorini Garden",
+      "time": "07:00",
+      "minutes": 45
+    },
+    {
+      "id": "poolside",
+      "title": "Poolside sessions",
+      "description": "Spend a slow afternoon by the water with a live acoustic set.",
+      "placeId": "pool",
+      "venue": "Infinity Pool",
+      "time": "15:30",
+      "minutes": 90
+    },
+    {
+      "id": "folk",
+      "title": "Folk at sunset",
+      "description": "Hear Rajasthani folk songs and watch a Ghoomar performance as the sun sets over the hills.",
+      "placeId": "lawn",
+      "venue": "Aravali Lawn",
+      "time": "17:30",
+      "minutes": 60
+    },
+    {
+      "id": "dinner",
+      "title": "A taste of Mewar",
+      "description": "Sample a vegetarian thali with seasonal curries, dal baati churma and local sweets.",
+      "placeId": "tanatan",
+      "venue": "Tanatan",
+      "time": "19:30",
+      "minutes": 120
+    },
+    {
+      "id": "dj",
+      "title": "After dark",
+      "description": "Join the DJ on the dance floor for a mix of Bollywood classics and house.",
+      "placeId": "radda",
+      "venue": "R-ADDA",
+      "time": "22:00",
+      "minutes": 105
+    }
+  ]
+}

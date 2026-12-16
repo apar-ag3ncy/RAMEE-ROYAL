@@ -1,0 +1,89 @@
+import { chromium, webkit } from 'playwright'
+import assert from 'node:assert/strict'
+const isWebKit = !!process.env.WEBKIT && process.env.RENDERER !== 'webgl'
+const browser = await (isWebKit ? webkit : chromium).launch({
+  executablePath: isWebKit ? process.env.WEBKIT : process.env.CHROMIUM,
+  args: isWebKit ? [] : ['--enable-unsafe-swiftshader'],
+})
+try {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: process.env.MOTION ? 'no-preference' : 'reduce',
+    geolocation: { latitude: 24.4941136, longitude: 73.654232, accuracy: 6 },
+    permissions: ['geolocation'],
+  })
+  const p = await context.newPage()
+  const errors = []
+  p.on('pageerror', (e) => {
+    console.log(e.message)
+    errors.push(e.message)
+  })
+  p.on('console', (e) => {
+    if (['error', 'warning'].includes(e.type())) console.log(e.text().slice(0, 250))
+  })
+  await p.clock.setFixedTime(new Date('2026-12-16T06:45:00Z'))
+  p.setDefaultTimeout(26000)
+  const tap = (name) => p.getByRole('button', { name, exact: true }).first().tap()
+  const shot = async (name) => {
+    await p.waitForTimeout(process.env.MOTION ? 1180 : 320)
+    await p.screenshot({
+      path: '/private/tmp/royal-m' + (isWebKit ? 'wk' : 'gl') + '-' + name + '.png',
+    })
+    console.log('saved', name)
+  }
+  const ready = () => p.locator('.model.loaded .world[data-renderer]').waitFor()
+  const coords = (id) => p.getByRole('button', { name: id, exact: true }).boundingBox()
+  await p.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173')
+  await ready()
+  console.log(
+    'first draw',
+    await p.locator('.world').getAttribute('data-renderer'),
+    await p.evaluate(() => Math.round(performance.now())),
+  )
+  assert.equal(await p.getByText(/flyover/i).count(), 0)
+  await shot('day')
+  await tap('Rotate right')
+  await shot('turn')
+  await tap('Change map tilt')
+  await shot('tilt')
+  await tap('Reset map, north up')
+  await p.waitForTimeout(process.env.MOTION ? 940 : 120)
+  await tap('Infinity Pool')
+  await shot('pool')
+  await tap('View route')
+  await shot('route')
+  await tap('End route')
+  await tap('Close place')
+  await tap('Map layers')
+  await tap('Night')
+  await tap('Close')
+  await ready()
+  await shot('night')
+  await tap('Locate me')
+  await tap('Use my location')
+  await p.getByRole('button', { name: 'Your live location' }).waitFor()
+  await shot('gps')
+  const here = await coords('Your live location')
+  assert.ok(Math.abs(here.x + here.width / 2 - 195) < 6, 'live fix should be centered')
+  await tap('Rotate left')
+  await shot('gps-turn')
+  await context.setGeolocation({ latitude: 24.4924038, longitude: 73.653819, accuracy: 11 })
+  await p.locator('.accuracy:has-text("11 m")').waitFor()
+  await shot('moved')
+  await tap('Explore')
+  await p.locator('.item').filter({ hasText: 'Reception' }).first().tap()
+  await tap('View route')
+  await shot('walk')
+  await tap('End route')
+  await tap('Close place')
+  await p.setViewportSize({ width: 320, height: 568 })
+  await shot('small')
+  await p.setViewportSize({ width: 339, height: 986 })
+  await shot('narrow')
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

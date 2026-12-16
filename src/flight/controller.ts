@@ -1,0 +1,277 @@
+import type { MapProps } from '../FlatMap'
+import { position, type Point } from '../geo'
+import { world } from './registration'
+import { createNavigation } from './navigation'
+import { frameRoute, overview, perspective, type Viewport } from './projection'
+import { overlay } from './overlay'
+import type { createWorld } from './engine'
+
+type Model = NonNullable<Awaited<ReturnType<typeof createWorld>>>
+const focusAngles: Record<string, number> = {
+  lobby: 212,
+  hall: 295,
+  cottages: 137,
+  wing: 296,
+  pool: 284,
+  fountain: 324,
+  lawn: 6,
+  gate: 175,
+}
+
+// Run the perspective camera, pins and GPS together, without re-rendering React
+// on each finger movement. Switching light sources only replaces the scene.
+export function mapController(surface: HTMLDivElement, initial: MapProps) {
+  const media = matchMedia('(prefers-reduced-motion: reduce)')
+  const paint = overlay(surface)
+  let state = initial,
+    model: Model | undefined
+  const reduced = () => !state.motion || media.matches
+  let disposed = false,
+    following = false,
+    manual = false,
+    dirty = true,
+    raf = 0,
+    timer = 0,
+    last = 0,
+    elapsed = 0,
+    settle = 0
+  let here: Point | undefined, destination: Point | undefined
+  let prevPose = '',
+    lastGesture = 0
+  let slowFrames = 0,
+    constrained = false
+  const v: Viewport = { w: 1, h: 1, fov: 57, offsetX: 0, offsetY: 0, top: 0, bottom: 0 }
+  let offset = 0
+  function measure() {
+    const rect = surface.getBoundingClientRect()
+    v.w = Math.max(1, rect.width)
+    v.h = Math.max(1, rect.height)
+    const style = getComputedStyle(surface)
+    const safeTop = parseFloat(style.paddingTop),
+      safeBottom = parseFloat(style.paddingBottom)
+    const detail = surface.parentElement!.querySelector<HTMLElement>('.detail')
+    v.top = safeTop + (state.active ? 46 : 60)
+    v.bottom = detail ? v.h - detail.offsetTop : safeBottom + (v.h <= 735 ? 72 : 86)
+    offset = state.active ? (v.top - v.bottom) / 2 : 0
+    // A slightly wider lens in landscape keeps both ends of longer walks in view.
+    v.fov = v.w > v.h ? 63 : 57
+  }
+  measure()
+  v.offsetY = offset
+  const nav = createNavigation(surface, overview(v), {
+    view: () => v,
+    wake,
+    reducedMotion: reduced,
+    onGesture() {
+      manual = true
+      following = false
+      lastGesture = performance.now()
+    },
+  })
+  function wake() {
+    if (disposed) return
+    dirty = true
+    if (!raf && !document.hidden) {
+      clearTimeout(timer)
+      raf = requestAnimationFrame(tick)
+    }
+  }
+  function tick(t: number) {
+    raf = 0
+    if (document.hidden) return
+    const dt = last ? Math.min(0.35, Math.max(0, (t - last) * 0.001)) : 0
+    last = t
+    // Preserve elapsed time for camera transitions even when an expensive
+    // frame misses multiple refreshes. Only clamp the decorative simulation.
+    if (model && !constrained && dt > 0) {
+      slowFrames = dt > 0.145 ? slowFrames + 1 : 0
+      constrained = slowFrames >= 3
+    }
+    const ambient = !constrained && !state.paused && !reduced() && !!model
+    if (ambient) elapsed += Math.min(0.09, dt)
+    const pose = nav.update(dt)
+    const damping = reduced() ? 1 : 1 - Math.exp(-dt * 11)
+    const approach = (a: number, b: number) => (Math.abs(b - a) < 0.05 ? b : a + (b - a) * damping)
+    v.offsetY = approach(v.offsetY, offset)
+    if (here && destination) {
+      here[0] = approach(here[0], destination[0])
+      here[1] = approach(here[1], destination[1])
+    }
+    const positionChanging =
+      here && destination && (here[0] !== destination[0] || here[1] !== destination[1])
+    const moving = nav.moving() || v.offsetY !== offset || !!positionChanging
+    const poseKey =
+      pose.x +
+      ' ' +
+      pose.z +
+      ' ' +
+      pose.pitch +
+      ' ' +
+      pose.yaw +
+      ' ' +
+      pose.distance +
+      ' ' +
+      v.offsetY
+    if (dirty || prevPose !== poseKey || positionChanging) {
+      paint(pose, v, state, here)
+      prevPose = poseKey
+      settle = model?.backend === 'webgpu' ? 4 : 1
+    }
+    dirty = false
+    if (moving) lastGesture = t
+    const quick = t - lastGesture < 155
+    if (model) model.draw(quick, constrained)
+    if (moving || quick || settle-- > 0) {
+      if (!raf) raf = requestAnimationFrame(tick)
+    } else if (ambient) {
+      // Let traffic and water move gently while the GPU rests between frames.
+      timer = window.setTimeout(() => {
+        raf = requestAnimationFrame(tick)
+      }, 48)
+    } else last = 0
+  }
+  const home = () => {
+    following = false
+    manual = false
+    nav.flyTo(overview(v), 0.68)
+  }
+  function locate(first = true) {
+    if (!state.fix) return
+    manual = false
+    following = true
+    const [x, z] = world(state.fix.point)
+    const pose = nav.getPose()
+    nav.flyTo(
+      {
+        x,
+        z,
+        ...(first
+          ? {
+              pitch: Math.max(57, pose.pitch),
+              distance: Math.min(pose.distance, Math.max(105, state.fix.accuracy * 5)),
+            }
+          : {}),
+      },
+      first ? 0.7 : 0.48,
+    )
+  }
+  function frame(instant = false) {
+    manual = false
+    if (state.active) {
+      following = false
+      const point = world(position(state.active.location))
+      if (state.track) {
+        const points = state.track.map(world)
+        points.push(point)
+        if (state.fix && state.origin === 'live') points.push(world(state.fix.point))
+        nav.flyTo(frameRoute(v, points), instant ? 0 : 0.7)
+      } else {
+        nav.flyTo(
+          {
+            x: point[0],
+            z: point[1],
+            distance: state.active.location === 'lawn' ? 126 : 106,
+            pitch: 38,
+            yaw: focusAngles[state.active.location] ?? nav.getPose().yaw,
+          },
+          instant ? 0 : 0.76,
+        )
+      }
+    } else if (following && state.fix) locate()
+    else nav.flyTo(overview(v), instant ? 0 : 0.78)
+  }
+  function sync(next: MapProps, first = false) {
+    const prev = state
+    state = next
+    const newFrame =
+      first ||
+      prev.active?.id !== next.active?.id ||
+      next.origin !== prev.origin ||
+      next.fitVersion !== prev.fitVersion
+    if (first || state.fix !== prev.fix) {
+      destination = state.fix ? world(state.fix.point) : undefined
+      if (
+        !destination ||
+        !here ||
+        Math.hypot(here[0] - destination[0], here[1] - destination[1]) > 40
+      )
+        here = destination && [...destination]
+      if (!state.fix) following = false
+      if (state.fix && !state.active && (first || !prev.fix || following))
+        locate(first || !prev.fix)
+    }
+    if (newFrame) {
+      measure()
+      if (!first || !state.fix || state.active) frame(first)
+    } else if (
+      state.track &&
+      state.origin === 'live' &&
+      state.fix !== prev.fix &&
+      !manual &&
+      destination
+    ) {
+      // Refit only when the guest walks outside the usable part of the route.
+      const p = perspective(v, nav.getPose())(...destination)
+      if (p.x < 30 || p.x > v.w - 30 || p.y < v.top + 35 || p.y > v.h - v.bottom - 35) frame()
+    }
+    wake()
+  }
+  sync(initial, true)
+  const ro = new ResizeObserver(() => {
+    const w = v.w,
+      h = v.h
+    measure()
+    if ((w !== v.w || h !== v.h) && !manual) frame(true)
+    wake()
+  })
+  ro.observe(surface)
+  const events = new AbortController()
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timer)
+      last = raf = 0
+      wake()
+    },
+    { signal: events.signal },
+  )
+  media.addEventListener('change', wake, { signal: events.signal })
+  return {
+    sync,
+    current: () => ({ pose: nav.getPose(), view: v, elapsed }),
+    setModel(value?: Model) {
+      model = value
+      slowFrames = 0
+      constrained = false
+      wake()
+    },
+    controls: {
+      home,
+      locate,
+      zoom(factor: number) {
+        manual = true
+        nav.zoom(factor)
+      },
+      rotate(angle: number) {
+        manual = true
+        nav.rotate(angle)
+      },
+      tilt() {
+        manual = true
+        const { pitch } = nav.getPose()
+        nav.flyTo({ pitch: pitch > 66 ? 47 : pitch > 34 ? 25 : 84 }, 0.5)
+      },
+    },
+    dispose() {
+      disposed = true
+      ro.disconnect()
+      events.abort()
+      clearTimeout(timer)
+      cancelAnimationFrame(raf)
+      nav.dispose()
+      const compass = surface.parentElement?.querySelector<HTMLElement>('.north')
+      if (compass) compass.style.removeProperty('transform')
+    },
+  }
+}
