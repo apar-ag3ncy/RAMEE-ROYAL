@@ -1,6 +1,8 @@
 # Interactive 3D resort map
 
-The guest interface opens directly on the map. The search field, time, compass and controls use translucent layers, fine white edges, background blur and soft highlights. Daylight uses cool white glass over deep ink #11161D. The night view uses smoked glass and white type. Blue #087FFF identifies the guest and active controls. The original emblem and wordmark are retired.
+The map opens across the resort pool with the guest wing to the right and the courtyard ahead. The upper corners hold a compass and Events. Search, map layers and location sit within thumb reach. Pan, zoom, tilt and rotate work directly on the scene. A compass tap restores north up.
+
+The controls use smoked glass over charcoal #171E20. Warm ivory text and champagne line icons pick up the colors of the stone, brass and evening lights. Blue #177BF1 identifies the guest’s live position. A fine leader connects each name to its landmark. The map shifts or hides secondary labels to keep the guest’s dot visible. A route preview clears the labels and keeps the name in the panel below the walk.
 
 The font stack starts with the [Apple system font](https://developer.apple.com/fonts/) on Apple devices and uses the local system face elsewhere. No Apple fonts are bundled. The glass effect uses CSS. The heading and controls stay outside the 3D scene so zooming does not scale their touch areas.
 

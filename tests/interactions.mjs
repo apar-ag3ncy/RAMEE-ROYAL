@@ -40,8 +40,11 @@ try {
   await shot('longroute')
   await tap('End route')
   await tap('Close place')
+  await tap('Search the resort')
   await tap('Saved')
   await wait('.result')
+  assert.equal(await p.locator('.result').count(), 1)
+  assert.match(await p.locator('.result .item').innerText(), /Infinity Pool/)
   await tap('Close')
   console.log('Saved and route OK')
   await tap('Events')
@@ -102,21 +105,24 @@ try {
   assert.equal(await p.locator('.you').count(), 0)
   await shot('outside')
   await tap('Cancel')
-  await tap('Map')
+  await tap('Reset map, north up')
   const art = () => p.locator('.pin[aria-label="Reception"]').getAttribute('style')
   await wait('.pin[aria-label="Reception"]')
   const base = await art()
-  await tap('Zoom in')
-  await p.waitForFunction(
-    (v) => document.querySelector('.pin[aria-label="Reception"]').getAttribute('style') !== v,
-    base,
-  )
-  assert.notEqual(await art(), base)
+  for (const key of ['=', '-', '=']) {
+    const before = await art()
+    await p.keyboard.press(key)
+    await p.waitForFunction(
+      (v) => document.querySelector('.pin[aria-label="Reception"]').getAttribute('style') !== v,
+      before,
+    )
+    assert.notEqual(await art(), before)
+  }
   await p.mouse.move(167, 301)
   await p.mouse.down()
   await p.mouse.move(155, 400, { steps: 8 })
   await p.mouse.up()
-  await tap('Map')
+  await tap('Reset map, north up')
   await p.waitForFunction(
     (v) => document.querySelector('.pin[aria-label="Reception"]').getAttribute('style') === v,
     base,

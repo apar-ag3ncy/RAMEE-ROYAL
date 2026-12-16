@@ -11,13 +11,14 @@ export type Viewport = {
   bottom: number
 }
 export const rad = Math.PI / 180
-export function overview(view: Viewport): MapPose {
+export function overview(view: Viewport, northUp = false): MapPose {
   const portrait = view.h >= view.w
   return {
     x: 0,
-    z: portrait ? 47 : 31,
-    yaw: 0,
-    pitch: portrait ? 39 : 38,
+    z: portrait ? 52 : 31,
+    // Look across the pool towards the courtyard until the guest asks for north.
+    yaw: northUp || !portrait ? 0 : -29,
+    pitch: portrait ? 35 : 38,
     distance: portrait ? Math.max(254, (view.h / view.w) * 115) : 350,
   }
 }
@@ -70,7 +71,7 @@ export function line(points: ScreenPoint[], closed = false) {
 }
 
 // Solve the perspective inequalities for each point, leaving room for
-// the live dot, the destination badge and the route card on small phones.
+// the live dot, the destination marker and the route card on small phones.
 export function frameRoute(v: Viewport, points: Point[]): MapPose {
   const xs = points.map((p) => p[0]),
     zs = points.map((p) => p[1])

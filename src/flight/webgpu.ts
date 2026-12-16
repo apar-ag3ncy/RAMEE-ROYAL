@@ -37,11 +37,11 @@ function sky(dusk: boolean): SkyFactory {
     const warmth = max(0, float(1).sub(abs(v.y).mul(4)))
     const r = distance(v, normalize(vec3(0.223, 0.071, 1)))
     const evening = col
-      .mul(vec3(0.49, 0.21, 0.56))
+      .mul(vec3(0.19, 0.23, 0.38))
       .mul(warmth.mul(0.74).add(0.26))
-      .add(vec3(0.009, 0.009, 0.072))
+      .add(vec3(0.005, 0.014, 0.03))
       .add(vec3(0.12, 0.022, 0.009).mul(exp(r.mul(-11))))
-    const daylight = col
+    const daylight = mix(col, vec3(0.59, 0.78, 0.92), 0.51)
       .add(vec3(0.6, 0.27, 0.082).mul(exp(r.mul(-18))))
       .add(vec3(0.6, 0.33, 0.1).mul(exp(r.mul(-41))))
     const light = dusk ? evening : mix(vec3(1, 0.976, 0.83), daylight, smoothstep(0.02, 0.022, r))

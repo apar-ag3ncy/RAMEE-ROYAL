@@ -40,7 +40,7 @@ try {
     await p.setViewportSize({ width, height: width === 320 ? 568 : 844 })
     await p.waitForTimeout(350)
     const credit = await p.locator('.attribution').boundingBox()
-    const gps = await p.locator('.locate').boundingBox()
+    const gps = await p.getByRole('button', { name: 'Locate me' }).boundingBox()
     assert.ok(credit.x + credit.width <= gps.x)
     await shot('sat' + width)
   }

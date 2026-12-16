@@ -3,10 +3,10 @@ import {
   ArrowUpRight,
   BellRinging,
   BellSimple,
+  BookmarkSimple,
   CalendarPlus,
   CaretRight,
   Check,
-  Heart,
   MagnifyingGlass,
   Phone,
   Play,
@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react'
 import { categories, desk, findPlace, places, type Place, type Category } from './places'
 import { downloadCalendar, type useEvents } from './events'
+import { VenueIcon } from './Wayfinding'
 
 export function Sheet({
   title,
@@ -99,84 +100,64 @@ const normalize = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[- &]/g, '')
+const aliases: Record<string, string> = {
+  fitness: 'Fitness Center',
+  tanatan: 'restaurant',
+  reception: 'lobby front desk',
+  imperial: 'banquet wedding hall',
+  games: 'kids',
+  lawn: 'aravalli lawn',
+}
 export function Directory({
   select,
   saved,
   toggle,
-  onlySaved,
-  showAll,
-  focusSearch,
 }: {
   select: (place: Place) => void
   saved: string[]
   toggle: (place: Place) => void
-  onlySaved: boolean
-  showAll: () => void
-  focusSearch: boolean
 }) {
   const [q, query] = useState('')
   const [category, setCategory] = useState<Category>('All')
-  const list = onlySaved
-    ? places.filter((p) => saved.includes(p.id))
-    : places.filter(
-        (p) =>
-          (category === 'All' || category === p.category) &&
-          normalize(
-            [
-              p.name,
-              p.area,
-              p.category,
-              p.about,
-              p.id,
-              p.id === 'fitness'
-                ? 'Fitness Center'
-                : p.id === 'tanatan'
-                  ? 'restaurant'
-                  : p.id === 'reception'
-                    ? 'lobby front desk'
-                    : p.id === 'imperial'
-                      ? 'banquet wedding hall'
-                      : p.id === 'games'
-                        ? 'kids'
-                        : p.id === 'lawn'
-                          ? 'aravalli lawn'
-                          : '',
-            ].join(' '),
-          ).includes(normalize(q)),
-      )
+  const text = normalize(q)
+  const list = places.filter((p) => {
+    const matches =
+      category === 'Saved' ? saved.includes(p.id) : category === 'All' || category === p.category
+    if (!matches || !text) return matches
+    return normalize([p.name, p.area, p.category, p.about, p.id, aliases[p.id]].join(' ')).includes(
+      text,
+    )
+  })
+  const emptySaved = category === 'Saved' && saved.length === 0
   return (
     <>
-      {!onlySaved && (
-        <>
-          <div className="field">
-            <MagnifyingGlass size={20} />
-            <input
-              data-search-focus={focusSearch || undefined}
-              aria-label="Search places"
-              placeholder="Search the resort"
-              value={q}
-              onChange={(e) => query(e.target.value)}
-            />
-            {q && (
-              <button aria-label="Clear search" onClick={() => query('')}>
-                <X />
-              </button>
-            )}
-          </div>
-          <div className="categories">
-            {categories.map((c) => (
-              <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>
-                {c}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <div className="field">
+        <MagnifyingGlass size={20} />
+        <input
+          data-search-focus
+          aria-label="Search places"
+          placeholder="Search the resort"
+          value={q}
+          onChange={(e) => query(e.target.value)}
+        />
+        {q && (
+          <button aria-label="Clear search" onClick={() => query('')}>
+            <X />
+          </button>
+        )}
+      </div>
+      <div className="categories">
+        {categories.map((c) => (
+          <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
       {list.map((p) => (
         <div className="result" key={p.id}>
           <button className="item" onClick={() => select(p)}>
-            <span className="spot" style={{ backgroundColor: p.color }}>
-              <p.symbol size={22} weight="fill" />
+            <span className="spot">
+              <VenueIcon place={p} size={22} />
             </span>
             <span>
               {p.name}
@@ -189,35 +170,30 @@ export function Directory({
             aria-pressed={saved.includes(p.id)}
             onClick={() => toggle(p)}
           >
-            <Heart weight={saved.includes(p.id) ? 'fill' : 'regular'} />
+            <BookmarkSimple weight={saved.includes(p.id) ? 'fill' : 'regular'} />
           </button>
         </div>
       ))}
       {!list.length && (
         <div className="empty">
-          {onlySaved ? (
+          {emptySaved ? (
             <>
-              <Heart size={36} />
+              <BookmarkSimple size={36} />
               <h3>No saved places yet</h3>
-              <p>Tap the heart on a place to keep it here on this phone.</p>
-              <button className="primary" onClick={showAll}>
-                Explore the resort
-              </button>
+              <p>Tap the bookmark beside a place to save it on this phone.</p>
             </>
           ) : (
-            <>
-              <h3>No matching places</h3>
-              <button
-                className="primary"
-                onClick={() => {
-                  query('')
-                  setCategory('All')
-                }}
-              >
-                Show all places
-              </button>
-            </>
+            <h3>No matching places</h3>
           )}
+          <button
+            className="primary"
+            onClick={() => {
+              query('')
+              setCategory('All')
+            }}
+          >
+            {emptySaved ? 'Explore the resort' : 'Show all places'}
+          </button>
         </div>
       )}
       <a className="text-action" href={desk}>
@@ -246,13 +222,11 @@ function dateLabel(t: number) {
 export function Events({
   data,
   select,
-  alerts,
 }: {
   data: ReturnType<typeof useEvents>
   select: (p: Place) => void
-  alerts: boolean
 }) {
-  const [only, setOnly] = useState(alerts && !!data.reminders.length)
+  const [only, setOnly] = useState(false)
   const list = data.events.filter((e) => !only || data.reminders.includes(e.id))
   return (
     <>
@@ -294,7 +268,7 @@ export function Events({
             <h3>{e.title}</h3>
             {p ? (
               <button className="venue" onClick={() => select(p)}>
-                <p.symbol weight="fill" />
+                <VenueIcon place={p} size={17} />
                 {p.name}
                 <CaretRight size={13} />
               </button>
@@ -463,10 +437,7 @@ export function Tour() {
       <a className="text-action" href={desk}>
         <Phone /> +91 294 266 9001
       </a>
-      <p className="note">
-        This guide uses approximate locations and representative photos. Videos play through
-        YouTube.
-      </p>
+      <p className="note">Map locations are approximate. Videos play through YouTube.</p>
     </>
   )
 }

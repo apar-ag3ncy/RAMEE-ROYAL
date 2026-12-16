@@ -1,3 +1,4 @@
+import { MapLabel } from './Wayfinding'
 import {
   forwardRef,
   useEffect,
@@ -99,18 +100,10 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
         <defs>
           <path id="ground-route" />
         </defs>
-        <use href="#ground-route" stroke="#151930ae" strokeWidth="11" />
-        <use href="#ground-route" stroke="white" strokeWidth="8" />
-        <use href="#ground-route" stroke="#0979f6" strokeWidth="5" />
-        <use
-          href="#ground-route"
-          className="dashes"
-          stroke="white"
-          strokeWidth="2.5"
-          strokeDasharray="1 13"
-        />
-        <circle r="6" fill="#0c284c" stroke="white" strokeWidth="3" />
-        <circle r="6" fill="#007aff" stroke="white" strokeWidth="3" />
+        <use href="#ground-route" stroke="#142425b8" strokeWidth="8" />
+        <use href="#ground-route" stroke="#ffe1a0" strokeWidth="4" />
+        <circle r="6" fill="#192529" stroke="#ffebc1" strokeWidth="3" />
+        <circle r="6" fill="#ffebc1" stroke="#192529" strokeWidth="2" />
       </svg>
       {places.map((p) => (
         <button
@@ -119,10 +112,7 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
           className={'pin' + (props.active === p ? ' focus-pin' : '')}
           onClick={() => props.select(p)}
         >
-          <span className="medal" style={{ '--tint': p.color } as React.CSSProperties}>
-            <p.symbol size={20} weight="fill" />
-          </span>
-          <span className="pin-label">{p.name}</span>
+          <MapLabel place={p} />
         </button>
       ))}
       {props.fix && (

@@ -16,7 +16,7 @@ The [official property gallery](https://www.rameehotels.com/ramee-royal-resort-s
 
 ## Illustrative photos
 
-The 960 × 600 WebP images under `public/places` illustrate amenity categories. They do not establish what Ramee’s venues look like or where they are. Replace them with approved resort photos for an accurate visual guide. The originals come from Unsplash under the [Unsplash License](https://unsplash.com/license).
+The previous design used 960 × 600 WebP images from `public/places` to illustrate amenity categories. The current guide omits them from the interface because they depict other locations. The originals come from Unsplash under the [Unsplash License](https://unsplash.com/license).
 
 | Local file | Source |
 | --- | --- |

@@ -26,6 +26,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
   let state = initial,
     model: Model | undefined
   const reduced = () => !state.motion || media.matches
+  let northUp = false
   let disposed = false,
     following = false,
     manual = false,
@@ -58,7 +59,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
   }
   measure()
   v.offsetY = offset
-  const nav = createNavigation(surface, overview(v), {
+  const nav = createNavigation(surface, overview(v, northUp), {
     view: () => v,
     wake,
     reducedMotion: reduced,
@@ -131,9 +132,10 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     } else last = 0
   }
   const home = () => {
+    northUp = true
     following = false
     manual = false
-    nav.flyTo(overview(v), 0.68)
+    nav.flyTo(overview(v, northUp), 0.68)
   }
   function locate(first = true) {
     if (!state.fix) return
@@ -178,7 +180,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
         )
       }
     } else if (following && state.fix) locate()
-    else nav.flyTo(overview(v), instant ? 0 : 0.78)
+    else nav.flyTo(overview(v, northUp), instant ? 0 : 0.78)
   }
   function sync(next: MapProps, first = false) {
     const prev = state

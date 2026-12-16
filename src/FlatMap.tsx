@@ -1,3 +1,5 @@
+import { MapLabel } from './Wayfinding'
+import { labelCenter, type VisibleLabel } from './labels'
 import { MapSurface } from './MapSurface'
 import {
   useEffect,
@@ -303,8 +305,8 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
     return [x + u * s, y + v * s]
   }
   const user = fix && screen(fix.point)
-  const taken: { px: number; py: number; r: number }[] = []
-  const markers = active ? [active] : labels ? places : []
+  const taken: VisibleLabel[] = []
+  const markers = track ? [] : active ? [active] : labels ? places : []
   const layer = night ? 'night' : 'day'
   // Round only the immediate corner of each bend, preserving the path endpoints.
   const routeLine = track
@@ -362,64 +364,46 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       </div>
       {track && (
         <svg className="path" width="100%" height="100%" aria-hidden>
-          <path d={routeLine} stroke="#201f22" strokeWidth="9" />
-          <path d={routeLine} stroke="#fff" strokeWidth="6" />
-          <path d={routeLine} stroke="#1489ff" strokeWidth="4" />
-          <path
-            d={routeLine}
-            className="dashes"
-            stroke="white"
-            strokeWidth="2.4"
-            strokeDasharray="1 13"
-          />
+          <path d={routeLine} stroke="#142425b8" strokeWidth="8" />
+          <path d={routeLine} stroke="#ffe1a0" strokeWidth="4" />
           <circle
             cx={screen(track[0])[0]}
             cy={screen(track[0])[1]}
             r="6"
-            fill="#113333"
-            stroke="#fff"
+            fill="#192529"
+            stroke="#ffebc1"
             strokeWidth="3"
           />
           <circle
             cx={screen(track.at(-1)!)[0]}
             cy={screen(track.at(-1)!)[1]}
             r="6"
-            fill="#007aff"
-            stroke="#fff"
-            strokeWidth="3"
+            fill="#ffebc1"
+            stroke="#192529"
+            strokeWidth="2"
           />
         </svg>
       )}
       {w > 0 &&
         markers.map((p) => {
           const [px, py] = screen(position(p.location))
-          const r = Math.max(23, p.name.length * 3.21)
-          const headerFloor = 73 + insets[0]
-          const lowerLimit = h - (h > 735 ? 173 : 157) - insets[1]
-          const occluded =
-            py < headerFloor ||
-            py > h - 110 ||
-            (px < 211 && py > lowerLimit) ||
-            (px > w - 83 && py > h - 295 && h > 610) ||
-            ((px < 130 || px > w - 95) && py < headerFloor + 55)
-          const overlaps = taken.some((t) => {
-            const dx = Math.abs(t.px - px),
-              dy = Math.abs(t.py - py)
-            if (dy > 54 || (dy > 39 && dx > 49)) return false
-            if (dy < 18) return dx < t.r + r + 5
-            return dx < (t.py < py ? t.r : r) + 22
-          })
+          const r = 23 + p.name.length * 3.25
+          const occluded = py < 100 + insets[0] || py > h - 120 - insets[1]
           if (
             !active &&
             ((p.rank === 3 && s < 1.46) ||
               (p.rank === 2 && s < 0.81) ||
-              px < 26 ||
-              px > w - 26 ||
-              occluded ||
-              overlaps)
+              (p.rank === 1 && s < 0.62) ||
+              px < 19 ||
+              px > w - 19 ||
+              occluded)
           )
             return null
-          taken.push({ px, py, r })
+          const center = active
+            ? clamp(px, r + 8, w - r - 8)
+            : labelCenter(px, py, r, w, taken, user ? { x: user[0], y: user[1] } : undefined)
+          if (center === null) return null
+          taken.push({ x: px, y: py, r, center })
           return (
             <button
               className={'pin' + (active ? ' focus-pin' : '')}
@@ -428,15 +412,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
               onClick={() => select(p)}
               aria-label={p.name}
             >
-              <span className="medal" style={{ '--tint': p.color } as React.CSSProperties}>
-                <p.symbol size={20} weight="fill" />
-              </span>
-              <span
-                className="pin-label"
-                style={{ marginLeft: 2 * (clamp(px, r + 4, w - r - 4) - px) }}
-              >
-                {p.name}
-              </span>
+              <MapLabel place={p} shift={center - px} />
             </button>
           )
         })}

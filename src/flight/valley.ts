@@ -121,8 +121,9 @@ export async function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFa
         vec2 uv=vec2(atan(v.x,v.z)/3.14159265+.70,0.123+asin(v.y)*1.93);
         vec3 sky=texture2D(skyMap,uv).rgb;
         float warmth=max(0.,1.-abs(v.y)*4.);
-        vec3 twilight=sky*vec3(.49,.21,.56)*(.26+.74*warmth)+vec3(.009,.009,.072);
+        vec3 twilight=sky*vec3(.19,.23,.38)*(.26+.74*warmth)+vec3(.005,.014,.03);
         float disk=distance(v,normalize(vec3(.223,.071,1.)));
+        sky=mix(sky,vec3(.59,.78,.92),.51);
         sky+=vec3(.6,.27,.082)*exp(-disk*18.)+vec3(.6,.33,.1)*exp(-disk*41.);
         sky=mix(sky,vec3(1.,.976,.83),1.-smoothstep(.020,.022,disk));
         twilight+=vec3(.12,.022,.009)*exp(-disk*11.);

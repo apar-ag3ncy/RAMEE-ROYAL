@@ -1,3 +1,4 @@
+import { labelCenter, type VisibleLabel } from '../labels'
 import type { MapProps } from '../FlatMap'
 import { position } from '../geo'
 import { places } from '../places'
@@ -7,7 +8,7 @@ import { line, perspective, type ScreenPoint, type Viewport } from './projection
 
 const pins = places.map((place) => {
   const [x, z] = world(position(place.location))
-  return { place, x, z, y: markerHeight(place.location), r: Math.max(23, place.name.length * 3.35) }
+  return { place, x, z, y: markerHeight(place.location) }
 })
 const ring = Array.from({ length: 48 }, (_, i) => [
   Math.cos((i * Math.PI) / 24),
@@ -27,7 +28,9 @@ export function overlay(frame: HTMLElement) {
   const route = frame.querySelector<SVGPathElement>('#ground-route')!
   const ends = frame.querySelectorAll<SVGCircleElement>('.path circle')
   const compass = frame.parentElement!.querySelector<HTMLElement>('.north')
-  const shown: { x: number; y: number; r: number }[] = []
+  // Measure once, before any per-frame writes.
+  const radii = buttons.map((button) => (button.lastElementChild as HTMLElement).offsetWidth / 2)
+  const shown: VisibleLabel[] = []
   function routeEnd(el: SVGCircleElement, p: ScreenPoint | undefined) {
     el.style.display = p && p.depth > 1 ? '' : 'none'
     if (p) {
@@ -63,12 +66,14 @@ export function overlay(frame: HTMLElement) {
     }
     shown.length = 0
     for (let i = 0; i < pins.length; i++) {
-      const { place, x, z, y, r } = pins[i]
+      const { place, x, z, y } = pins[i]
+      const r = radii[i]
       const el = buttons[i]
       if (
         active
-          ? place.id !== active.id
+          ? track || place.id !== active.id
           : !labels ||
+            (place.rank === 1 && p.distance > 225) ||
             (place.rank === 3 && p.distance > 111) ||
             (place.rank === 2 && p.distance > 202)
       ) {
@@ -76,48 +81,33 @@ export function overlay(frame: HTMLElement) {
         continue
       }
       const pt = screen(x, z, y)
-      const px = pt.x,
-        py = pt.y - (track ? 10 : 0)
-      const edge = active ? 3 : 22
-      const underControls =
-        py < v.top + 20 ||
-        py > h - v.bottom - 24 ||
-        (!active &&
-          (py > h - v.bottom - 88 ||
-            ((px < 135 || px > w - 90) && py < v.top + 68) ||
-            (px > w - 82 && py > h - v.bottom - 176) ||
-            (px < 221 && py > h - v.bottom - (fix ? 134 : 82))))
-      const collides = shown.some((t) => {
-        const dx = Math.abs(t.x - px),
-          dy = Math.abs(t.y - py)
-        if (dy > 56 || (dy > 39 && dx > 50)) return false
-        if (dy < 20) return dx < t.r + r + 6
-        return dx < (t.y < py ? t.r : r) + 23
-      })
+      const { x: px, y: py } = pt
+      const edge = active ? 3 : 19
+      const underControls = py < v.top + 40 || py > h - v.bottom - (fix && px > w - 150 ? 50 : 4)
       if (
         pt.depth <= 1 ||
         px < edge ||
         px > w - edge ||
         py < 0 ||
         py > h ||
-        (!active &&
-          (underControls ||
-            collides ||
-            (point &&
-              point.depth >= 1 &&
-              Math.abs(px - point.x) < 46 &&
-              Math.abs(py - point.y) < 46)))
+        (!active && underControls)
       ) {
         show(el, false)
         continue
       }
-      shown.push({ x: px, y: py, r })
+      const center = active
+        ? Math.min(w - r - 8, Math.max(r + 8, px))
+        : labelCenter(px, py, r, w, shown, point && point.depth >= 1 ? point : undefined)
+      if (center === null) {
+        show(el, false)
+        continue
+      }
+      shown.push({ x: px, y: py, center, r })
       // Leave the exact ground position unobstructed if the guest arrives at this venue.
       const lift = point && point.depth > 1 && Math.hypot(px - point.x, py - point.y) < 48 ? 59 : 0
       placeButton(el, px, py - lift)
       const label = el.lastElementChild as HTMLElement
-      label.style.transform =
-        'translateX(' + (Math.min(w - r - 6, Math.max(r + 6, px)) - px).toFixed(1) + 'px)'
+      label.style.transform = 'translateX(' + (center - px).toFixed(1) + 'px)'
     }
   }
 }

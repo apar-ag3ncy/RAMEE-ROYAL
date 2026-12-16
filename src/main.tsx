@@ -1,26 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  BellSimple,
-  CalendarDots,
-  Compass,
-  ArrowClockwise,
-  ArrowCounterClockwise,
-  Cube,
+  BookmarkSimple,
+  CalendarBlank,
   Crosshair,
-  Heart,
   MagnifyingGlass,
-  MapTrifold,
-  Minus,
-  MoonStars,
-  NavigationArrow,
   PersonSimpleWalk,
   Phone,
-  Plus,
   Stack,
-  Sun,
   X,
 } from '@phosphor-icons/react'
+import { WindRose, Locator } from './Wayfinding'
 import { makeSoundscape } from './flight/sound'
 import './style.css'
 import { ResortMap, type MapControls } from './Map'
@@ -28,24 +18,16 @@ import { gpsText, useGPS } from './gps'
 import { route } from './geo'
 import { desk, places, type Place } from './places'
 import { useEvents } from './events'
-import { Directory, Events, Layers, localTime, Sheet, Tour, type Theme } from './Sheets'
+import { Directory, Events, Layers, Sheet, Tour, type Theme } from './Sheets'
 
 const panels = {
   directory: 'Explore',
   events: 'Events',
-  alerts: 'Event alerts',
-  saved: 'Saved places',
   layers: 'Map view',
   tour: 'Resort tour',
   gps: 'My location',
 }
 type Panel = keyof typeof panels
-const nav = [
-  ['map', 'Map', MapTrifold],
-  ['directory', 'Explore', Compass],
-  ['events', 'Events', CalendarDots],
-  ['saved', 'Saved', Heart],
-] as const
 const origins = places.filter((p) => p.rank < 3)
 function read(key: string) {
   try {
@@ -89,10 +71,6 @@ function afterDark(now: number) {
 
 function App() {
   const map = useRef<MapControls>(null)
-  const [dockIndex, setDockIndex] = useState<number | null>(null)
-  const dockDrag = useRef<{ left: number; width: number; pointer: number; target: number } | null>(
-    null,
-  )
   const [fallback, setFallback] = useState(false)
   const sound = useRef<(() => void) | null>(null)
   const [audible, setAudible] = useState(false)
@@ -109,7 +87,6 @@ function App() {
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
-  const focusSearch = useRef(false)
   const [saved, setSaved] = useState(readSaved)
   const [toast, setToast] = useState('')
   const [seen, setSeen] = useState(read('royal.seen') || '')
@@ -132,13 +109,14 @@ function App() {
     setActive(undefined)
     setOrigin('')
     setPanel(null)
-    map.current?.home()
-  }, [])
+    // Closing a place already reframes the map. Only the compass resets north.
+    if (!active) map.current?.home()
+  }, [active])
   useEffect(() => {
     save('royal.theme', theme)
   }, [theme])
   useEffect(() => {
-    if (key && (panel === 'alerts' || panel === 'events')) {
+    if (key && panel === 'events') {
       setSeen(key)
       save('royal.seen', key)
     }
@@ -155,12 +133,14 @@ function App() {
   }, [])
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (panel) return
+      if (panel || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement)
+        return
       if (e.key === 'Escape') {
         if (origin) setOrigin('')
         else reset()
       }
       if (e.key === '+' || e.key === '=') map.current?.zoom(1.3)
+      if (e.key.toLowerCase() === 't') map.current?.tilt?.()
       if (e.key === '-') map.current?.zoom(1 / 1.3)
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
         map.current?.rotate?.(e.key === 'ArrowLeft' ? -35 : 35)
@@ -185,7 +165,6 @@ function App() {
     setToast('')
     setPanel(null)
     setOrigin('')
-    focusSearch.current = false
     setActive(p)
     setFitVersion((v) => v + 1)
   }
@@ -205,7 +184,6 @@ function App() {
   const layers = () => setPanel('layers')
   const closePanel = () => {
     if (panel === 'gps' && !gps.fix) stop()
-    focusSearch.current = false
     setPanel(null)
     setToast('')
   }
@@ -240,173 +218,43 @@ function App() {
           fix={gps.fix}
         />
         <div className="shade" />
-        <header className="hud">
-          <div className="topline">
-            {!active && (
-              <div className="glass searchbar">
-                <button
-                  className="search"
-                  onClick={() => {
-                    focusSearch.current = true
-                    setPanel('directory')
-                  }}
-                >
-                  <MagnifyingGlass weight="bold" size={20} />
-                  Search the resort
-                </button>
-                <button aria-label="Map layers" className="layers" onClick={layers}>
-                  <Stack size={22} />
-                </button>
-              </div>
-            )}
-            <button
-              className="glass round alarm"
-              aria-label="Event notifications"
-              onClick={() => setPanel('alerts')}
-            >
-              <BellSimple size={22} />
-              {key && key !== seen && <i />}
-            </button>
-          </div>
-          <button className="glass clock" aria-label="Map view and time of day" onClick={layers}>
-            {night ? <MoonStars weight="fill" /> : <Sun weight="fill" />}
-            {localTime(now)}
-          </button>
-        </header>
         <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
-          <span>N</span>
-          <svg viewBox="0 0 40 40" aria-hidden="true">
-            <circle
-              cx="20"
-              cy="20"
-              r="18"
-              stroke="white"
-              strokeOpacity=".6"
-              strokeDasharray="1 4.65"
-              fill="none"
-            />
-            <path d="M20 3L26 20H14Z" fill="#ff7364" />
-            <path d="M20 3L20 20H14Z" fill="#ff443b" />
-            <path d="M14 20H26L20 37Z" fill="#fff3dd" />
-            <path d="M20 37V20H14Z" fill="#c8cbc6" />
-          </svg>
+          <WindRose />
         </button>
         {!active && (
           <>
-            <div className="instruments">
-              <div className="zoom glass">
-                <button aria-label="Zoom in" onClick={() => map.current?.zoom(1.38)}>
-                  <Plus weight="bold" />
-                </button>
-                <button aria-label="Zoom out" onClick={() => map.current?.zoom(1 / 1.38)}>
-                  <Minus weight="bold" />
-                </button>
-              </div>
-              <button
-                className={'locate glass round' + (gps.fix ? ' tracking' : '')}
-                aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
-                onClick={locate}
-              >
-                {gps.status === 'waiting' ? (
-                  <i className="spinner" />
-                ) : (
-                  <NavigationArrow size={22} weight="fill" />
-                )}
-                <span>{gps.fix ? 'Recenter' : 'Locate me'}</span>
-              </button>
-            </div>
-            {!aerial && !fallback && (
-              <div className="orbit glass" role="group" aria-label="3D camera">
-                <button aria-label="Rotate left" onClick={() => map.current?.rotate?.(-40)}>
-                  <ArrowCounterClockwise weight="bold" />
-                </button>
-                <button aria-label="Change map tilt" onClick={() => map.current?.tilt?.()}>
-                  <Cube weight="duotone" /> Tilt
-                </button>
-                <button aria-label="Rotate right" onClick={() => map.current?.rotate?.(40)}>
-                  <ArrowClockwise weight="bold" />
-                </button>
-              </div>
-            )}
+            <button className="agenda glass" aria-label="Events" onClick={() => setPanel('events')}>
+              <CalendarBlank size={18} /> Events
+              {key && key !== seen && <i />}
+            </button>
             {gps.fix && (
               <button className="glass accuracy" onClick={() => setPanel('gps')}>
                 <i />
                 GPS ±{gps.fix.accuracy} m
               </button>
             )}
-            <nav
-              className="glass"
-              aria-label="Resort guide"
-              onPointerMove={(e) => {
-                const slide = dockDrag.current
-                if (!slide || e.pointerId !== slide.pointer) return
-                const to = Math.max(
-                  0,
-                  Math.min(
-                    nav.length - 1,
-                    Math.floor(((e.clientX - slide.left) / slide.width) * nav.length),
-                  ),
-                )
-                if (slide.target !== to) {
-                  slide.target = to
-                  setDockIndex(to)
-                }
-              }}
-              onPointerCancel={() => {
-                dockDrag.current = null
-                setDockIndex(null)
-              }}
-              onPointerUp={() => setDockIndex(null)}
-            >
-              <i
-                aria-hidden
-                className="dock-selection"
-                style={{
-                  transform:
-                    'translateX(' +
-                    100 *
-                      (dockIndex ??
-                        Math.max(
-                          0,
-                          nav.findIndex(([id]) => id === panel),
-                        )) +
-                    '%)',
-                }}
-              />
-              {nav.map(([id, label, Icon]) => (
+            <div className="controls">
+              <div className="glass searchbar">
                 <button
-                  key={id}
-                  aria-current={
-                    id ===
-                    (panel === 'directory' || panel === 'events' || panel === 'saved'
-                      ? panel
-                      : 'map')
-                      ? 'page'
-                      : undefined
-                  }
-                  onPointerDown={(e) => {
-                    if (!e.isPrimary || e.button !== 0) return
-                    const { left, width } = e.currentTarget.parentElement!.getBoundingClientRect()
-                    const target = nav.findIndex(([key]) => key === id)
-                    dockDrag.current = { left, width, pointer: e.pointerId, target }
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                    setDockIndex(target)
-                  }}
-                  onClick={(e) => {
-                    const next = e.detail && dockDrag.current ? nav[dockDrag.current.target][0] : id
-                    dockDrag.current = null
-                    if (next === 'map') reset()
-                    else setPanel(next)
-                  }}
+                  className="search"
+                  aria-label="Search the resort"
+                  onClick={() => setPanel('directory')}
                 >
-                  <Icon
-                    size={24}
-                    weight={id === (panel === null ? 'map' : panel) ? 'fill' : 'regular'}
-                  />
-                  <span>{label}</span>
+                  <MagnifyingGlass size={21} />
+                  Search the resort
                 </button>
-              ))}
-            </nav>
+                <button aria-label="Map layers" className="layers" onClick={layers}>
+                  <Stack size={22} />
+                </button>
+              </div>
+              <button
+                className={'locate round' + (gps.fix ? ' tracking' : '')}
+                aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
+                onClick={locate}
+              >
+                {gps.status === 'waiting' ? <i className="spinner" /> : <Locator />}
+              </button>
+            </div>
           </>
         )}
         {aerial && !satelliteReady && <span className="attribution">Loading satellite…</span>}
@@ -423,9 +271,6 @@ function App() {
         {active && (
           <section className="detail" aria-label="Place details">
             <div className="detail-top">
-              {!directions && (
-                <img src={'/places/' + active.photo + '.webp'} alt="Illustrative photo" />
-              )}
               <div>
                 <small className="eyebrow">{directions ? 'Route preview' : active.category}</small>
                 <h2>{active.name}</h2>
@@ -438,7 +283,7 @@ function App() {
                   aria-pressed={!!opened}
                   onClick={() => toggle(active)}
                 >
-                  <Heart weight={opened ? 'fill' : 'regular'} />
+                  <BookmarkSimple weight={opened ? 'fill' : 'regular'} />
                 </button>
               )}
               {directions && (
@@ -482,7 +327,7 @@ function App() {
                   </select>
                 </label>
                 <div className="walk">
-                  <PersonSimpleWalk weight="bold" />
+                  <PersonSimpleWalk />
                   {directions.gap > 25
                     ? 'Route from nearest path'
                     : directions.meters < 6
@@ -509,39 +354,18 @@ function App() {
                       setOrigin(gps.fix ? 'live' : defaultStart)
                     }}
                   >
-                    <PersonSimpleWalk weight="bold" /> View route
+                    <PersonSimpleWalk /> View route
                   </button>
-                  <button
-                    className="soft round"
-                    aria-label="Center on place"
-                    onClick={() => setFitVersion((v) => v + 1)}
-                  >
-                    <Crosshair />
-                  </button>
-                  <a aria-label="Call desk" className="soft round" href={desk}>
-                    <Phone />
-                  </a>
                 </div>
-                <small className="disclaimer">Approximate location · Illustrative photo</small>
+                <small className="disclaimer">Approximate map location</small>
               </>
             )}
           </section>
         )}
         {panel && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
-            {(panel === 'directory' || panel === 'saved') && (
-              <Directory
-                focusSearch={focusSearch.current}
-                select={select}
-                saved={saved}
-                toggle={toggle}
-                onlySaved={panel === 'saved'}
-                showAll={() => setPanel('directory')}
-              />
-            )}
-            {(panel === 'events' || panel === 'alerts') && (
-              <Events data={events} select={select} alerts={panel === 'alerts'} />
-            )}
+            {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
+            {panel === 'events' && <Events data={events} select={select} />}
             {panel === 'layers' && (
               <Layers
                 {...{
@@ -602,7 +426,7 @@ function App() {
                     </button>
                   ) : (
                     <button className="primary" disabled={gps.status === 'waiting'} onClick={start}>
-                      <NavigationArrow weight="fill" />
+                      <Locator />
                       {gps.status === 'idle'
                         ? 'Use my location'
                         : gps.status === 'waiting'

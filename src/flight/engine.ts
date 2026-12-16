@@ -78,7 +78,7 @@ export async function createWorld(
     )
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
-    const sun = new T.DirectionalLight(night ? 0x9aaeff : 0xffdfb0, night ? 0.97 : 2.65)
+    const sun = new T.DirectionalLight(night ? 0x94b6d6 : 0xffe3c5, night ? 0.97 : 2.97)
     sun.position.set(-297, 226, 84)
     sun.castShadow = true
     // The light's shadow settings apply to both WebGL and WebGPU.
@@ -97,12 +97,12 @@ export async function createWorld(
     sun.shadow.normalBias = 0.09
     sun.shadow.mapSize.set(2048, 2048)
     const ambient = new T.HemisphereLight(
-      night ? 0x889cfd : 0xe3f2ff,
-      night ? 0x796690 : 0xe7c4a1,
-      night ? 1.02 : 1.87,
+      night ? 0x92aec9 : 0xd7ecff,
+      night ? 0x75695f : 0xdac8b6,
+      night ? 1.02 : 1.66,
     )
     scene.add(sun, ambient)
-    scene.fog = new T.Fog(night ? 0x352e53 : 0xb77d77, 145, night ? 1630 : 1940)
+    scene.fog = new T.Fog(night ? 0x233842 : 0xbac9cc, 160, night ? 1630 : 1780)
 
     const { updateValley, leaves } = await environment(scene, night, gpuSky)
     if (disposed) {

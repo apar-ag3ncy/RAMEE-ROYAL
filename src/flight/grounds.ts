@@ -183,11 +183,22 @@ export function makeGrounds(
     radial(c, 0, 0, 0.7, '#140e0785')
     c.restore()
   }
-  const glow = (x: number, y: number, r: number, color = '#ff9325') => {
-    if (night) {
-      radial(emission, x, y, r, color + '88')
-      radial(emission, x, y, r * 0.38, '#ffd88292')
-    }
+  // Bake the falloff of shielded fixtures into the terrain light map. Taller
+  // lights spread across more of the road, with a less concentrated centre.
+  function glow(x: number, y: number, r: number, color = '#ffc388', yaw = 0, spread = 1) {
+    if (!night) return
+    emission.save()
+    emission.translate(x, y)
+    emission.rotate(-yaw)
+    emission.scale(spread, 1)
+    const spill = emission.createRadialGradient(0, 0, 0, 0, 0, r)
+    spill.addColorStop(0, color + 'b8')
+    spill.addColorStop(0.18, color + '9d')
+    spill.addColorStop(0.5, color + '52')
+    spill.addColorStop(1, color + '00')
+    emission.fillStyle = spill
+    emission.fillRect(-r, -r, r * 2, r * 2)
+    emission.restore()
   }
 
   // Ground cover uses large patches, fine grain and a separate emissive map.
@@ -210,7 +221,7 @@ export function makeGrounds(
   const campus = new Path2D(
     'M506 332L538 226L728 321L743 390L937 551L968 683L930 993L773 1064L733 1445L620 1442L422 1377L349 1180L260 1110L411 961L565 752L608 449Z',
   )
-  paint(c, campus, '#597736')
+  paint(c, campus, '#526d40')
   const road = (p: Path2D, w: number, base: string) => {
     line(c, p, w + 6, '#383927ac')
     line(c, p, w + 2.5, '#e9d7ae')
@@ -255,17 +266,19 @@ export function makeGrounds(
   line(c, highway, 9, '#4e6026')
   // Sandstone pavers and parking bays
   const pavers = canvas(72, 48)
-  pavers.fillStyle = '#f9e7bd'
+  pavers.fillStyle = '#a59a8a'
   pavers.fillRect(0, 0, 72, 48)
   for (let i = 0; i < 8; i++)
     for (let j = -1; j < 8; j++) {
       const u = j * 9 + (i % 2 ? 4.5 : 0),
         v = i * 6
-      pavers.fillStyle = pick(['#b3987c', '#bba58c', '#ceb59a', '#b5a18a', '#d1b898'])
+      pavers.fillStyle = pick(['#bca68f', '#bcab99', '#cab79f', '#b9ab9b', '#d1bea7'])
       pavers.fillRect(u, v, 8.54, 5.59)
-      pavers.fillStyle = '#795b4360'
+      pavers.fillStyle = '#79665552'
       pavers.fillRect(u, v + 5.1, 8.48, 0.56)
       pavers.fillRect(u, v, 0.53, 5.26)
+      pavers.fillStyle = '#fff5de5b'
+      pavers.fillRect(u + 0.53, v, 7.95, 0.52)
     }
   const tile = c.createPattern(pavers.canvas, 'repeat')!
   tile.setTransform(new DOMMatrix().rotate(-23.6).scale(0.49))
@@ -273,6 +286,19 @@ export function makeGrounds(
     'M606 567L622 442L495 390L551 232L609 263Q709 245 731 333L754 418L857 489L873 558L709 624Z',
   )
   paint(c, forecourt, tile)
+  // Larger patches of weathering break up the repeating joints in the stone.
+  c.save()
+  c.clip(forecourt)
+  for (const [x, y, r] of [
+    [557, 375, 87],
+    [635, 437, 76],
+    [718, 345, 41],
+    [677, 548, 63],
+  ]) {
+    radial(c, x, y, r, '#6356443a')
+    radial(c, x + r * 0.64, y - r * 0.25, r * 0.61, '#ede0ca3b')
+  }
+  c.restore()
   const entry = new Path2D(
     'M528 221L553 234Q611 289 659 291Q713 297 714 348L717 421Q651 468 624 560L686 591Q785 628 857 534',
   )
@@ -377,10 +403,10 @@ export function makeGrounds(
   const lawn = new Path2D(
     'M651 600C596 620 589 689 609 743C665 826 593 891 678 915C729 926 829 835 777 794C743 767 730 748 717 699Q706 613 651 600Z',
   )
-  paint(c, lawn, '#719232')
+  paint(c, lawn, '#628346')
   c.save()
   c.clip(lawn)
-  radial(c, 697, 746, 207, '#8fad41')
+  radial(c, 697, 746, 207, '#80a258')
   // Alternating lawn stripes and subtle variation in the grass sward.
   for (let j = 0; j < 117; j++)
     radial(
@@ -388,9 +414,9 @@ export function makeGrounds(
       between(592, 802),
       between(590, 931),
       between(6, 30),
-      pick(['#c1c25625', '#375d282f', '#76984020']),
+      pick(['#b7ae6728', '#365b392f', '#79934f20']),
     )
-  for (let x = 500; x < 960; x += 27) line(c, edge([x, 560], [x - 120, 945]), 13.5, '#e4fabe1d')
+  for (let x = 500; x < 960; x += 27) line(c, edge([x, 560], [x - 120, 945]), 13.5, '#e3edc716')
   for (let j = 0; j < 9200; j++) {
     c.fillStyle = pick(['#38562f58', '#f6ed7555', '#3648224a'])
     c.fillRect(between(592, 802), between(590, 931), 0.6, between(0.4, 1.4))
@@ -399,10 +425,10 @@ export function makeGrounds(
   line(c, lawn, 12, '#182c0421')
   c.restore()
   const southLawn = new Path2D('M441 1312L532 1238L597 1226Q536 1309 585 1400Q451 1372 441 1312Z')
-  paint(c, southLawn, '#789441')
-  radial(c, 524, 1322, 71, '#9ebe5abc')
+  paint(c, southLawn, '#6e8c50')
+  radial(c, 524, 1322, 71, '#90a86bbc')
   const eastLawn = new Path2D('M733 964L853 879Q889 945 772 968Z')
-  paint(c, eastLawn, '#8ba644')
+  paint(c, eastLawn, '#7c9558')
   line(c, eastLawn, 2, '#c2b288')
   const shadows: [number, number, number][] = [
     [744, 528, 119],
@@ -443,17 +469,17 @@ export function makeGrounds(
   c.restore()
   for (let i = 0; i < 4; i++)
     boxes.build(517 + i * 1.2, 1379 + i * 3, i * 0.24 + 0.12, 22, 0.24, 1.1, '#ebdecb', -0.43)
-  glow(512, 1331, 36, '#80b8ff')
+  glow(512, 1331, 31, '#e9d7be')
 
   const lamp = (x: number, y: number, h = 1.08) => {
     shadow(x, y, 2.3)
     columns.build(x, y, h / 2, 0.17, h, 0.17, '#392f24')
-    lights.build(x, y, h, 0.24, 0.22, 0.24, night ? '#fff1b5' : '#ead4a5')
+    lights.build(x, y, h, 0.24, 0.22, 0.24, night ? '#ffe6bb' : '#ead9ba')
     boxes.build(x, y, h + 0.132, 0.32, 0.055, 0.32, '#544533')
     if (night) {
-      glow(x, y, 18)
-      halos.build(x, y, h + 0.15, 3.3, 3.3, 1, '#ff9c22', 0, -pi * 0.5)
-      halos.build(x, y, h + 0.15, 3.3, 3.3, 1, '#ff9c22', 0, 0)
+      glow(x, y, 15 * Math.sqrt(h))
+      halos.build(x, y, h, 2.35, 2.35, 1, '#ca945d', 0, -pi * 0.5)
+      halos.build(x, y, h, 2.2, 1.72, 1, '#ac7948', 0, 0)
     }
   }
   const inner: XY[] = [
@@ -563,7 +589,7 @@ export function makeGrounds(
         night ? '#fff5ce' : '#dacbaa',
         -0.423,
       )
-      if (night) glow(x + d * 18, y + d * 8, 33)
+      glow(x + d * 18, y + d * 8, 38, '#c9b69d', -0.423, 0.68)
     }
   }
 
@@ -629,8 +655,8 @@ export function makeGrounds(
     if (i % 9 === 0) {
       const u = x - (0.98 * dy) / len,
         v = y + (0.98 * dx) / len
-      lights.build(u, v, 0.138, 0.028, 0.049, 0.36, night ? '#acfbff' : '#93b6bc', a)
-      if (night) halos.build(u, v, 0.17, 2.7, 2.7, 1, '#46cef9', 0, -pi * 0.5)
+      lights.build(u, v, 0.138, 0.028, 0.049, 0.36, night ? '#c6f2f7' : '#93b6bc', a)
+      if (night) halos.build(u, v, 0.17, 2.7, 2.7, 1, '#63b9d2', 0, -pi * 0.5)
     }
   })
   const waterGeometry = new THREE.ShapeGeometry(
@@ -767,7 +793,7 @@ export function makeGrounds(
         0.5,
       )
     }
-    glow(x, y, 16, '#68e7ff')
+    glow(x, y, 16, '#93c9d9', a, 0.78)
   })
   umbrellas.flush()
 
@@ -802,7 +828,7 @@ export function makeGrounds(
   const flowers = canvas(256, 256)
   flowers.drawImage(leaves.canvas, 0, 0)
   flowers.globalCompositeOperation = 'source-atop'
-  flowers.fillStyle = '#325824ba'
+  flowers.fillStyle = '#39563cbf'
   flowers.fillRect(0, 0, 256, 256)
   for (let i = 0; i < 66; i++) {
     const x = rand() * 256,
@@ -813,7 +839,7 @@ export function makeGrounds(
       paint(
         flowers,
         circle(u, v, between(2.2, 6)),
-        pick(['#f46597', '#c21950', '#fc9bac', '#d42c76']),
+        pick(['#bf6378', '#813944', '#d39391', '#aa536f']),
       )
       flowers.fillStyle = '#fdddb3'
       flowers.fillRect(u, v, 1.5, 1.7)
@@ -828,15 +854,13 @@ export function makeGrounds(
       side: THREE.DoubleSide,
     }),
   )
-  const green = ['#b5c89b', '#e0d678', '#daedae', '#aacfbd', '#c4d697', '#efe9ad']
+  const green = ['#bfccb2', '#d9d4a3', '#d5e3bb', '#adc4b7', '#cacfa6', '#e6dbb9']
+  const bracts = ['#f7d6c9', '#eddde5', '#eee7da', '#e5c9bc']
   function bush(x: number, y: number, d: number, h: number, shade: string) {
     const a = rand() * pi
-    const bloom =
-      shade === '#f54c7e' || shade === '#ed4276' || shade === '#ff5384' || shade === '#e73173'
-    const batch = bloom ? flowering : crowns
-    const color = bloom ? '#fffbed' : shade
-    for (let i = 0; i < 3; i++) batch.build(x, y, h, d, d, 1, color, a + (i * 2 * pi) / 3, -0.61)
-    batch.build(x, y, h + 0.19 * d, d, d, 1, color, a, -pi * 0.5)
+    const batch = bracts.includes(shade) ? flowering : crowns
+    for (let i = 0; i < 3; i++) batch.build(x, y, h, d, d, 1, shade, a + (i * 2 * pi) / 3, -0.61)
+    batch.build(x, y, h + 0.19 * d, d, d, 1, shade, a, -pi * 0.5)
     shadow(x, y, Math.max(3, d * 2.77))
   }
   function tree(x: number, y: number, h: number) {
@@ -867,10 +891,18 @@ export function makeGrounds(
     line(bark, scar, 1.4, '#deb480a9')
     bark.restore()
   }
+  // Reuse the bark texture for raking amber light. The highlights follow
+  // each trunk's silhouette and retain the shadows between its growth rings.
+  const barkMap = texture(bark)
   const trunks = batches(
     group,
     new THREE.CylinderGeometry(0.35, 0.5, 1, 9, 1, true),
-    new THREE.MeshLambertMaterial({ map: texture(bark) }),
+    new THREE.MeshLambertMaterial({
+      map: barkMap,
+      emissiveMap: night ? barkMap : null,
+      emissive: night ? 0xffc186 : 0,
+      emissiveIntensity: 0.48,
+    }),
   )
   const frond = canvas(96, 256)
   line(frond, edge([48, 0], [48, 256]), 3, '#c3c999')
@@ -915,22 +947,18 @@ export function makeGrounds(
         between(1.22, 1.8),
         size,
         i > 9
-          ? pick(['#b3d94f', '#a7cb55', '#bad362'])
-          : pick(['#679547', '#537c35', '#78a148', '#618847']),
+          ? pick(['#a7c36a', '#9ab868', '#b0c67c'])
+          : pick(['#6c8953', '#547344', '#759451', '#5f8053']),
         a + i * 2.4,
         i > 9 ? between(-0.87, -0.54) : between(0.025, 0.35),
       )
     }
     if (night) {
-      const tint = ((x * 53 + y * 35) | 0) % 5 < 2 ? '#ff3492' : '#86d957'
-      radial(emission, x, y, 17, tint + 'b5')
-      radial(emission, x, y, 6, '#fffce4c2')
-      halos.build(x, y, h * 0.48, 1.85, h * 0.89, 1, tint, 0, 0)
-      halos.build(x, y, h * 0.48, 1.85, h * 0.89, 1, tint, pi / 2, 0)
-      if (tint === '#ff3492') {
-        halos.build(x, y, h - 0.41, 4, 3, 1, '#ee3f80', 0, -1.5)
-        halos.build(x, y, h - 0.42, 3.7, 2.8, 1, '#fa418a', 1.47, -0.4)
-      }
+      const offset = 1.65
+      const u = x + Math.sin(a) * offset,
+        v = y + Math.cos(a) * offset
+      glow(u, v, 12, '#e8b578', a, 0.76)
+      halos.build(u, v, 0.16, 1.5, 1.5, 1, '#b7814c', 0, -pi * 0.5)
     }
   }
   for (const path of [perimeter, approach, west, inner, east]) {
@@ -944,7 +972,7 @@ export function makeGrounds(
         y,
         between(1.55, 2.45),
         0.78,
-        rand() < 0.28 ? pick(['#ff5384', '#e73173', '#ffc536']) : pick(green),
+        rand() < 0.28 ? pick([bracts[0], bracts[1], '#c6b57d']) : pick(green),
       )
     })
   }
@@ -979,7 +1007,7 @@ export function makeGrounds(
     for (let j = 0; j < 31; j++) {
       const x = ax + j * 4.17,
         y = ay - j * 1.82
-      bush(x, y, 1.85, 0.6, j % 6 === 0 ? '#eb3761' : pick(green))
+      bush(x, y, 1.85, 0.6, j % 6 === 0 ? bracts[0] : pick(green))
       if (j === 2 || j === 28) palm(x, y, 5.1)
     }
   }
@@ -1075,14 +1103,11 @@ export function makeGrounds(
     along(bed, 6, (x, y, a, i) => {
       boxes.build(x, y, 0.19, 2.12, 0.38, 1.62, '#d9c4a0', a)
       boxes.build(x, y, 0.386, 1.89, 0.052, 1.59, '#503422', a)
-      bush(x, y, 2.38, 0.96, i % 4 < 2 ? pick(['#f54c7e', '#ed4276', '#f39c32']) : pick(green))
+      bush(x, y, 2.38, 0.96, i % 4 < 2 ? pick([bracts[2], bracts[3], '#c4ad77']) : pick(green))
       if (i % 7 === 0) lamp(x, y, 1.16)
       if (i % 6 === 1 && index !== 10 && index !== 12 && index !== 13)
         palm(x, y, between(3.8, 5.65))
-      if (night && i % 3 === 0) {
-        radial(emission, x, y, 15, '#ff3f8469')
-        halos.build(x, y, 1.8, 3, 3, 1, '#d62966', 0, -1.5)
-      }
+      if (night && i % 3 === 0) glow(x, y, 16, '#cf9d68', a + pi / 2, 0.62)
     })
   }
   for (const [x, y] of [
@@ -1106,7 +1131,7 @@ export function makeGrounds(
     [604, 1242],
   ]) {
     lamp(x, y, 1.55)
-    bush(x, y, 2.7, 0.73, '#95ba52')
+    bush(x, y, 2.7, 0.73, '#a4b889')
   }
   // Steeper tree-covered margins of the site.
   for (const [x, y, w, h, n] of [
@@ -1147,9 +1172,10 @@ export function makeGrounds(
     [532, 1098, 56],
     [417, 1132, 58],
   ]) {
-    if (night) radial(emission, x, y, r, '#ff9a323b')
+    if (night) radial(emission, x, y, r, '#efbb8543')
   }
-  for (let i = 0; i < 13; i++) glow(668 - i * 5.4, 1010 + i * 32, 41)
+  // Pools of light project out from the guest balconies onto the footpath.
+  for (let i = 0; i < 13; i++) glow(668 - i * 5.4, 1010 + i * 32, 32, '#ecc194', -0.17, 0.79)
   for (let i = 0; i < 18; i++)
     glow(741 + 85 * Math.cos((i * pi) / 9), 529 + 85 * Math.sin((i * pi) / 9), 22)
 
@@ -1167,6 +1193,15 @@ export function makeGrounds(
     data[i + 2] += delta
   }
   c.putImageData(pixels, 0, 0)
+  if (night) {
+    // Modulate the light by surface colour and contact shadows, retaining
+    // grout, planting and paving details even near overlapping fixtures.
+    emission.save()
+    emission.globalCompositeOperation = 'multiply'
+    emission.globalAlpha = 0.4
+    emission.drawImage(c.canvas, 0, 0, W, H)
+    emission.restore()
+  }
   for (const ctx of night ? [c, emission] : [c]) {
     ctx.globalCompositeOperation = 'destination-in'
     for (const vertical of [true, false]) {
@@ -1187,9 +1222,9 @@ export function makeGrounds(
       map: texture(c),
       aoMap: surfaceGrain(),
       aoMapIntensity: 0.74,
-      emissive: night ? 0xffeaca : 0,
+      emissive: night ? 0xfff3e1 : 0,
       emissiveMap: night ? texture(emission) : null,
-      emissiveIntensity: 1.42,
+      emissiveIntensity: 1.26,
       transparent: true,
       depthWrite: true,
       alphaTest: 0.002,
