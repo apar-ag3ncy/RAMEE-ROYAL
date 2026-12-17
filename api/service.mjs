@@ -1,0 +1,27 @@
+import { get, put } from '@vercel/blob'
+import { createBlobDatabase } from '../server/blob-database.mjs'
+import { createService, unavailable } from '../server/http.mjs'
+
+let service
+
+export default function handler(req, res) {
+  if (!service) {
+    const key = process.env.ROOM_SERVICE_DB_KEY?.trim()
+    const adminSecret = process.env.ROOM_SERVICE_ADMIN_SECRET?.trim()
+    if (
+      !process.env.BLOB_READ_WRITE_TOKEN ||
+      !key ||
+      !adminSecret ||
+      adminSecret.length < 24 ||
+      adminSecret.length > 256
+    )
+      return unavailable(res)
+    try {
+      const db = createBlobDatabase({ get, put, key, path: 'room-service/rooms-v1.sqlite.enc' })
+      service = createService({ db, adminSecret })
+    } catch {
+      return unavailable(res)
+    }
+  }
+  return service(req, res)
+}

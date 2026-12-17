@@ -107,11 +107,6 @@ export function Outfits({ initial, back }: { initial: Look; back: () => void }) 
       }}
     >
       <div
-        className="look-silk"
-        key={look.photo}
-        style={{ backgroundImage: 'url(/looks/' + look.photo + '.webp)' }}
-      />
-      <div
         className="look-layout"
         onTouchStart={(e) => {
           const t = e.touches[0]

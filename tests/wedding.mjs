@@ -74,6 +74,22 @@ async function check(width, height) {
       return issues
     })
     assert.deepEqual(overflow, [], first + ' overflow at ' + width + 'px')
+    const misaligned = await rows.evaluateAll((items) =>
+      items
+        .filter((item) => {
+          const card = item.querySelector('.event-body').getBoundingClientRect()
+          const time = item.querySelector('.event-time').getBoundingClientRect()
+          const row = item.getBoundingClientRect()
+          return (
+            card.width < row.width - 3 ||
+            time.top < card.top ||
+            time.bottom > card.bottom ||
+            Math.abs(time.left + time.right - card.left - card.right) > 2
+          )
+        })
+        .map((item) => item.querySelector('h3').textContent),
+    )
+    assert.deepEqual(misaligned, [], 'Time should be centered in each full-width card')
   }
   try {
     await page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
@@ -85,10 +101,45 @@ async function check(width, height) {
       return document.elementFromPoint(x + width / 2, y + 5)?.closest('.terrain') != null
     })
     assert.ok(top, 'The top edge should accept map gestures')
+    const buttons = await nav.locator('button').evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect()
+        return (
+          width >= 44 &&
+          height >= 44 &&
+          item.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+        )
+      }),
+    )
+    assert.deepEqual(buttons, [true, true], 'Both map buttons should be distinct reachable targets')
     await capture('map')
     await press(button(nav, 'Events'))
     await verifyList('Fiesta de Haldi', 12)
     await capture('events')
+    if (width === 360) {
+      // Record the full jump. A final-state check misses the old flicker through the 16th.
+      const dates = sheet.locator('.dates')
+      await dates.evaluate((el) => {
+        const seen = []
+        const observer = new MutationObserver(() => {
+          const date = el.querySelector('[aria-pressed="true"]')?.getAttribute('aria-label')
+          if (date && date !== seen.at(-1)) seen.push(date)
+          el.dataset.observed = seen.join(',')
+        })
+        observer.observe(el, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] })
+      })
+      await action('17 February')
+      const scroll = sheet.locator('.sheet-content')
+      await page.waitForFunction(
+        (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+        await scroll.elementHandle(),
+      )
+      assert.equal(await dates.getAttribute('data-observed'), '17 February')
+      assert.ok(Math.abs((await dates.boundingBox()).y - (await scroll.boundingBox()).y) < 1)
+      await action('15 February')
+      await page.waitForFunction((el) => el.scrollTop < 1, await scroll.elementHandle())
+      assert.equal(await dates.getAttribute('data-observed'), '17 February,15 February')
+    }
     assert.match(await row('Fiesta de Haldi').innerText(), /11:00\s*AM\s*onwards/i)
     assert.match(await row('Mahima’s Baraat').innerText(), /9:00\s*AM\s*sharp/i)
     assert.match(await row('Jay’s Baraat').innerText(), /to be confirmed/i)
@@ -133,6 +184,7 @@ async function check(width, height) {
 try {
   for (const [width, height] of [
     [320, 568],
+    [360, 682],
     [390, 844],
     [430, 932],
     [1366, 850],

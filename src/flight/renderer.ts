@@ -4,8 +4,15 @@ export type SkyFactory = (panorama: Texture, haze: Color) => Material
 
 // Keep the node renderer out of the map and off devices without a WebGPU adapter.
 // Never switch context types on a canvas that has already acquired a GPU context.
-export async function chooseRenderer(canvas: HTMLCanvasElement, signal: AbortSignal) {
-  if (canvas.dataset.fallback !== 'true' && navigator.gpu && window.isSecureContext) {
+export async function chooseRenderer(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  signal: AbortSignal,
+) {
+  if (
+    (!('dataset' in canvas) || canvas.dataset.fallback !== 'true') &&
+    navigator.gpu &&
+    isSecureContext
+  ) {
     const adapter = await navigator.gpu
       .requestAdapter({ powerPreference: 'high-performance' })
       .catch(() => null)
@@ -21,7 +28,7 @@ export async function chooseRenderer(canvas: HTMLCanvasElement, signal: AbortSig
   signal.throwIfAborted()
   const { createGL } = await import('./webgl')
   signal.throwIfAborted()
-  canvas.dataset.backend = 'webgl'
+  if ('dataset' in canvas) canvas.dataset.backend = 'webgl'
   return createGL
 }
 

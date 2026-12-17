@@ -9,10 +9,14 @@ const close = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} != ${y}`)
 
 function fixture({ reduced = false, button = false } = {}) {
   let time = 0
+  let reads = 0
   const surface = Object.assign(new EventTarget(), {
     clientWidth: view.w,
     clientHeight: view.h,
-    getBoundingClientRect: () => ({ left: 22, top: 15, width: view.w, height: view.h }),
+    getBoundingClientRect: () => {
+      reads++
+      return { left: 22, top: 15, width: view.w, height: view.h }
+    },
     closest: () => (button ? surface : null),
   })
   const nav = createNavigation(surface, initial, { view: () => view, reducedMotion: () => reduced })
@@ -28,8 +32,36 @@ function fixture({ reduced = false, button = false } = {}) {
     Object.defineProperty(event, 'timeStamp', { value: (time += 16) })
     return surface.dispatchEvent(event)
   }
-  return { nav, send }
+  return { nav, send, reads: () => reads }
 }
+
+test('dragging reads layout once and a stationary touch needs no camera loop', () => {
+  const { nav, send, reads } = fixture()
+  send('pointerdown', 1, 100, 420)
+  for (let i = 1; i <= 25; i++) send('pointermove', 1, 100 + 4 * i, 420)
+  const held = nav.getPose()
+  assert.notEqual(held.x, initial.x)
+  assert.equal(nav.moving(), false)
+  assert.equal(nav.update(0.15), held)
+  send('pointerdown', 2, 270, 420)
+  for (let i = 1; i <= 12; i++) send('pointermove', 2, 270 + i, 420)
+  assert.ok(nav.getPose().distance < held.distance)
+  assert.equal(reads(), 1)
+  send('pointerup', 1, 200, 420)
+  send('pointerup', 2, 282, 420)
+  send('pointerdown', 3, 150, 420)
+  assert.equal(reads(), 2)
+})
+
+test('inertia ends at a hard map edge', () => {
+  const { nav, send } = fixture()
+  nav.flyTo({ x: 99, yaw: 0 }, 0)
+  send('pointerdown', 1, 200, 420)
+  send('pointermove', 1, 120, 420)
+  send('pointerup', 1, 120, 420)
+  close(nav.update(1 / 60).x, 110)
+  assert.equal(nav.moving(), false)
+})
 
 test('pan and anchored zoom respect camera projection and composition offsets', () => {
   const { nav, send } = fixture()

@@ -1,3 +1,4 @@
+import { surface as makeSurface, type Painter } from './paint'
 import * as T from 'three'
 import { meterPerPixel } from '../geo'
 import type { SkyFactory } from './renderer'
@@ -83,18 +84,49 @@ function highwaySurface(ground: T.BufferGeometry) {
   return road
 }
 
-export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory) {
-  // TextureLoader returns the texture handle immediately. Build all the
-  // geometry while image data arrives, then gate the first draw on all three.
+export type Landscape = Promise<ImageBitmap[] | undefined>
+
+function terrainTextures(photos?: Landscape) {
+  if (photos) {
+    const textures = Array.from({ length: 3 }, () => new T.Texture<ImageBitmap>())
+    const ready = photos.then((images) => {
+      if (!images) return false
+      textures.forEach((texture, index) => {
+        // WebGL ignores UNPACK_FLIP_Y for ImageBitmap. Both backends use
+        // the same orientation applied by the worker at decode time.
+        texture.flipY = false
+        texture.image = images[index]
+        texture.needsUpdate = true
+        texture.addEventListener('dispose', () => texture.image.close())
+      })
+      return true
+    })
+    return { textures, ready }
+  }
   const manager = new T.LoadingManager()
   const ready = new Promise<boolean>((resolve) => {
     manager.onLoad = () => resolve(true)
     manager.onError = () => resolve(false)
   })
   const loader = new T.TextureLoader(manager)
-  const air = loader.load('/flight/aravalli-sky.webp')
-  const scrub = loader.load('/flight/scrub.webp')
-  const leaves = loader.load('/flight/neem.webp')
+  const textures = [
+    loader.load('/flight/aravalli-sky.webp'),
+    loader.load('/flight/scrub.webp'),
+    loader.load('/flight/neem.webp'),
+  ]
+  return { textures, ready }
+}
+
+export function environment(
+  scene: T.Scene,
+  night: boolean,
+  gpuSky?: SkyFactory,
+  photos?: Landscape,
+) {
+  const {
+    textures: [air, scrub, leaves],
+    ready,
+  } = terrainTextures(photos)
   air.colorSpace = scrub.colorSpace = T.SRGBColorSpace
   air.wrapS = T.MirroredRepeatWrapping
   scrub.wrapS = scrub.wrapT = T.MirroredRepeatWrapping
@@ -187,9 +219,7 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
   scene.add(rock)
   // Extend the highway down the valley beyond the animated traffic.
   const strip = highwaySurface(ground)
-  const asphalt = document.createElement('canvas')
-  asphalt.width = 256
-  asphalt.height = 64
+  const asphalt = makeSurface(256, 64)
   const lines = asphalt.getContext('2d')!
   lines.fillStyle = '#494948'
   lines.fillRect(0, 0, 256, 64)
@@ -322,9 +352,8 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
   }
   // Within the seamless terrain atlas, stamp the same shadows under the
   // vegetation before any driveways, lawns or buildings are laid over it.
-  function undergrowth(c: CanvasRenderingContext2D) {
-    const tile = document.createElement('canvas')
-    tile.width = tile.height = 64
+  function undergrowth(c: Painter) {
+    const tile = makeSurface(64, 64)
     const ctx = tile.getContext('2d')!
     const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
     grad.addColorStop(0, '#070f1ce3')

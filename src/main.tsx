@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookmarkSimple,
@@ -6,6 +6,7 @@ import {
   MagnifyingGlass,
   PersonSimpleWalk,
   Phone,
+  ServiceBell,
   TourIcon,
   X,
 } from './icons'
@@ -16,16 +17,31 @@ import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
 import { route } from './geo'
-import { desk, places, type Place } from './places'
+import { deliveryPlaces, desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import { Sections, Planner, type Section, type Bookmark } from './Wedding'
 
+const Service = lazy(() =>
+  import('./service/Service').catch(() => ({
+    default: ({ close }: { close: () => void }) => (
+      <Sheet title="Room service" close={close} toast="">
+        <p role="alert">Room service couldn’t load. Check your connection or call reception.</p>
+        <a className="text-action" href={desk}>
+          <Phone />
+          Call reception
+        </a>
+      </Sheet>
+    ),
+  })),
+)
+const isServiceLink = () => ['#service', '#admin'].includes(location.hash)
 const panels = {
   directory: 'Explore',
   events: 'Wedding itinerary',
   tour: 'Resort tour',
   gps: 'My location',
+  service: 'Room service',
 }
 type Panel = keyof typeof panels
 const origins = places.filter((p) => p.rank < 3)
@@ -59,7 +75,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [fallback, setFallback] = useState(false)
   const [night, setNight] = useState(() => afterDark(Date.now()))
   const [panel, setPanel] = useState<Panel | null>(
-    ['#events', '#meals'].includes(location.hash) ? 'events' : null,
+    isServiceLink() ? 'service' : ['#events', '#meals'].includes(location.hash) ? 'events' : null,
   )
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
@@ -103,7 +119,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     const fromHash = () => {
       if (location.hash === '#events') openBook('event')
       else if (location.hash === '#meals') openBook('meal')
-      else if (!location.hash) setPanel((panel) => (panel === 'events' ? null : panel))
+      else if (isServiceLink()) {
+        setReturnToBook(false)
+        setPanel('service')
+      } else if (!location.hash) setPanel((p) => (p === 'events' || p === 'service' ? null : p))
     }
     window.addEventListener('hashchange', fromHash)
     window.addEventListener('open-events', openEvents)
@@ -152,7 +171,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     }
     if (!['idle', 'waiting', 'live'].includes(gps.status)) {
       setToast('')
-      if (!import.meta.env.DEV || !preview) setPanel('gps')
+      if (!import.meta.env.DEV || !preview) setPanel((p) => (p === 'service' ? p : 'gps'))
     }
   }, [gps.status])
   function select(p: Place) {
@@ -180,7 +199,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }
   const closePanel = () => {
     if (panel === 'gps' && !gps.fix) stop()
-    setPanel(null)
+    if (panel === 'service' && isServiceLink())
+      history.replaceState(history.state, '', location.pathname + location.search)
+    setPanel(panel === 'service' && returnToBook && !active ? 'events' : null)
+    if (!active) setReturnToBook(false)
     setToast('')
   }
   return (
@@ -210,6 +232,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         {!active && (
           <>
             <Sections open={openBook} />
+            <button className="service-link glass" onClick={() => setPanel('service')}>
+              <ServiceBell size={21} aria-hidden />
+              Room service
+            </button>
             {gps.fix && (
               <button className="glass accuracy" onClick={() => setPanel('gps')}>
                 <i />
@@ -345,6 +371,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   >
                     <PersonSimpleWalk /> View route
                   </button>
+                  {deliveryPlaces.includes(active) && (
+                    <button className="soft" onClick={() => setPanel('service')}>
+                      <ServiceBell size={20} aria-hidden /> Order here
+                    </button>
+                  )}
                 </div>
                 <small className="disclaimer">
                   {scheduled
@@ -361,6 +392,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             data={events}
             close={closePanel}
             toast={toast}
+            order={(page) => {
+              setBook(page)
+              setReturnToBook(true)
+              setPanel('service')
+            }}
             visit={(place, page) => {
               setBook(page)
               setReturnToBook(true)
@@ -368,7 +404,18 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             }}
           />
         )}
-        {panel && panel !== 'events' && (
+        {panel === 'service' && (
+          <Suspense
+            fallback={
+              <Sheet title="Room service" close={closePanel} toast="">
+                <p role="status">Opening room service…</p>
+              </Sheet>
+            }
+          >
+            <Service close={closePanel} destination={active?.name} />
+          </Suspense>
+        )}
+        {panel && panel !== 'events' && panel !== 'service' && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
             {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
             {panel === 'tour' && (

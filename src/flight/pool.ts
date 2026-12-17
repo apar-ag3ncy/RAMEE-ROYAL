@@ -1,3 +1,4 @@
+import { surface as makeSurface } from './paint'
 import * as T from 'three'
 import { meterPerPixel } from '../geo'
 import { radial } from './soil'
@@ -12,8 +13,7 @@ export function poolFloor(
   edge: Path2D,
   night: boolean,
 ) {
-  const plane = document.createElement('canvas')
-  plane.width = plane.height = 384
+  const plane = makeSurface(384, 384)
   const c = plane.getContext('2d')!
   const bounds = new T.Box3().setFromPoints(ring).expandByScalar(2)
   const { x: left, y: top } = bounds.min
@@ -34,8 +34,7 @@ export function poolFloor(
   c.fillStyle = depth
   c.fillRect(left, top, size.x, size.y)
   // Slight changes in glaze and thin grout become visible near the pool.
-  const tiles = document.createElement('canvas')
-  tiles.width = tiles.height = 64
+  const tiles = makeSurface(64, 64)
   const t = tiles.getContext('2d')!
   t.fillStyle = '#b7faff25'
   t.fillRect(0, 0, 64, 64)

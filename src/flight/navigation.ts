@@ -6,7 +6,7 @@ type Touch = Point & { time: number }
 type Options = {
   // Vertical field of view in degrees. CSS pixels from the viewport centre to
   // the rendered target, positive to the right and down.
-  view: () => { fov: number; offsetX: number; offsetY: number }
+  view: () => { w: number; h: number; fov: number; offsetX: number; offsetY: number }
   onGesture?: () => void
   wake?: () => void
   reducedMotion?: () => boolean
@@ -55,8 +55,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
   // Intersect the camera ray with the ground plane twice. Preserve the point
   // under the finger as the scale, heading and principal point change.
   function anchored(from: MapPose, to: MapPose, before: Point, after = before): MapPose {
-    const { width, height } = surface.getBoundingClientRect()
-    const { fov, offsetX, offsetY } = options.view()
+    const { w: width, h: height, fov, offsetX, offsetY } = options.view()
     const focal = Math.max(1, height) / (2 * Math.tan((fov * rad) / 2))
     function ground(p: MapPose, screen: Point) {
       const u = (screen.x - width / 2 - offsetX) / focal
@@ -123,22 +122,31 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
         if (anchor) pose = anchored(from, pose, anchor)
       }
     } else if (fling) {
-      if (reduced()) stop()
+      if (reduced()) {
+        stop()
+        return pose
+      }
       // Integrate exponential drag in seconds for frame-rate independent travel.
       const damping = Math.exp(-6.8 * dt)
       const travel = (1 - damping) / 6.8
-      pose = bound({ ...pose, x: pose.x + vx * travel, z: pose.z + vz * travel })
-      vx *= damping
-      vz *= damping
+      const x = pose.x + vx * travel,
+        z = pose.z + vz * travel
+      pose = bound({ ...pose, x, z })
+      // At the map edge, glide along the free axis without pushing into the limit.
+      vx = pose.x === x ? vx * damping : 0
+      vz = pose.z === z ? vz * damping : 0
       if (Math.hypot(vx, vz) < pose.distance * 0.002) stop()
     }
     return pose
   }
 
   const pointers = new Map<number, Touch>()
+  // The map is fixed while dragging. Read its origin once per gesture, before
+  // camera and pin updates, to avoid forcing layout for every pointer sample.
+  let bounds: DOMRect
   function point(e: MouseEvent): Touch {
-    const { left, top } = surface.getBoundingClientRect()
-    return { x: e.clientX - left, y: e.clientY - top, time: e.timeStamp }
+    if (!pointers.size && e.type !== 'pointerup') bounds = surface.getBoundingClientRect()
+    return { x: e.clientX - bounds.left, y: e.clientY - bounds.top, time: e.timeStamp }
   }
   function pair() {
     const [a, b] = pointers.values()
@@ -158,7 +166,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     onButton = false
   let lastTap: Touch | undefined
   let suppressUntil = -1
-  const gain = () => 72 / Math.max(290, Math.min(surface.clientWidth, surface.clientHeight))
+  const gain = () => 72 / Math.max(290, Math.min(options.view().w, options.view().h))
   function down(e: PointerEvent) {
     if ((e.button !== 0 && e.button !== 2) || pointers.size >= 2) return
     stop()
@@ -208,7 +216,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     if (!before) return
     const next = point(e)
     if (!dragged && gap(before, next) < 4) return
-    if (!dragged) options.onGesture?.()
+    options.onGesture?.()
     dragged = true
     lastTap = undefined
     pointers.set(e.pointerId, next)
@@ -251,7 +259,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     if (e.type === 'pointerup' && !orbit && !onButton && e.timeStamp - prev.time < 350) {
       const tap = point(e)
       if (lastTap && tap.time - lastTap.time < 320 && gap(lastTap, tap) < 32) {
-          options.onGesture?.()
+        options.onGesture?.()
         zoom(1.8, tap)
         lastTap = undefined
       } else lastTap = tap
@@ -282,7 +290,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
       if (pointers.size) return
       options.onGesture?.()
       if (!move?.anchor) stop()
-      const units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? surface.clientHeight : 1
+      const units = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? options.view().h : 1
       zoom(Math.exp(-clamp(e.deltaY * units, -300, 300) * 0.0025), point(e), 0.16)
     },
     { ...opts, passive: false },
@@ -294,7 +302,8 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     rotate,
     stop,
     getPose: () => pose,
-    moving: () => !!move || fling || (dragged && pointers.size > 0),
+    // Direct manipulation already wakes the next frame on each pointermove.
+    moving: () => !!move || fling,
     dispose() {
       events.abort()
       pointers.clear()

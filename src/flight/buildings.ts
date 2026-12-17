@@ -1,3 +1,4 @@
+import { surface as makeSurface, type Painter } from './paint'
 import * as T from 'three'
 import type { Point } from '../geo'
 import {
@@ -22,10 +23,8 @@ const metre = 0.271711,
   tau = Math.PI * 2
 const { sin, cos, PI } = Math
 
-function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
+function paint(width: number, height: number, draw: (ctx: Painter) => void) {
+  const canvas = makeSurface(width, height)
   draw(canvas.getContext('2d')!)
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
@@ -36,7 +35,7 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
 
 function buildMaterials(night: boolean, random: () => number) {
   // Fine grain is baked once. Texture mipmaps keep it calm at flyover distance.
-  function grain(c: CanvasRenderingContext2D, amount: number) {
+  function grain(c: Painter, amount: number) {
     const { width, height } = c.canvas
     const pixels = c.getImageData(0, 0, width, height)
     const data = pixels.data

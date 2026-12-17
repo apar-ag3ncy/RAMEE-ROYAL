@@ -3,7 +3,7 @@ import { makeBuildings } from './buildings'
 import { makeGrounds } from './grounds'
 import type { Soil } from './soil'
 import type { Driver } from './renderer'
-import { environment } from './valley'
+import { environment, type Landscape } from './valley'
 import type { MapPose } from './navigation'
 import type { Viewport } from './projection'
 
@@ -38,13 +38,14 @@ function clearScene(scene: T.Scene) {
 // All map interactions share one camera. DOM markers and GPS use its exact
 // projection in CSS pixels, independently of the current GPU resolution.
 export async function createWorld(
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
   night: boolean,
   signal: AbortSignal,
   broken: () => void,
-  current: () => { pose: MapPose; view: Viewport; elapsed: number },
+  current: () => { pose: MapPose; view: Viewport; elapsed: number; pixelRatio?: number },
   driver: Driver,
   soil?: Promise<Soil | undefined>,
+  photos?: Landscape,
 ) {
   const { renderer, gpuWater, gpuSky, backend } = driver
   if (signal.aborted) {
@@ -110,7 +111,7 @@ export async function createWorld(
     scene.add(sun, ambient)
     scene.fog = new T.Fog(night ? 0x1c2e46 : 0x9dacc2, 202, night ? 1650 : 1730)
 
-    const { updateValley, leaves, ready, undergrowth } = environment(scene, night, gpuSky)
+    const { updateValley, leaves, ready, undergrowth } = environment(scene, night, gpuSky, photos)
     // Give pending taps a turn before each CPU-intensive step.
     await new Promise((resolve) => setTimeout(resolve, 0))
     if (disposed) return
@@ -126,13 +127,13 @@ export async function createWorld(
       density = 0,
       prevTime = -1
     function prepare(
-      { pose: p, view: v, elapsed }: ReturnType<typeof current>,
+      { pose: p, view: v, elapsed, pixelRatio = devicePixelRatio }: ReturnType<typeof current>,
       fast = false,
       constrained = false,
     ) {
       // Cap mobile fill rate while navigating, then resolve a finer still frame.
       const pixels = fast ? (constrained ? 255000 : 660000) : 1510000
-      const d = Math.min(devicePixelRatio, fast ? 1.4 : 2.2, Math.sqrt(pixels / v.w / v.h))
+      const d = Math.min(pixelRatio, fast ? 1.4 : 2.2, Math.sqrt(pixels / v.w / v.h))
       if (width !== v.w || height !== v.h || density !== d) {
         width = v.w
         height = v.h

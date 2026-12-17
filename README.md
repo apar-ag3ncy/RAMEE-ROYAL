@@ -4,9 +4,15 @@ A mobile guide to Mahima and Jay’s wedding at Ramee Royal Resort & Spa, Udaipu
 
 ## Preview
 
-Use Node 24. Run `npm ci` to install the locked dependencies, then `npm run dev` for development. Run `npm run build` and `npm run preview` to test the compiled site.
+Use Node 24.16 or newer with SQLite serialization support. Run `npm ci` to install the locked dependencies, then `npm run dev` for development. Run `npm run build` and `npm run preview` to test the compiled site.
 
 The production files in `dist/` are designed for the root of an HTTPS origin. The app, manifest, service worker and event feed use root-relative URLs. A localhost preview works on this computer. Opening the files directly or using an ordinary HTTP address over Wi-Fi will not provide reliable access to [browser location](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/watchPosition).
+
+## Room service
+
+Use the map’s **Room service** button or open it from **Meals**. **Order here** on a venue preselects that location. Guests use a private code and can opt into the guest directory. Staff manage room assignments, menu availability and delivery status in the service desk.
+
+[Guest and staff setup](docs/room-service.md) covers local testing, sign-in and hosting. The local demo uses fictional records in SQLite. Production ordering uses a Vercel function and an encrypted SQLite database in private Vercel Blob storage.
 
 ## Test a walk from another city
 
@@ -36,7 +42,7 @@ Run `node tests/udaipur.mjs` with the development server running to test these s
 
 While the guide is open, the browser supplies new positions via `watchPosition`. The marker glides between measured positions and filters small fluctuations. It uses GPS course when moving or estimates direction from successive positions. It clears the direction on a reported stop or after 3.2 seconds without movement. Positions stay in memory on this phone and are cleared when tracking ends. Accuracy and update frequency depend on the phone and surroundings. GPS cannot identify floors.
 
-The page requests the matching day or night opening frame before the app starts. Guests can search and select a place while the scenery loads. On supported phones a worker paints the ground cover while the browser loads Three.js and the selected renderer. The main thread uses the same drawing routine if the worker is unavailable.
+The page requests the matching day or night opening frame before the app starts. Guests can search and select a place while the scenery loads. On supported phones a worker renders the Three.js scene while the main thread handles touch, GPS and labels. Older browsers can render on the main thread. Direct links to the itinerary and service screens defer the renderer until the map is visible. See [mobile measurements and reproduction steps](docs/performance.md).
 
 On HTTPS or localhost with a compatible hardware adapter, [WebGPURenderer](https://threejs.org/docs/pages/WebGPURenderer.html) renders the scene with sky and water materials written in [Three Shading Language](https://threejs.org/docs/pages/TSL.html). Unsupported adapters fall back to WebGL 2, then to the illustrated map if 3D cannot start. Check the canvas’s `data-renderer` attribute to identify the active renderer.
 
@@ -56,7 +62,7 @@ The current build is a working preview. No venue operator has approved the site 
 
 ## Checks
 
-Run `node tests/wedding.mjs` and `node tests/outfits.mjs` with the production preview running on port 4173 to check the itinerary at four sizes and the outfit picker on two phone sizes in WebKit.
+Run `node tests/wedding.mjs` and `node tests/outfits.mjs` with the production preview running on port 4173 to check the itinerary at five sizes and the outfit picker on two phone sizes in WebKit.
 
 Run `node tests/courtyard-phone.mjs` on the compiled preview to pan, twist and pinch to the adjoining cottage pools in daylight and at night. Set `RENDERER=webgl` to check the Chromium fallback. For fixed views of all buildings use `node tests/architecture.mjs` with the development server on port 5174. Set `NIGHT=1` to inspect the lighting. The inspection page exists only inside the test browser.
 

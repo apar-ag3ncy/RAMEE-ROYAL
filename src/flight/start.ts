@@ -1,7 +1,8 @@
 import { chooseRenderer } from './renderer'
-import { atlasScale, type Soil } from './soil'
+import type { Soil } from './soil'
 import SoilWorker from './soil.worker?worker&inline'
 import type { createWorld } from './engine'
+import type { Landscape } from './valley'
 
 // Paint the large base while the browser loads Three and prepares the GPU.
 // Use the same drawing routine on the main thread for older browsers or a CSP
@@ -31,16 +32,17 @@ function prepareSoil(signal: AbortSignal) {
     }
     worker.onmessageerror = abort
     worker.onmessage = ({ data }) => finish(data)
-    worker.postMessage(atlasScale())
+    worker.postMessage(null)
   })
 }
 
 export async function startWorld(
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | OffscreenCanvas,
   night: boolean,
   signal: AbortSignal,
   broken: () => void,
   current: Parameters<typeof createWorld>[4],
+  photos?: Landscape,
 ) {
   const soil = prepareSoil(signal)
   try {
@@ -56,7 +58,7 @@ export async function startWorld(
       alpha: false,
     }
     const driver = await createRenderer(options, night, signal)
-    return await createWorld(canvas, night, signal, broken, current, driver, soil)
+    return await createWorld(canvas, night, signal, broken, current, driver, soil, photos)
   } finally {
     // The worker may win the race with a failed load or a changed theme.
     soil?.then((base) => base?.image.close())

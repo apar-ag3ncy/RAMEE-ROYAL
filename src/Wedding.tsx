@@ -13,6 +13,7 @@ import {
   CalendarBlank,
   CalendarPlus,
   CaretRight,
+  ServiceBell,
 } from './icons'
 import { findPlace, type Place } from './places'
 import { Outfits, pictures, type Look } from './Outfits'
@@ -117,11 +118,11 @@ function Entry({
   const Room = landmarkIcons.rooms
   return (
     <article className="event">
-      <div className="event-time">
-        <Time size={19} aria-hidden />
-        <span>{item.timeLabel}</span>
-      </div>
       <div className="event-body">
+        <div className="event-time">
+          <Time size={16} aria-hidden />
+          <span>{item.timeLabel}</span>
+        </div>
         <div className="event-copy">
           <h3>{item.title}</h3>
           {item.description && <p>{item.description}</p>}
@@ -173,7 +174,7 @@ function Entry({
               {saved ? 'Reminder on' : 'Remind me'}
             </button>
             <button onClick={() => downloadCalendar(item)}>
-              <CalendarPlus size={19} />
+              <CalendarPlus size={19} aria-hidden />
               Calendar
             </button>
           </div>
@@ -186,60 +187,62 @@ function Entry({
 function DateBar({ openLook }: { openLook: (look: Look) => void }) {
   const dates = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(0)
-  const target = useRef<number | null>(null)
+  const jumping = useRef(false)
   useLayoutEffect(() => {
     const bar = dates.current!
-    const scroller = bar.closest('.sheet-content')!
-    const regions = scroller.querySelectorAll<HTMLElement>('.celebration-day')
-    const update = () => {
-      // A child's layout effect can run before the parent opens the dialog.
+    const programme = bar.parentElement!
+    const scroller = programme.parentElement!
+    const sections = Array.from(programme.querySelectorAll<HTMLElement>('.celebration-day'))
+    let boundaries: number[] = []
+    let bottom = 0
+
+    function sync() {
+      // A date tap goes straight to the selected day, without highlighting
+      // intermediate dates as they pass under the sticky bar.
+      if (jumping.current || !boundaries.length) return
+      const top = scroller.scrollTop
+      let day = 0
+      while (day + 1 < boundaries.length && top >= boundaries[day + 1]) day++
+      // The farewell may be too short to reach the sticky bar.
+      if (top > 1 && top >= bottom - 1) day = sections.length - 1
+      setCurrent(day)
+    }
+    function measure() {
       if (!scroller.clientHeight) return
-      if (scroller.scrollTop <= 1) {
-        setCurrent(0)
-        return
-      }
-      // Keep a short last day selectable even when several days fit on screen.
-      const atEnd =
-        Math.ceil(scroller.scrollTop + scroller.clientHeight) >= scroller.scrollHeight - 1
-      if (atEnd && target.current !== null) {
-        setCurrent(target.current)
-        return
-      }
-      const top = bar.getBoundingClientRect().bottom + scroller.clientHeight * 0.2
-      let index = 0
-      regions.forEach((region, i) => {
-        if (region.getBoundingClientRect().top <= top + 5 || atEnd) index = i
-      })
-      setCurrent(index)
+      const threshold = bar.offsetHeight + scroller.clientHeight * 0.2
+      boundaries = sections.map((section) => section.offsetTop - threshold)
+      bottom = scroller.scrollHeight - scroller.clientHeight
+      sync()
     }
-    const manual = () => {
-      target.current = null
+    function release(event: Event) {
+      // A scrollend from a previous jump can arrive during the next one.
+      // Give control back on user input, including a swipe on the sticky dates.
+      if (event.type === 'pointerdown' && bar.contains(event.target as Node)) return
+      jumping.current = false
     }
-    scroller.addEventListener('scroll', update, { passive: true })
-    scroller.addEventListener('wheel', manual, { passive: true })
-    scroller.addEventListener('touchmove', manual, { passive: true })
-    update()
+
+    // Only remeasure when the list, font metrics or viewport actually change.
+    const resize = new ResizeObserver(measure)
+    for (const el of [scroller, programme, bar, ...sections]) resize.observe(el)
+    scroller.addEventListener('scroll', sync, { passive: true })
+    const releaseEvents = ['wheel', 'pointerdown', 'touchmove', 'keydown']
+    for (const type of releaseEvents) scroller.addEventListener(type, release, { passive: true })
     return () => {
-      scroller.removeEventListener('scroll', update)
-      scroller.removeEventListener('wheel', manual)
-      scroller.removeEventListener('touchmove', manual)
+      resize.disconnect()
+      scroller.removeEventListener('scroll', sync)
+      for (const type of releaseEvents) scroller.removeEventListener(type, release)
     }
   }, [])
+
   function jump(index: number) {
     const bar = dates.current!
-    const scroller = bar.closest('.sheet-content')!
-    const day = scroller.querySelectorAll('.celebration-day')[index]
+    const programme = bar.parentElement!
+    const day = programme.querySelectorAll<HTMLElement>('.celebration-day')[index]
     if (!day) return
-    target.current = index
+    jumping.current = true
     setCurrent(index)
-    scroller.scrollTo({
-      top:
-        index === 0
-          ? 0
-          : scroller.scrollTop +
-            day.getBoundingClientRect().top -
-            scroller.getBoundingClientRect().top -
-            bar.offsetHeight,
+    programme.parentElement!.scrollTo({
+      top: index === 0 ? 0 : day.offsetTop - bar.offsetHeight,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     })
   }
@@ -253,7 +256,7 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
           <Hanger size={21} aria-hidden /> Outfit ideas
         </button>
       </div>
-      <div className="dates" role="group" aria-label="Jump to date" ref={dates}>
+      <div className="dates" data-day={current} role="group" aria-label="Jump to date" ref={dates}>
         {days.map(({ date, weekday }, index) => (
           <button
             key={date}
@@ -275,12 +278,14 @@ export function Planner({
   data,
   close,
   visit,
+  order,
   toast,
 }: {
   from: Bookmark
   data: Schedule
   close: () => void
   visit: (p: Place, at: Bookmark) => void
+  order: (at: Bookmark) => void
   toast: string
 }) {
   const [page, setPage] = useState(from)
@@ -344,6 +349,18 @@ export function Planner({
             <p role="status">Couldn’t refresh the itinerary. Check your connection.</p>
           )}
           {data.loading && <p role="status">Opening the itinerary…</p>}
+          {section === 'meal' && !reminders && (
+            <button
+              className="meal-service"
+              onClick={() =>
+                order({ section, reminders, offset: content.current!.parentElement!.scrollTop })
+              }
+            >
+              <ServiceBell size={22} aria-hidden />
+              Order room service
+              <CaretRight size={16} aria-hidden />
+            </button>
+          )}
           {days.map(({ date, name }) => {
             const entries = list.filter((item) => item.date === date)
             if (!entries.length) return null

@@ -25,6 +25,9 @@ function line(path: string): Icon {
   }
 }
 
+export const ServiceBell = line(
+  'M4 16a8 8 0 0 1 16 0M2 16h20M3 19.5h18M12 8V4.5M10 4.5h4M7.5 13a5.7 5.7 0 0 1 2-2',
+)
 export const TourIcon = line('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM10 8l6 4-6 4Z')
 export const Hanger = line(
   'M9.2 6a2.8 2.8 0 1 1 4.1 2.5q-1.3.65-1.3 2v.7L2.6 17a1.2 1.2 0 0 0 .65 2.2h17.5A1.2 1.2 0 0 0 21.4 17L12 11.2',

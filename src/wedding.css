@@ -1,19 +1,37 @@
-/* A close crop of the invitation’s leather texture is reserved for map navigation. */
+/* Use the unprinted 2× grain. Match the cover's lighting without any lettering. */
 :root {
-  --folio: url('/wedding/folio.jpg');
-  --navy: #08244c;
+  --navy: #153258;
+  --leather: var(--navy) url('/wedding/navy-leather.webp') center top / 147px 32px repeat;
+  --cover-shade: linear-gradient(
+    #001a4200 5%,
+    #001a4259 30%,
+    #001a4299 59%,
+    #001a429e 75%,
+    #001a42cc
+  );
+  --binding: linear-gradient(
+    to right,
+    #00153463,
+    #85b2df36 4px,
+    #0013314d 8px,
+    transparent 14px,
+    transparent calc(100% - 5px),
+    #09204940 calc(100% - 2px),
+    #83add32e
+  );
+  --cover:
+    linear-gradient(#afd9ff4d, transparent 3px), var(--binding), var(--cover-shade), var(--leather);
   --royal: #194a86;
   --gold: #f1d29d;
-  --linen: #f3efea;
   --ink: #102d55;
   --serif: 'Cormorant Garamond', Baskerville, Georgia, serif;
 }
 .scene {
-  background-color: var(--linen);
+  background: var(--cover-shade), var(--leather);
 }
 .app {
   --text: var(--ink);
-  --paper: #fbf9f6;
+  --paper: #fff;
   --pane: var(--navy);
   --accent: var(--royal);
   --muted: #536073;
@@ -21,9 +39,9 @@
   --soft: #214e8510;
   --seam: #d8c5a2;
   --dock: 64px;
-  --dock-edge: max(env(safe-area-inset-bottom), 8px);
+  --dock-edge: max(env(safe-area-inset-bottom), 12px);
   --dock-height: calc(var(--dock) + var(--dock-edge));
-  --search-edge: calc(var(--dock-height) + 14px);
+  --search-edge: calc(var(--dock-height) + 9px);
   color: var(--ink);
 }
 @media (min-width: 621px) {
@@ -64,13 +82,14 @@
 }
 .controls {
   bottom: var(--search-edge);
+  z-index: 2;
 }
 .searchbar {
   color: var(--ink);
-  background: rgb(255 253 249 / 95%);
+  background: rgb(255 255 255 / 97%);
   border: 1px solid #fff;
   box-shadow:
-    inset 0 0 0 2px #fff7ea,
+    inset 0 0 0 2px #fff,
     0 3px 18px #00152f47;
 }
 .searchbar .search {
@@ -81,12 +100,12 @@
   opacity: 0.21;
 }
 .locate.round {
-  color: #fff9ec;
+  color: white;
   border: 1px solid #f2d8a8;
   box-shadow:
     inset 0 0 0 3px #122e53,
     0 4px 15px #08142557;
-  background: var(--navy);
+  background: var(--leather);
 }
 .locate.tracking {
   background: white;
@@ -98,81 +117,82 @@
 .map-loading {
   bottom: calc(var(--search-edge) + 66px);
 }
-.monogram {
-  width: auto;
-  height: 100%;
-  filter: drop-shadow(0 2px 1.2px #0009);
-}
+/* The monogram separates the two leather buttons and lets map gestures through. */
 .guide-nav {
-  display: grid;
-  align-items: center;
-  border: 0;
-  isolation: isolate;
-  color: #f7e2b7;
-  background:
-    linear-gradient(to bottom, #163b6645, #001f4b30),
-    var(--navy) var(--folio) center 20% / max(130%, 510px) auto;
-}
-.guide-nav {
-  z-index: 2;
   position: absolute;
-  inset: auto 0 0;
+  z-index: 2;
+  inset: auto var(--gutter) 0;
+  max-width: 486px;
+  margin-inline: auto;
   height: var(--dock-height);
-  padding: 0 9px var(--dock-edge);
-  grid-template-columns: 1fr 70px 1fr;
-  border-top: 1px solid var(--gold);
-  box-shadow:
-    0 -5px 18px #0b1d383b,
-    inset 0 2px 4px #ffffff27;
+  padding-bottom: var(--dock-edge);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(56px, 16.8cqw, 78px) minmax(0, 1fr);
+  align-items: center;
+  isolation: isolate;
+  pointer-events: none;
 }
 .guide-nav::before {
   content: '';
   position: absolute;
-  inset: 4px 0 auto;
-  border-top: 1px solid #ebcf964f;
-  pointer-events: none;
+  z-index: -1;
+  inset: -20px min(-1 * var(--gutter), 243px - 50cqw) 0;
+  background: linear-gradient(transparent, #02142b85 29%, #02152deb 96%);
 }
 .guide-nav button {
-  min-height: 48px;
-  height: 100%;
-  color: #fff2d4;
-  font: 600 clamp(20px, 5.35cqw, 24px)/1 var(--serif);
+  pointer-events: auto;
+  height: clamp(48px, calc(var(--dock) - 7px), 55px);
+  gap: clamp(7px, 2.2cqw, 12px);
+  border-radius: 999px;
+  border: 1px solid #dcbc83;
+  color: white;
+  background: linear-gradient(169deg, #5482b528 1%, transparent 52%, #02143336 90%), var(--leather);
+  box-shadow:
+    0 4px 10px #010c1c5c,
+    inset 0 1px 3px #fff6cc78,
+    inset 0 -3px 5px #0013319c;
+  font: 600 clamp(20px, 5.6cqw, 24px)/1 var(--serif);
   letter-spacing: 0.005em;
-  text-shadow: 0 1px 2px #020d27;
-  gap: 10px;
+  text-shadow: 0 1px 2px #010c2c;
+  position: relative;
+  transition: transform 0.21s var(--ease);
+}
+.guide-nav button::after {
+  position: absolute;
+  content: '';
+  inset: 3px;
+  border: 1px solid #ebd4a454;
+  border-radius: inherit;
 }
 .guide-nav button svg {
-  color: var(--gold);
+  color: #f6d9a3;
+  filter: drop-shadow(0 1px 1px #0006);
+}
+.guide-nav button:active {
+  transform: translateY(1px) scale(0.97);
+  transition-duration: 0.07s;
+  box-shadow:
+    inset 0 2px 5px #020e27cc,
+    0 1px 4px #02163359;
 }
 .guide-nav button:focus-visible {
   outline-color: var(--gold);
-  outline-offset: -3px;
 }
 .seal {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: calc(var(--dock) - 21px);
-  margin-top: 4px;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 100%;
 }
-.seal::before,
-.seal::after {
-  content: '';
-  width: 1px;
-  height: 65%;
-  background: linear-gradient(transparent, var(--gold), transparent);
-}
-.seal::before {
-  margin-right: auto;
-}
-.seal::after {
-  margin-left: auto;
+.monogram {
+  width: clamp(30px, 9cqw, 39px);
+  max-height: calc(var(--dock) - 10px);
+  filter: drop-shadow(0 1px 2px #0009);
 }
 @media (max-height: 735px) {
   .app {
-    --dock: 55px;
-    --dock-edge: max(env(safe-area-inset-bottom), 5px);
+    --dock: 54px;
+    --dock-edge: max(env(safe-area-inset-bottom), 9px);
     --search-edge: calc(var(--dock-height) + 9px);
   }
   .searchbar,
@@ -189,7 +209,7 @@
 }
 @media (max-height: 610px) {
   .app {
-    --dock: 49px;
+    --dock: 50px;
   }
   .app:not(.selected) .terrain {
     padding-bottom: calc(var(--search-edge) - 16px);
@@ -197,34 +217,35 @@
 }
 @media (orientation: landscape) and (max-height: 600px) {
   .app {
-    --dock: 45px;
+    --dock: 48px;
     --search-edge: var(--safe-b);
   }
   .guide-nav {
     inset: var(--safe-t) var(--gutter) auto auto;
-    width: 295px;
-    padding: 0 7px;
-    border: 1px solid #e6ca95a8;
-    border-radius: 50px;
-    grid-template-columns: 1fr 40px 1fr;
+    width: min(300px, 100% - 2 * var(--gutter) - 50px);
+    padding: 0;
+    grid-template-columns: 1fr 44px 1fr;
     height: 48px;
-    overflow: hidden;
   }
   .guide-nav::before {
-    display: none;
+    inset: 0;
+    border-radius: 24px;
+    background: #031837ac;
   }
   .guide-nav button {
     font-size: 18px;
+    height: 46px;
+    gap: 6px;
   }
   .app:not(.selected) .terrain {
     padding-block: var(--safe-t) var(--safe-b);
   }
 }
 
-/* Common sheets use a single light surface from the controls to the list. */
+/* Keep map details and the utility sheets on white. */
 .sheet,
 .detail {
-  background: linear-gradient(152deg, #fffefb, #f0f5fc);
+  background: white;
   color: var(--ink);
   border-color: #fff;
   box-shadow: 0 12px 44px #0014284d;
@@ -254,6 +275,13 @@
 .detail .eyebrow {
   letter-spacing: 0.16em;
 }
+@container (max-width: 375px) {
+  .detail .row button {
+    padding-inline: 8px;
+    font-size: 13px;
+    gap: 5px;
+  }
+}
 .venue-note strong {
   display: block;
   color: var(--ink);
@@ -266,7 +294,7 @@
 }
 .primary,
 .sheet .toast {
-  background: var(--navy);
+  background: var(--leather);
   color: white;
 }
 .primary svg {
@@ -288,9 +316,10 @@ dialog.planner {
   container-type: inline-size;
   border-radius: 0;
   border: 0;
-  --ice: #f5f8fc;
   --mist: #eaf0f8;
-  background: linear-gradient(#f0f5fc, white 23%);
+  --accent: var(--gold);
+  color: white;
+  background: var(--cover);
   backdrop-filter: none;
   box-shadow: 0 10px 48px #061c38a6;
 }
@@ -305,7 +334,17 @@ dialog.planner {
   }
 }
 .planner .sheet header {
-  padding: max(19px, env(safe-area-inset-top)) var(--gutter) 9px;
+  padding: max(18px, env(safe-area-inset-top)) var(--gutter) 5px;
+}
+.planner .sheet header::before {
+  background: #ffffff61;
+}
+.planner .sheet header .round,
+.planner .looks-link {
+  color: white;
+  background: #ffffff0f;
+  border-color: #ffffff4f;
+  box-shadow: inset 0 1px 1px #ffffff16;
 }
 .planner .panel-heading h2 {
   position: absolute;
@@ -317,12 +356,12 @@ dialog.planner {
 .planner-tabs {
   display: flex;
   padding: 4px;
-  background: var(--navy);
+  background: #031a3680;
   border-radius: 28px;
   color: #fff;
   box-shadow:
-    0 5px 14px #0c26430f,
-    inset 0 2px 4px #ffffff21;
+    inset 0 0 0 1px #ffffff42,
+    inset 0 2px 5px #02132a52;
 }
 .planner-tabs button {
   gap: 6px;
@@ -349,9 +388,9 @@ dialog.planner {
 .reminder-filter {
   position: relative;
 }
-.sheet header .reminder-filter[aria-pressed='true'] {
-  background: var(--navy);
-  color: white;
+.planner .sheet header .reminder-filter[aria-pressed='true'] {
+  background: white;
+  color: var(--ink);
 }
 .reminder-filter span {
   position: absolute;
@@ -367,37 +406,39 @@ dialog.planner {
 .planner .sheet-content {
   flex: 1;
   padding: 0 var(--gutter) var(--safe-b);
-  scroll-padding-top: 68px;
+  scroll-padding-top: 66px;
   scrollbar-width: none;
+  overscroll-behavior: contain;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .programme {
-  --when: clamp(71px, 20cqw, 100px);
-  animation: reveal-agenda 0.32s var(--ease);
+  position: relative;
+  animation: reveal-agenda 0.18s ease-out;
 }
 @keyframes reveal-agenda {
   from {
-    opacity: 0.55;
-    transform: translateY(7px);
+    opacity: 0.7;
   }
 }
 .programme-title {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  padding: 14px 0 7px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
 }
 .programme-title h3,
 .reminder-heading h3 {
-  font-size: clamp(25px, 8.45cqw, 37px);
-  line-height: 1.17;
-  font-weight: 570;
-  letter-spacing: -0.058em;
+  font-size: clamp(24px, 7.55cqw, 34px);
+  font-weight: 580;
+  line-height: 1.2;
+  letter-spacing: -0.047em;
   margin: 0;
 }
 .programme-title h3 span {
-  font-weight: 410;
-  color: #7889a1;
+  color: #d3e3f6;
+  font-weight: 420;
 }
 .looks-link {
   font-size: 13px;
@@ -408,145 +449,170 @@ dialog.planner {
   gap: 6px;
 }
 .dates {
+  --date-gap: 8px;
   position: sticky;
   top: 0;
   z-index: 1;
   display: grid;
+  align-items: center;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  padding: 10px var(--gutter);
+  gap: var(--date-gap);
   margin-inline: calc(-1 * var(--gutter));
+  padding: 8px var(--gutter);
+  /* Sample the cover at the midpoint of the date row's travel as it sticks. */
+  background:
+    var(--binding),
+    var(--cover-shade) center -105px / 100% 100dvh,
+    var(--leather);
+  box-shadow: 0 8px 12px -9px #04142e24;
+}
+.dates::before {
+  position: absolute;
+  content: '';
+  left: var(--gutter);
+  z-index: -1;
+  width: calc((100% - 2 * var(--gutter) - 2 * var(--date-gap)) / 3);
+  top: 8px;
+  bottom: 8px;
+  border-radius: 25px;
   background: white;
+  box-shadow: 0 2px 5px #03152c40;
+  transition: transform 0.21s var(--ease);
+}
+.dates[data-day='1']::before {
+  transform: translateX(calc(100% + var(--date-gap)));
+}
+.dates[data-day='2']::before {
+  transform: translateX(calc(200% + var(--date-gap) * 2));
 }
 .dates button {
-  height: 46px;
-  color: #4f6582;
-  border: 1px solid #1e427320;
-  border-radius: 28px;
+  min-height: 44px;
+  color: white;
+  border: 1px solid #ffffff59;
+  border-radius: 25px;
   font-size: 13px;
   font-weight: 480;
-  transition:
-    background-color 0.24s var(--ease),
-    color 0.24s var(--ease);
+  transition: color 0.16s ease;
 }
 .dates time {
+  font-weight: 600;
   font-size: 17px;
-  font-weight: 590;
-  color: var(--ink);
 }
 .dates button[aria-pressed='true'] {
-  background: var(--navy);
-  color: #d2e4ff;
-}
-.dates [aria-pressed='true'] time {
-  color: white;
-}
-.day-heading,
-.event {
-  display: grid;
-  grid-template-columns: var(--when) minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
+  color: var(--ink);
 }
 .day-heading {
-  padding: 16px 0 13px;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  padding: 21px 0 14px;
 }
 .day-heading time {
-  text-align: center;
+  color: var(--gold);
   text-transform: uppercase;
-  color: #7d5b2a;
   font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
+  font-weight: 660;
+  letter-spacing: 0.1em;
 }
 .day-heading h3 {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.034em;
+  letter-spacing: -0.035em;
+  line-height: 1.26;
   margin: 0;
 }
-.day-heading h3::after {
-  content: '';
+.day-heading::before,
+.day-heading::after {
   flex: 1;
+  content: '';
   height: 1px;
-  background: linear-gradient(90deg, #dfc69d, #dfc69d40);
+  background: linear-gradient(to left, #dbc396, transparent);
+}
+.day-heading::after {
+  transform: rotate(180deg);
 }
 .event {
-  margin-bottom: 10px;
-}
-.event-time {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  align-self: start;
-  margin: 13px 0;
-  font-size: clamp(12px, 3.24cqw, 14px);
-  font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: -0.02em;
-  text-align: center;
-  color: #495e7b;
-  text-wrap: balance;
-}
-.event-time svg {
-  color: var(--royal);
+  --accent: var(--royal);
+  color: var(--ink);
+  border: 1px solid white;
+  border-radius: 23px;
+  box-shadow: 0 4px 12px #03152e29;
+  margin-bottom: 14px;
+  background: white;
 }
 .event-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: 6px;
-  border-radius: 21px;
-  background: var(--ice);
-  padding: 13px 12px 10px 15px;
-  border: 1px solid #22486506;
+  column-gap: 12px;
+  padding: 12px clamp(15px, 5cqw, 23px) 13px;
+}
+.event-time {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #38567a;
+  font-weight: 550;
+  line-height: 1.35;
+  gap: 6px;
+  margin: 0 auto 10px;
+  text-align: center;
+  letter-spacing: -0.008em;
+  overflow-wrap: anywhere;
+}
+.event-time svg {
+  color: var(--royal);
+  flex: none;
 }
 .event-copy h3 {
-  font-size: clamp(15px, 4.25cqw, 18px);
+  font-size: clamp(17px, 4.8cqw, 20px);
   font-weight: 600;
-  letter-spacing: -0.026em;
-  line-height: 1.2;
+  letter-spacing: -0.03em;
+  line-height: 1.22;
   margin: 0;
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 .event-copy p {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.36;
   margin: 4px 0 0;
-  line-height: 1.27;
 }
 .venue,
 .unmapped {
-  text-align: left;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
-  font-size: 13px;
+  text-align: left;
+  gap: 5px;
+  font-size: 14px;
   font-weight: 510;
-  line-height: 1.35;
-  letter-spacing: -0.018em;
-  gap: 4px;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
   color: var(--royal);
+  overflow-wrap: anywhere;
 }
 .venue {
   min-height: 44px;
-  margin: 0 0 -5px;
+  margin: 0 0 -8px;
+  text-wrap: pretty;
 }
 .unmapped {
-  display: flex;
-  align-items: center;
   color: var(--muted);
-  margin: 7px 0 3px;
   font-weight: 460;
-  gap: 6px;
+  margin: 6px 0 0;
 }
 .look-photo {
   position: relative;
-  width: clamp(50px, 15.4cqw, 70px);
+  width: clamp(55px, 16.8cqw, 74px);
   aspect-ratio: 1;
   border-radius: 50%;
-  box-shadow: 0 3px 9px #0b30592b;
+  box-shadow:
+    0 0 0 2px white,
+    0 4px 12px #0b30592b;
   background: var(--mist);
 }
 .look-photo img {
@@ -561,31 +627,39 @@ dialog.planner {
   place-items: center;
   bottom: -3px;
   right: -3px;
-  width: 23px;
-  height: 23px;
+  width: 24px;
+  height: 24px;
   background: white;
   color: var(--navy);
   border-radius: 50%;
-  box-shadow: 0 1px 5px #102d5538;
+  box-shadow: 0 1px 5px #102d5533;
 }
 .event-tools {
   display: flex;
+  align-items: center;
   grid-column: 1/-1;
-  margin-top: 5px;
+  margin-top: 12px;
   margin-bottom: -7px;
+  padding-top: 3px;
   border-top: 1px solid #193f7315;
+}
+.event-tools::after {
+  content: '';
+  background: #1c417321;
+  width: 1px;
+  height: 18px;
 }
 .event-tools button {
   flex: 1;
-  font-size: 12px;
-  font-weight: 540;
   min-height: 44px;
-  gap: 5px;
-  justify-content: flex-start;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 540;
+  font-size: 13px;
   color: var(--royal);
 }
 .event-tools button:last-child {
-  justify-content: flex-end;
+  order: 1;
 }
 .event-tools button[aria-pressed='true'] {
   color: var(--navy);
@@ -593,11 +667,16 @@ dialog.planner {
 .reminder-heading {
   margin: 18px 0;
 }
+.reminder-heading p,
+.programme > p,
+.pending ul {
+  color: #e0ecfa;
+}
 .pending {
   margin: 22px 0 0;
   font-size: 14px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
+  color: white;
+  border-top: 1px solid #ffffff47;
 }
 .pending summary {
   cursor: pointer;
@@ -629,19 +708,19 @@ dialog.planner {
     font-size: 12px;
   }
   .event-body {
-    padding-inline: 10px;
+    padding-inline: 14px;
   }
   .event-copy p,
   .venue,
   .unmapped {
-    font-size: 12px;
+    font-size: 13px;
   }
   .venue {
     gap: 3px;
   }
   .event-tools button {
-    font-size: 11px;
-    gap: 4px;
+    font-size: 12px;
+    gap: 5px;
   }
 }
 @media (max-height: 600px) {
@@ -651,14 +730,52 @@ dialog.planner {
   .programme-title {
     padding-block: 7px 0;
   }
-  .dates {
-    padding-block: 7px;
-  }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .sheet,
-  .detail,
-  .dates {
-    background: white;
+  :root {
+    --navy: #08244c;
+    --cover: var(--navy);
+    --leather: var(--navy);
+    --cover-shade: none;
+    --binding: none;
+  }
+}
+
+/* Keep guest services reachable without adding a third item to the wedding dock. */
+.service-link {
+  position: absolute;
+  top: var(--safe-t);
+  right: var(--gutter);
+  min-height: 44px;
+  padding: 0 15px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 550;
+  border-color: #f1d29d80;
+}
+.service-link svg,
+.meal-service svg:first-child {
+  color: var(--gold);
+}
+.meal-service {
+  width: 100%;
+  padding: 0 16px;
+  min-height: 46px;
+  margin: 8px 0 0;
+  justify-content: flex-start;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px #ffffff42;
+  background: #ffffff10;
+}
+.meal-service svg:last-child {
+  margin-left: auto;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .service-link {
+    right: auto;
+    left: var(--gutter);
+    top: calc(var(--safe-t) + 54px);
   }
 }

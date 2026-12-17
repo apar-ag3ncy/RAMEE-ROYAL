@@ -1,55 +1,9 @@
 // Compare production builds with one fresh browser context per visit.
 import { webkit, chromium } from 'playwright'
-import { createServer } from 'node:http'
-import { readFileSync } from 'node:fs'
-import { resolve, extname, sep } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { serveBuild } from './asset-server.mjs'
 import assert from 'node:assert/strict'
 const { WEBKIT, CHROMIUM, PREFIX, ROUNDS = '3', DELAY = '0', RENDERER } = process.env
-const root = resolve(process.argv[2] ?? 'dist')
-const files = new Map()
-const types = {
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.html': 'text/html',
-  '.webp': 'image/webp',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.webmanifest': 'application/manifest+json',
-}
-let requests = []
-const server = createServer((req, res) => {
-  const path = new URL(req.url, 'http://localhost').pathname
-  const file = resolve(root, path === '/' ? 'index.html' : '.' + path)
-  const ext = extname(file)
-  if (!file.startsWith(root + sep) || !types[ext]) return res.writeHead(404).end()
-  const zipped = !/^(image|font)\//.test(types[ext])
-  if (!files.has(file)) {
-    try {
-      const bytes = readFileSync(file)
-      files.set(file, zipped ? gzipSync(bytes) : bytes)
-    } catch {
-      return res.writeHead(404).end()
-    }
-  }
-  const data = files.get(file)
-  requests.push([path, data.length])
-  setTimeout(() => {
-    if (zipped) res.setHeader('Content-Encoding', 'gzip')
-    res.writeHead(200, {
-      'Content-Length': data.length,
-      'Content-Type': types[ext],
-      'Cache-Control': 'public, max-age=600',
-    })
-    res.end(data)
-  }, Number(DELAY))
-})
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const { server, requests, url } = await serveBuild(process.argv[2] ?? 'dist', Number(DELAY))
 const gl = RENDERER === 'webgl'
 const browser = await (gl ? chromium : webkit).launch(
   gl
@@ -57,6 +11,36 @@ const browser = await (gl ? chromium : webkit).launch(
     : { executablePath: WEBKIT },
 )
 try {
+  if (process.env.CHECK_SHEETS) {
+    for (const hash of ['#admin', '#service', '#events', '#meals']) {
+      const p = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: 'reduce',
+      })
+      // Isolate asset requests. The real authentication and order flow has
+      // separate API tests, and this server only serves the static build.
+      await p.route('**/api/service', (route) => route.fulfill({ json: { role: null } }))
+      requests.length = 0
+      await p.goto(url + hash)
+      const service = hash === '#admin' || hash === '#service'
+      await p
+        .locator(service ? '.rs input[type=password]' : '.planner .event')
+        .first()
+        .waitFor()
+      const expensive = requests.filter(([path]) =>
+        /\/flight\/|world\.worker|three[.-]core|\/engine-/.test(path),
+      )
+      assert.deepEqual(expensive, [], hash + ' should skip the map until requested')
+      await p
+        .getByRole('button', { name: service ? 'Close room service' : 'Close', exact: true })
+        .tap()
+      await p.locator('.model.loaded .world[data-renderer]').waitFor()
+      console.log(hash, 'no map requests before close, 3D starts on return')
+      await p.close()
+    }
+  }
   for (const theme of ['day', 'night']) {
     const times = []
     for (let i = 0; i < Number(ROUNDS); i++) {
@@ -78,7 +62,12 @@ try {
         Date.parse(theme === 'day' ? '2026-12-16T06:45:00Z' : '2026-12-16T16:45:00Z'),
       )
       await p.addInitScript(() => {
-        const record = (window.start = {})
+        const record = (window.start = { blocked: 0 })
+        if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+          new PerformanceObserver((list) => {
+            for (const task of list.getEntries()) record.blocked += Math.max(0, task.duration - 50)
+          }).observe({ type: 'longtask', buffered: true })
+        }
         const obs = new MutationObserver(() => {
           if (!record.controls && document.querySelector('.controls'))
             record.controls = performance.now()
@@ -94,8 +83,8 @@ try {
           attributeFilter: ['class', 'data-renderer'],
         })
       })
-      requests = []
-      await p.goto('http://127.0.0.1:' + server.address().port + '/?walk=udaipur', {
+      requests.length = 0
+      await p.goto(url + '?walk=udaipur', {
         waitUntil: 'commit',
       })
       await p.locator('.' + theme + ' .model.loaded').waitFor()
@@ -112,9 +101,14 @@ try {
           controls: Math.round(window.start.controls),
           ready: Math.round(window.start.ready),
           backend: document.querySelector('.world').dataset.renderer,
+          thread: document.querySelector('.world').dataset.thread || 'main',
+          blocked: PerformanceObserver.supportedEntryTypes.includes('longtask')
+            ? Math.round(window.start.blocked)
+            : null,
         }
       })
       assert.ok(timing.ready > 0 && timing.controls > 0)
+      if (process.env.EXPECT_THREAD) assert.equal(timing.thread, process.env.EXPECT_THREAD)
       assert.deepEqual(errors, [])
       const paths = requests.map(([path]) => path)
       assert.deepEqual(
@@ -122,6 +116,10 @@ try {
         ['/flight/first-' + theme + '.webp'],
       )
       assert.ok(!paths.some((path) => /FlatMap-|royal-(day|night)|places\//.test(path)))
+      assert.ok(!paths.some((path) => /\/(Service|Admin)-|\/api\/service/.test(path)))
+      for (const art of ['neem', 'scrub', 'aravalli-sky']) {
+        assert.equal(paths.filter((path) => path === '/flight/' + art + '.webp').length, 1)
+      }
       if (timing.backend === 'webgpu') assert.ok(!paths.some((path) => path.includes('/webgl-')))
       if (gl) assert.ok(!paths.some((path) => path.includes('/webgpu-')))
       times.push(timing)
@@ -153,6 +151,7 @@ try {
       poster: median('poster'),
       controls: median('controls'),
       ready: median('ready'),
+      blocked: times[0].blocked === null ? null : median('blocked'),
     })
   }
 } finally {

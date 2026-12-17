@@ -1,6 +1,7 @@
-import { W, H, paintSoil, type Soil } from './soil'
+import { W, H, atlasScale, paintSoil, type Soil } from './soil'
 
-self.onmessage = ({ data: scale }: MessageEvent<number>) => {
+self.onmessage = () => {
+  const scale = atlasScale()
   const canvas = new OffscreenCanvas(W * scale, H * scale)
   const c = canvas.getContext('2d', { willReadFrequently: true })!
   c.scale(scale, scale)

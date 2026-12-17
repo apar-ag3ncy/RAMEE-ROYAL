@@ -1,10 +1,11 @@
-type Painter = CanvasRenderingContext2D
+import { surface as makeSurface, type Painter } from './paint'
+
 type Random = () => number
 
 // A tileable wash at several scales. The extra row and column close the
 // pattern across mip levels, including on roofs with a curved boundary.
 export function mineralWash(c: Painter, strength: number) {
-  const tile = document.createElement('canvas')
+  const tile = makeSurface(5, 5)
   const ctx = tile.getContext('2d')!
   let seed = 17213
   c.save()

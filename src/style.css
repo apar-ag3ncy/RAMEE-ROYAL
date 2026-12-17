@@ -144,20 +144,6 @@ small {
   -webkit-user-select: none;
 }
 @media (min-width: 621px) {
-  .scene::before,
-  .scene::after {
-    content: '';
-    position: absolute;
-    inset: -62px;
-    z-index: -1;
-  }
-  .scene::before {
-    background: var(--art) center 55% / cover;
-    filter: blur(32px) saturate(0.72);
-  }
-  .scene::after {
-    background: radial-gradient(ellipse at center, #04181266, #021113db);
-  }
   .app {
     width: min(51dvh, 480px);
     height: min(94dvh, 960px);
@@ -935,20 +921,6 @@ dialog {
   }
 }
 
-@media (min-width: 621px) {
-  .scene::before {
-    filter: blur(12px);
-    background: url('/flight/aravalli-sky.webp') center 52% / cover;
-  }
-  .scene::after {
-    background:
-      radial-gradient(ellipse at center, #19262544, #0e1719cb),
-      linear-gradient(#0a1c2054, #121b1d70);
-  }
-  .scene.night::before {
-    filter: blur(14px) saturate(0.65) brightness(0.55);
-  }
-}
 /* Retain vector edges on the ground independently of the base image resolution. */
 .surface-detail {
   position: absolute;

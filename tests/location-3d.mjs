@@ -90,6 +90,8 @@ try {
   await c.close()
   const q = await browser.newPage({ ...options, deviceScaleFactor: 1 })
   await q.addInitScript(() => {
+    // Block the offscreen route too. WorkerNavigator has a separate GPU.
+    HTMLCanvasElement.prototype.transferControlToOffscreen = undefined
     Object.defineProperty(navigator, 'gpu', { value: undefined })
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {

@@ -12,6 +12,7 @@ import {
 } from 'react'
 import type { MapProps, MapControls } from './FlatMap'
 import { startWorld } from './flight/start'
+import { renderInWorker, supportsRenderWorker } from './flight/thread'
 import { places } from './places'
 import { mapController } from './flight/controller'
 export type { MapControls } from './FlatMap'
@@ -25,8 +26,14 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const controller = useRef<ReturnType<typeof mapController> | null>(null)
   const [webgl, setWebgl] = useState(false)
+  const [worker, setWorker] = useState(supportsRenderWorker)
+  const [started, setStarted] = useState(!props.paused)
   const [ready, setReady] = useState('')
-  const worldKey = (props.night ? 'night' : 'day') + (webgl ? '-compat' : '')
+  const worldKey = (props.night ? 'night' : 'day') + (worker ? '-worker' : webgl ? '-compat' : '')
+  // Direct links to a full-screen sheet do not need the map until it is visible.
+  useEffect(() => {
+    if (!props.paused) setStarted(true)
+  }, [props.paused])
   useLayoutEffect(() => {
     const map = mapController(surface.current!, props)
     controller.current = map
@@ -40,6 +47,7 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
   }, [props])
   useImperativeHandle(ref, () => controller.current!.controls, [])
   useEffect(() => {
+    if (!started) return
     const result = canvas.current!,
       map = controller.current!
     const request = new AbortController()
@@ -50,12 +58,14 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       failed = true
       clearTimeout(timeout)
       setReady('')
-      if (!webgl && navigator.gpu && result.dataset.backend !== 'webgl') setWebgl(true)
+      if (worker) setWorker(false)
+      else if (!webgl && navigator.gpu && result.dataset.backend !== 'webgl') setWebgl(true)
       else props.onFallback()
     }
     // A fresh canvas is required to change GPU backends.
     timeout = window.setTimeout(broken, 18000)
-    startWorld(result, props.night, request.signal, broken, map.current)
+    const start = worker ? renderInWorker : startWorld
+    start(result, props.night, request.signal, broken, map.current)
       .then((model) => {
         if (!model || request.signal.aborted || failed) return
         clearTimeout(timeout)
@@ -69,10 +79,11 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       request.abort()
       map.setModel()
     }
-  }, [worldKey])
+  }, [worldKey, started])
   return (
     <div
       className={'terrain model' + (ready === worldKey ? ' loaded' : ' preparing')}
+      style={started ? undefined : { backgroundImage: 'none' }}
       ref={surface}
       role="region"
       aria-label="3D resort map. Drag to move, pinch to zoom, twist to rotate or slide two fingers up and down to tilt."
@@ -81,10 +92,11 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
         key={worldKey}
         ref={canvas}
         className="world"
+        data-thread={worker ? 'worker' : 'main'}
         data-fallback={webgl}
         aria-hidden="true"
       />
-      {ready !== worldKey && (
+      {started && ready !== worldKey && (
         <div className="map-loading glass" role="status">
           <i className="spinner" />
           Loading 3D map

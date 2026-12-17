@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#092649" />
+    <meta name="theme-color" content="#153258" />
     <meta
       name="description"
       content="Mahima and Jay’s wedding in Udaipur, 15–17 February 2027. Find events, meals and venues on the Ramee Royal resort map."
@@ -35,35 +35,24 @@
       {
         const theme = afterDark(Date.now()) ? 'night' : 'day'
         document.documentElement.dataset.opening = theme
-        const frame = document.createElement('link')
-        frame.rel = 'preload'
-        frame.as = 'image'
-        frame.fetchPriority = 'high'
-        frame.href = '/flight/first-' + theme + '.webp'
-        document.head.appendChild(frame)
+        const sheet = ['#service', '#admin', '#events', '#meals'].includes(location.hash)
+        if (sheet) document.documentElement.dataset.sheet = 'true'
+        else {
+          const frame = document.createElement('link')
+          frame.rel = 'preload'
+          frame.as = 'image'
+          frame.fetchPriority = 'high'
+          frame.href = '/flight/first-' + theme + '.webp'
+          document.head.appendChild(frame)
+        }
       }
     </script>
-    <link
-      rel="preload"
-      href="/flight/aravalli-sky.webp"
-      as="image"
-      fetchpriority="low"
-      crossorigin="anonymous"
-    />
-    <link
-      rel="preload"
-      href="/flight/scrub.webp"
-      as="image"
-      fetchpriority="low"
-      crossorigin="anonymous"
-    />
-    <link
-      rel="preload"
-      href="/flight/neem.webp"
-      as="image"
-      fetchpriority="low"
-      crossorigin="anonymous"
-    />
+    <style>
+      [data-sheet] .opening .terrain {
+        background: #153258;
+      }
+    </style>
+    <link rel="preload" as="image" href="/wedding/navy-leather.webp" fetchpriority="high" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="icon" href="/navigation.svg" type="image/svg+xml" />

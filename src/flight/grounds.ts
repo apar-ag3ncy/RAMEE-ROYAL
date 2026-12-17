@@ -1,3 +1,4 @@
+import { surface as makeSurface, type Painter } from './paint'
 import { W, H, atlasScale, paintSoil, radial, type Soil } from './soil'
 import { canopyGeometry } from './valley'
 import { poolFloor, type WaterFactory } from './pool'
@@ -13,12 +14,10 @@ const X = (x: number) => (x - 640) * m
 const Z = (y: number) => (y - 830) * m
 const pi = Math.PI
 function canvas(w: number, h: number) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
+  const c = makeSurface(w, h)
   return c.getContext('2d', { willReadFrequently: true })!
 }
-function texture(c: CanvasRenderingContext2D) {
+function texture(c: Painter) {
   const t = new THREE.CanvasTexture(c.canvas)
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
@@ -48,7 +47,7 @@ function surfaceGrain() {
 // Blend several sizes of wear into the ground atlas while painting it. A
 // wrapped grid gives continuous colour through the joints between repeats.
 // Use a separate seed so changing the finish never moves palms or parking.
-function mottling(c: CanvasRenderingContext2D) {
+function mottling(c: Painter) {
   const tile = canvas(256, 256)
   const img = tile.createImageData(256, 256)
   const noise = new Int8Array(256 * 256)
@@ -89,12 +88,12 @@ function mottling(c: CanvasRenderingContext2D) {
   }
 }
 
-function line(c: CanvasRenderingContext2D, p: Path2D, w: number, color: string | CanvasPattern) {
+function line(c: Painter, p: Path2D, w: number, color: string | CanvasPattern) {
   c.strokeStyle = color
   c.lineWidth = w
   c.stroke(p)
 }
-function paint(c: CanvasRenderingContext2D, p: Path2D, color: string | CanvasPattern) {
+function paint(c: Painter, p: Path2D, color: string | CanvasPattern) {
   c.fillStyle = color
   c.fill(p)
 }
@@ -246,7 +245,7 @@ export function makeGrounds(
   gpuWater: WaterFactory | undefined,
   canopy: THREE.Texture,
   soil?: Soil,
-  undergrowth?: (c: CanvasRenderingContext2D) => void,
+  undergrowth?: (c: Painter) => void,
 ) {
   const group = new THREE.Group()
   group.name = 'Resort landscape'

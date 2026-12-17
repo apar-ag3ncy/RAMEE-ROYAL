@@ -1,0 +1,76 @@
+// All monetary amounts are whole INR. Timestamps are Unix milliseconds.
+export const categories = ['Food', 'Drinks', 'Essentials'] as const
+export const photos = [
+  'chai',
+  'breakfast',
+  'tacos',
+  'lunch',
+  'water',
+  'towels',
+  'dental',
+  'none',
+] as const
+export type Product = {
+  id: string
+  name: string
+  description: string
+  category: (typeof categories)[number]
+  photo: (typeof photos)[number]
+  price: number
+  available: boolean
+}
+export type Guest = { id: string; name: string; room: string; listed: boolean; active: boolean }
+export const stages = ['Placed', 'Preparing', 'On the way', 'Delivered'] as const
+export type Status = (typeof stages)[number] | 'Cancelled'
+export type Order = {
+  id: string
+  guestId: string
+  name: string
+  room: string
+  destination: string
+  note: string
+  items: { id: string; name: string; price: number; quantity: number }[]
+  total: number
+  status: Status
+  createdAt: number
+}
+type Shared = { products: Product[]; orders: Order[] }
+export type AdminSnapshot = Shared & { role: 'admin'; guests: Guest[] }
+export type GuestSnapshot = Shared & {
+  role: 'guest'
+  guest: Guest
+  directory: { name: string; room: string }[]
+}
+export type Snapshot = (AdminSnapshot | GuestSnapshot | { role: null }) & {
+  demo?: boolean
+  demoCodes?: { guest: string; staff: string }
+  issuedCode?: string
+  orderId?: string
+}
+export type Command =
+  | { action: 'login'; code: string }
+  | { action: 'logout' }
+  | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
+  | { action: 'saveGuest'; id?: string; name: string; room: string }
+  | { action: 'resetCode' | 'revoke'; id: string }
+  | { action: 'listing'; listed: boolean }
+  | { action: 'status'; id: string; status: Status }
+  | {
+      action: 'order'
+      key: string
+      room: string
+      destination: string
+      note: string
+      items: Order['items']
+    }
+export type Send = (command: Command) => Promise<Snapshot | null>
+export const priceLabel = (price: number) =>
+  price ? '₹' + price.toLocaleString('en-IN') : 'Complimentary'
+export const roomLabel = (room: string) =>
+  /^(room|suite|cottage|villa)\b/i.test(room) ? room : 'Room ' + room
+export const photoUrl = (photo: Product['photo']) =>
+  photo === 'none'
+    ? ''
+    : ['water', 'towels', 'dental'].includes(photo)
+      ? '/service/' + photo + '.svg'
+      : '/looks/' + photo + '.webp'

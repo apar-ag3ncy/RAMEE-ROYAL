@@ -5,3 +5,5 @@ dist/
 playwright-report/
 test-results/
 Ramee-Royal-site.zip
+/.room-service/
+/.vercel/

@@ -297,5 +297,6 @@ add(
   'Contact reception for Wi-Fi, laundry, 24-hour room service, housekeeping, airport transfers, accessibility assistance and resort information.',
 )
 export const places = directory
+export const deliveryPlaces = places.filter((p) => !['rooms', 'cottages', 'support'].includes(p.id))
 export const findPlace = (id: string) => places.find((p) => p.id === id)
 export const desk = 'tel:+912942669001'

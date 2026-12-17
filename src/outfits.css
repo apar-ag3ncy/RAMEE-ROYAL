@@ -4,7 +4,7 @@ dialog.lookbook {
   width: 100%;
   color: var(--navy);
   overflow: hidden;
-  background: #20375a;
+  background: var(--cover);
   animation: rise 0.31s var(--spring);
 }
 .lookbook::backdrop {
@@ -31,28 +31,6 @@ dialog.lookbook {
   padding: var(--safe-t) 16px var(--safe-b);
   container-type: inline-size;
   touch-action: pan-y pinch-zoom;
-}
-.look-silk {
-  position: absolute;
-  inset: 0;
-  background-position: center;
-  background-size: cover;
-  filter: blur(23px) saturate(0.8);
-  transform: scale(1.2);
-  pointer-events: none;
-  animation: colour-in 0.48s ease-out;
-}
-@keyframes colour-in {
-  from {
-    opacity: 0.5;
-  }
-}
-.look-layout::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(167deg, #041e44b8 0%, #03193336 40%, #142a497d 65%, #e6eefa96);
 }
 .look-top {
   display: grid;
@@ -157,7 +135,7 @@ dialog.lookbook {
 .look-note {
   padding: clamp(18px, 6cqw, 26px);
   border-radius: 29px;
-  background: linear-gradient(128deg, #fff, #f4f8ffef);
+  background: white;
   border: 1px solid white;
   box-shadow: 0 8px 40px #0013322c;
 }
@@ -247,9 +225,6 @@ dialog.lookbook {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .glass-plate {
     fill: #fff;
-  }
-  .look-silk {
-    display: none;
   }
   .look-note {
     background: white;
