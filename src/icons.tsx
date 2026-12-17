@@ -5,7 +5,7 @@ type IconProps = { size?: number; 'aria-hidden'?: boolean }
 export type Icon = (props: IconProps) => JSX.Element
 
 // Engraved line symbols for the nine main landmarks.
-function line(path: string): Icon {
+export function line(path: string): Icon {
   return function Landmark({ size = 16, ...props }) {
     return (
       <svg
@@ -194,3 +194,19 @@ export const X = /* @__PURE__ */ icon({
   regular:
     'M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z',
 })
+
+export const House = line('M1.8 11.4 12 2.3l10.2 9.1M3.7 10v11h5.5v-6.5h5.6V21h5.5V10')
+export const CalendarDays = line(
+  'M5.5 4h13A3 3 0 0 1 21.5 7v12a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM7.3 2v4m9.4-4v4M2.5 10h19M7 14h.1m4.85 0h.1m4.85 0h.1M7 18h.1m4.85 0h.1m4.85 0h.1',
+)
+export const Profile = line(
+  'M16.5 6.8a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM3 21c0-4 3.8-7 9-7s9 3 9 7Z',
+)
+export const MapIcon = line('M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21ZM9 3v15.5m6-13V21')
+export const Bag = line(
+  'M4 7.5h16l1.2 12A1.4 1.4 0 0 1 19.8 21H4.2a1.4 1.4 0 0 1-1.4-1.5ZM8 10V6a4 4 0 0 1 8 0v4',
+)
+export const Download = line('M12 2v13m-5-5 5 5 5-5M3 15v5h18v-5')
+export const Key = line(
+  'M20.5 9A6.5 6.5 0 1 0 9 13l-6.5 6.5v2h4v-2.8h3V16h2l2-1A6.5 6.5 0 0 0 20.5 9ZM15.5 7.5a1 1 0 1 1 2 0 1 1 0 1 1-2 0',
+)

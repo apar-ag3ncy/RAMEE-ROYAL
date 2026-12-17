@@ -1,10 +1,10 @@
 import { useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
-import { deliveryPlaces as stops } from '../places'
+import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
 import { Heart, type Line } from './ShopControls'
 import ShopMenu, { type Filter } from './ShopMenu'
-import { Directory, OrderCard } from './GuestExtras'
+import { OrderCard } from './GuestExtras'
 import { Cart, AddressSheet, defaults, labelFor, deliverTo, type Address } from './Cart'
 import './shop.css'
 
@@ -16,7 +16,8 @@ type Props = {
   busy: boolean
   refresh: () => void
   close: () => void
-  destination?: string
+  directory: () => void
+  wrongRoom: () => void
 }
 function newBasket(lines: Line[] = []): Basket {
   return { key: crypto.randomUUID(), lines }
@@ -57,8 +58,22 @@ function readFavourites(key: string): string[] {
   return []
 }
 
-export default function GuestShop({ data, send, busy, refresh, close, destination }: Props) {
+export default function GuestShop({
+  data,
+  send,
+  busy,
+  refresh,
+  close,
+  directory,
+  wrongRoom,
+}: Props) {
   const { guest, products, orders } = data
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(tick)
+  }, [])
+  const hours = martHours(data.settings, now)
   const storageKey = 'royal.basket.' + guest.id
   const favouritesKey = 'royal.favourites.' + guest.id
   const [saved, setSaved] = useState(() => readFavourites(favouritesKey))
@@ -69,6 +84,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
   const [term, setTerm] = useState('')
   const [searching, setSearching] = useState(false)
   const [options, setOptions] = useState(defaults)
+  const deliveryClosed = martHours(data.settings, options.scheduledFor ?? now).closed
   const [address, setAddress] = useState<Address>()
   const [chooseAddress, setChooseAddress] = useState(false)
   const [confirmed, setConfirmed] = useState('')
@@ -77,7 +93,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
   const favourites = tab === 'Favourites'
   const browsing = tab === 'Menu' || favourites || tab === 'Buy Again'
   const initialAddress = {
-    venue: stops.find((p) => p.name === destination)?.name || 'room',
+    venue: 'room',
     room: guest.room,
     detail: '',
   }
@@ -109,6 +125,8 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
     setTab('Menu')
   }
   function go(next: Tab) {
+    if (next === 'Directory') return directory()
+    if (next === 'Cart' && !address) setAddress(initialAddress)
     if (next === 'Favourites' || next === 'Buy Again') {
       setReturnTo(tab === 'Cart' ? 'Cart' : 'Menu')
       reset()
@@ -158,16 +176,16 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
       setAddress(undefined)
     }
   }
-  // A previously saved selection may have become a desk-only request.
-  const orderable = products.filter((p) => !p.deskOnly)
   const cart = { lines, count, update }
   async function place() {
     if (
+      !guest.room ||
+      deliveryClosed ||
       !count ||
       busy ||
       !address ||
       roomChanged ||
-      lines.some((l) => !orderable.some((p) => l.id === p.id && l.name === p.name))
+      lines.some((l) => !products.some((p) => l.id === p.id && l.name === p.name))
     )
       return
     const result = await send({
@@ -189,7 +207,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
     go('Orders')
     setConfirmed(result.orderId)
   }
-  const title = tab === 'Menu' ? 'Room service' : tab
+  const title = tab === 'Menu' ? 'MJ Mart' : tab
   return (
     <div className="rs-shop">
       <header ref={head} className={'shop-head' + (tab === 'Cart' ? ' cart-head' : '')}>
@@ -200,7 +218,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
             browsing && searching
               ? 'Close search'
               : tab === 'Menu'
-                ? 'Close room service'
+                ? 'Close MJ Mart'
                 : 'Back to menu'
           }
           onClick={back}
@@ -263,6 +281,12 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
           </>
         )}
       </header>
+      {(browsing || tab === 'Cart') && (
+        <div className="mart-hours" role="status">
+          <span>{hours.label}</span>
+          <span>10 per item · 25 total</span>
+        </div>
+      )}
       {browsing && (
         <ShopMenu
           cart={cart}
@@ -293,8 +317,10 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
       )}
       {tab === 'Cart' && (
         <Cart
+          closed={deliveryClosed}
+          wrongRoom={wrongRoom}
           cart={cart}
-          products={orderable}
+          products={products}
           address={current}
           addressReady={!!address && !roomChanged}
           roomChanged={roomChanged}
@@ -313,7 +339,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
         <div className="rs-scroll">
           {confirmed && (
             <div className="rs-success" role="status">
-              Order #{confirmed.slice(0, 6).toUpperCase()} sent to the service desk.
+              Order #{confirmed.slice(0, 6).toUpperCase()} received by MJ Mart.
             </div>
           )}
           {!orders.length && (
@@ -325,11 +351,6 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
           {orders.map((order) => (
             <OrderCard key={order.id} order={order} send={send} busy={busy} />
           ))}
-        </div>
-      )}
-      {tab === 'Directory' && (
-        <div className="rs-scroll">
-          <Directory data={data} send={send} busy={busy} />
         </div>
       )}
       {chooseAddress && (

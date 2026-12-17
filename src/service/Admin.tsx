@@ -1,119 +1,127 @@
 import { useState, type FormEvent } from 'react'
-import { CaretRight, MagnifyingGlass, landmarkIcons } from '../icons'
+import { CaretRight, landmarkIcons } from '../icons'
 import {
   categories,
   photos,
   photoUrl,
   priceLabel,
   roomLabel,
-  type AdminSnapshot,
+  stageLabel,
   type Guest,
   type Order,
   type Product,
-  type Send,
 } from './model'
+import {
+  changed,
+  ChangedRecord,
+  Empty,
+  focusTitle,
+  FormTitle,
+  matches,
+  Search,
+  textField,
+  time,
+  type DeskProps as Props,
+} from './DeskControls'
+import { Contacts, Hours, GuestDetails, guestStay } from './DeskSupport'
+import { Requests, Transfers, requestActive, teamLabels } from './DeskDispatch'
+import Planner from './DeskPlanner'
+import type { Team } from './weddingModel'
 import './admin.css'
 
-type Props = { data: AdminSnapshot; busy: boolean; send: Send }
-const tabs = ['Orders', 'Products', 'Guests'] as const
+const tools = { Orders, Products, Guests, Requests, Transfers, Events: Planner }
+type Tab = keyof typeof tools
+const permissions: Record<Team | 'owner', Tab[]> = {
+  owner: ['Orders', 'Products', 'Guests', 'Requests', 'Transfers', 'Events'],
+  hospitality: ['Requests', 'Guests'],
+  mart: ['Orders', 'Products'],
+  transport: ['Requests', 'Transfers'],
+  planner: ['Events'],
+  hotel: ['Requests'],
+  medical: ['Requests'],
+}
 const active = (order: Order) => order.status !== 'Cancelled' && order.status !== 'Delivered'
-const time = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  day: 'numeric',
-  month: 'short',
-  hour: 'numeric',
-  minute: '2-digit',
-})
 
 export default function Admin(props: Props) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Orders')
-  const pending = props.data.orders.filter(active).length
+  const team = props.data.team ?? 'owner'
+  const tabs = permissions[team]
+  const [selected, setTab] = useState<Tab>(tabs[0])
+  const tab = tabs.includes(selected) ? selected : tabs[0]
+  const Tool = tools[tab]
+  const counts: Partial<Record<Tab, number>> = {
+    Orders: props.data.orders.filter(active).length,
+    Requests: props.data.requests?.filter(requestActive).length,
+  }
   return (
     <div className="desk">
-      <nav className="desk-tabs" aria-label="Staff tools">
-        {tabs.map((t) => (
-          <button key={t} aria-pressed={tab === t} disabled={props.busy} onClick={() => setTab(t)}>
-            {t}
-            {t === 'Orders' && pending > 0 && (
-              <span aria-hidden>{pending > 99 ? '99+' : pending}</span>
-            )}
-          </button>
-        ))}
-      </nav>
-      <section key={tab} className="desk-scroll" aria-label={tab}>
-        {tab === 'Orders' && <Orders {...props} />}
-        {tab === 'Products' && <Products {...props} />}
-        {tab === 'Guests' && <Guests {...props} />}
+      {team !== 'owner' && <div className="desk-team">{teamLabels[team]}</div>}
+      {tabs.length > 1 && (
+        <nav className="desk-tabs" aria-label="Staff tools">
+          {tabs.map((t) => {
+            const pending = counts[t] ?? 0
+            return (
+              <button
+                key={t}
+                aria-pressed={tab === t}
+                disabled={props.busy}
+                onClick={() => setTab(t)}
+              >
+                {t}
+                {pending > 0 && <span aria-hidden>{pending > 99 ? '99+' : pending}</span>}
+              </button>
+            )
+          })}
+        </nav>
+      )}
+      <section key={team + tab} className="desk-scroll" aria-label={tab}>
+        <Tool {...props} />
       </section>
     </div>
   )
 }
 
-function matches(query: string, ...fields: string[]) {
-  return fields.join(' ').toLowerCase().includes(query.trim().toLowerCase())
-}
+const advances = {
+  Placed: ['Preparing', 'Start packing'],
+  Preparing: ['On the way', 'Send for delivery'],
+  'On the way': ['Delivered', 'Mark delivered'],
+} as const
 
-// Keep an open editor from silently overwriting a change picked up by polling.
-function changed<T extends Guest | Product>(initial: T, records: T[]) {
-  const latest = records.find((record) => record.id === initial.id)
-  return !latest || (Object.keys(initial) as (keyof T)[]).some((k) => initial[k] !== latest[k])
-}
-
-function ChangedRecord({ close }: { close: () => void }) {
+type TicketProps = Pick<Props, 'send' | 'busy'> & { order: Order }
+function Assignment({ order, send, busy }: TicketProps) {
+  const [editing, setEditing] = useState(false)
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const assignee = textField(new FormData(e.currentTarget), 'assignee')
+    if (await send({ action: 'assign', id: order.id, assignee })) setEditing(false)
+  }
+  if (editing)
+    return (
+      <form onSubmit={save} autoComplete="off" className="desk-access">
+        <fieldset disabled={busy}>
+          <label>
+            Delivery staff
+            <input name="assignee" maxLength={70} defaultValue={order.assignee} required />
+          </label>
+          <div className="desk-actions">
+            <button type="button" className="desk-light" onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+            <button className="desk-primary">Assign</button>
+          </div>
+        </fieldset>
+      </form>
+    )
   return (
-    <div className="desk-empty" role="alert">
-      <p>These details have changed. Open the entry again to see the latest version.</p>
-      <button className="desk-light" onClick={close}>
-        Back to list
+    <div className="desk-bar">
+      <small>{order.assignee ? 'Assigned to ' + order.assignee : 'Unassigned'}</small>
+      <button className="desk-light" disabled={busy} onClick={() => setEditing(true)}>
+        {order.assignee ? 'Reassign' : 'Assign delivery'}
       </button>
     </div>
   )
 }
 
-function Search({
-  label,
-  value,
-  change,
-}: {
-  label: string
-  value: string
-  change: (q: string) => void
-}) {
-  return (
-    <label className="desk-search">
-      <MagnifyingGlass size={19} aria-hidden />
-      <input
-        type="search"
-        aria-label={label}
-        placeholder={label}
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        autoComplete="off"
-      />
-    </label>
-  )
-}
-
-function Empty({ query, message }: { query: string; message: string }) {
-  return (
-    <div className="desk-empty" role="status">
-      {query ? (
-        <MagnifyingGlass size={32} aria-hidden />
-      ) : (
-        <landmarkIcons.reception size={36} aria-hidden />
-      )}
-      <p>{query ? 'No matches. Try a different search.' : message}</p>
-    </div>
-  )
-}
-
-const advances = {
-  Placed: ['Preparing', 'Start preparing'],
-  Preparing: ['On the way', 'Send for delivery'],
-  'On the way': ['Delivered', 'Mark delivered'],
-} as const
-
-function Ticket({ order, send, busy }: Pick<Props, 'send' | 'busy'> & { order: Order }) {
+function Ticket({ order, send, busy }: TicketProps) {
   const [cancel, setCancel] = useState(false)
   const { id, status } = order
   const next = status === 'Cancelled' || status === 'Delivered' ? null : advances[status]
@@ -125,7 +133,7 @@ function Ticket({ order, send, busy }: Pick<Props, 'send' | 'busy'> & { order: O
           {code} · {time.format(order.createdAt)}
         </small>
         <strong className="desk-state" data-state={status}>
-          {status}
+          {stageLabel[status]}
         </strong>
       </div>
       <h3>{order.destination}</h3>
@@ -158,6 +166,14 @@ function Ticket({ order, send, busy }: Pick<Props, 'send' | 'busy'> & { order: O
         <strong>{priceLabel(order.total)}</strong>
       </div>
       {order.note && <p className="desk-message">{order.note}</p>}
+      {next ? (
+        <Assignment key={order.assignee} order={order} send={send} busy={busy} />
+      ) : (
+        <>
+          {order.assignee && <small>Assigned to {order.assignee}</small>}
+          {order.updatedAt && <small>Closed · {time.format(order.updatedAt)}</small>}
+        </>
+      )}
       {next && (
         <div className="desk-actions">
           {cancel ? (
@@ -203,10 +219,12 @@ function Orders({ data, send, busy }: Props) {
   const now = Date.now()
   const urgent = (order: Order) => Number(!!order.priority && (order.scheduledFor ?? 0) <= now)
   const tickets = show
-    .filter((o) => matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination))
+    .filter((o) =>
+      matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination, o.assignee ?? ''),
+    )
     .sort((a, b) =>
       history
-        ? b.createdAt - a.createdAt
+        ? (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)
         : urgent(b) - urgent(a) ||
           (a.scheduledFor ?? a.createdAt) - (b.scheduledFor ?? b.createdAt),
     )
@@ -214,7 +232,7 @@ function Orders({ data, send, busy }: Props) {
     <>
       <div className="desk-bar">
         <h3>
-          {history ? 'History' : 'Active orders'} · {show.length}
+          {history ? 'History' : 'Active'} · {show.length}
         </h3>
         <button
           className="desk-light"
@@ -242,23 +260,6 @@ function Orders({ data, send, busy }: Props) {
   )
 }
 
-function focusTitle(title: HTMLHeadingElement | null) {
-  title?.focus()
-}
-
-function FormTitle({ title, close, busy }: { title: string; close: () => void; busy: boolean }) {
-  return (
-    <div className="desk-bar">
-      <h3 tabIndex={-1} ref={focusTitle}>
-        {title}
-      </h3>
-      <button className="desk-light" type="button" disabled={busy} onClick={close}>
-        Cancel
-      </button>
-    </div>
-  )
-}
-
 const photoNames = {
   kurkure: 'Kurkure',
   dairymilk: 'Dairy Milk',
@@ -279,6 +280,13 @@ const photoNames = {
   water: 'Water',
   towels: 'Towels',
   dental: 'Dental kit',
+  pads: 'Sanitary pads',
+  hairties: 'Hair ties',
+  pins: 'Safety pins',
+  tape: 'Fashion tape',
+  sewing: 'Sewing kit',
+  cable: 'Charging cable',
+  powerbank: 'Powerbank',
   none: 'No photo',
 }
 function Photo({ photo }: { photo: Product['photo'] }) {
@@ -362,11 +370,7 @@ function ProductForm({
             ))}
           </select>
         </label>
-        <small>
-          {product?.deskOnly
-            ? 'Guests contact the hospitality desk for this item.'
-            : 'All items and delivery are complimentary.'}
-        </small>
+        <small>All items and delivery are complimentary.</small>
         <label>
           Description
           <textarea
@@ -385,13 +389,11 @@ function ProductForm({
               value={photo}
               onChange={(e) => setPhoto(e.target.value as Product['photo'])}
             >
-              {photos
-                .filter((p) => p !== 'crocin' || product?.deskOnly)
-                .map((p) => (
-                  <option key={p} value={p}>
-                    {photoNames[p]}
-                  </option>
-                ))}
+              {photos.map((p) => (
+                <option key={p} value={p}>
+                  {photoNames[p]}
+                </option>
+              ))}
             </select>
           </span>
         </label>
@@ -435,6 +437,7 @@ function Products({ data, send, busy }: Props) {
           Add product
         </button>
       </div>
+      <Hours data={data} send={send} busy={busy} />
       <Search label="Find a product" value={query} change={setQuery} />
       {!list.length && <Empty query={query} message="Add a product to start taking orders." />}
       {list.map((p) => (
@@ -450,7 +453,7 @@ function Products({ data, send, busy }: Props) {
               {p.name}
               <CaretRight size={13} aria-hidden />
               <small>
-                {p.category} · {p.deskOnly ? 'Hospitality desk' : priceLabel(p.price)}
+                {p.category} · {priceLabel(p.price)}
               </small>
             </span>
           </button>
@@ -523,7 +526,8 @@ function GuestForm({
   const [room, setRoom] = useState(guest?.room ?? '')
   const [code, setCode] = useState('')
   const [confirm, setConfirm] = useState<'resetCode' | 'revoke' | null>(null)
-  const modified = name !== guest?.name || room !== guest?.room
+  const [stayEdited, setStayEdited] = useState(false)
+  const modified = stayEdited || name !== guest?.name || room !== guest?.room
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const result = await send({
@@ -531,6 +535,7 @@ function GuestForm({
       id: guest?.id,
       name: name.trim(),
       room: room.trim(),
+      stay: guestStay(new FormData(e.currentTarget)),
     })
     if (result?.issuedCode) setCode(result.issuedCode)
     else if (result) close()
@@ -556,20 +561,20 @@ function GuestForm({
           <label>
             Room or suite
             <input
-              required
               value={room}
               onChange={(e) => setRoom(e.target.value)}
               maxLength={32}
-              placeholder="204, Suite 12 or Cottage 7"
+              placeholder="Leave blank if unassigned"
             />
           </label>
+          <GuestDetails guest={guest} onEdit={() => setStayEdited(true)} />
           {!guest && (
             <p>
               Saving creates a private sign-in code. Guests choose whether to share their room in
               the directory.
             </p>
           )}
-          {guest?.listed && modified && (
+          {guest?.listed && (name !== guest.name || room !== guest.room) && (
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}
           {modified && (
@@ -650,15 +655,18 @@ function Guests({ data, send, busy }: Props) {
         close={() => setEdit(null)}
       />
     )
-  const list = data.guests.filter((g) => matches(query, g.name, roomLabel(g.room)))
+  const list = data.guests.filter((g) =>
+    matches(query, g.name, roomLabel(g.room), g.stay?.mobile ?? '', g.stay?.family ?? ''),
+  )
   return (
     <>
       <div className="desk-bar">
-        <h3>Directory · {data.guests.length}</h3>
+        <h3>Guests · {data.guests.length}</h3>
         <button className="desk-primary" disabled={busy} onClick={() => setEdit('new')}>
           Add guest
         </button>
       </div>
+      <Contacts data={data} send={send} busy={busy} />
       <Search label="Find a guest or room" value={query} change={setQuery} />
       {!list.length && (
         <Empty query={query} message="Add a guest to assign a room and issue a sign-in code." />
@@ -667,7 +675,15 @@ function Guests({ data, send, busy }: Props) {
         <button className="desk-guest" key={g.id} disabled={busy} onClick={() => setEdit(g)}>
           <span>
             {g.name}
-            <small>{roomLabel(g.room)}</small>
+            <small>
+              {roomLabel(g.room)}
+              {g.stay?.wing && ' · ' + g.stay.wing}
+            </small>
+            {g.stay?.rsvp && (
+              <small>
+                RSVP · {{ yes: 'Attending', no: 'Declined', maybe: 'Maybe' }[g.stay.rsvp]}
+              </small>
+            )}
           </span>
           {!g.active && (
             <span className="desk-state" data-state="Revoked">

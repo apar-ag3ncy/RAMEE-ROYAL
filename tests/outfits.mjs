@@ -57,7 +57,7 @@ async function check(width, height) {
 
   try {
     await page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
-    await page.goto(url)
+    await page.goto(new URL('#map', url).href)
     await page.locator('.model.loaded').waitFor()
     assert.deepEqual(images, [], 'Opening the map should not fetch outfit or meal photos')
     await page.goto(new URL('#events', url).href)

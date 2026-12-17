@@ -23,3 +23,18 @@ test('leave the live dot clear of both the venue and the elevated place name', (
   assert.equal(labelCenter(125, 218, 50, 390, [], gps), null)
   assert.equal(labelCenter(120, 235, 50, 390, [], gps), 120)
 })
+
+test('wide map lettering fits beside reception without losing the Imperial Hall pin', () => {
+  const reception = { x: 157, y: 212, center: 157, r: 60 }
+  const hall = labelCenter(243, 240, 72, 390, [reception])
+  assert.ok(hall >= reception.center + reception.r + 72 + 7)
+  assert.ok(hall - 72 < 243 && hall + 72 <= 382)
+})
+
+test('labels move clear of the buggy and download buttons while panning', () => {
+  const tools = { left: 327, bottom: 172 }
+  assert.equal(labelCenter(338, 155, 58, 390, [], undefined, tools), null)
+  const shifted = labelCenter(282, 140, 58, 390, [], undefined, tools)
+  assert.ok(shifted !== null && shifted + 58 < tools.left)
+  assert.equal(labelCenter(308, 240, 58, 390, [], undefined, tools), 308)
+})

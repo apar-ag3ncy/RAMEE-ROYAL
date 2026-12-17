@@ -39,6 +39,7 @@ export function Sheet({
   }
   useLayoutEffect(() => {
     const el = ref.current!
+    if (wedding) return
     el.showModal()
     const focus =
       el.querySelector<HTMLElement>('[data-search-focus]') ??
@@ -49,8 +50,9 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className={wedding ? 'planner' : undefined}
-      aria-labelledby="panel-title"
+      open={wedding ? true : undefined}
+      className={wedding ? 'planner tab-panel' : undefined}
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -81,16 +83,12 @@ export function Sheet({
         >
           {wedding?.reminders}
           <div className="panel-heading">
-            <h2 id="panel-title" tabIndex={-1}>
+            <h2 id={wedding ? 'planner-title' : 'panel-title'} tabIndex={-1}>
               {title}
             </h2>
             {wedding?.sections}
           </div>
-          <button
-            className="soft round"
-            aria-label="Close"
-            onClick={close}
-          >
+          <button className="soft round" aria-label="Close" onClick={close}>
             <X />
           </button>
         </header>

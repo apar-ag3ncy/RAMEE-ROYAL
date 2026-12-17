@@ -35,9 +35,7 @@
       {
         const theme = afterDark(Date.now()) ? 'night' : 'day'
         document.documentElement.dataset.opening = theme
-        const sheet =
-          location.hash.startsWith('#admin/') ||
-          ['#service', '#admin', '#events', '#meals'].includes(location.hash)
+        const sheet = !['#map', '#explore'].includes(location.hash)
         if (sheet) document.documentElement.dataset.sheet = 'true'
         else {
           const frame = document.createElement('link')

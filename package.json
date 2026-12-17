@@ -10,7 +10,6 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@fontsource/syncopate": "^5.3.1",
     "@libsql/client": "^0.18.0",
     "@vercel/blob": "^2.9.0",
     "react": "^19.2.0",

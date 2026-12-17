@@ -1,3 +1,4 @@
+import { offlineMapManifest } from './src/offlineManifest'
 import { defineConfig, type Connect } from 'vite'
 import react from '@vitejs/plugin-react'
 import { existsSync } from 'node:fs'
@@ -25,12 +26,21 @@ function attachService({ middlewares }: { middlewares: Connect.Server }) {
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@title-font': titleFont ?? '@fontsource/syncopate/files/syncopate-latin-700-normal.woff2',
-    },
+    alias: titleFont ? { '@title-font': titleFont } : {},
   },
   plugins: [
     react(),
+    offlineMapManifest(),
+    {
+      // Clean checkouts may only have Blair installed as a system face.
+      name: 'optional-blair-file',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!titleFont && id.endsWith('/src/style.css')) {
+          return code.replace(/,\s*url\('@title-font'\)/, '')
+        }
+      },
+    },
     {
       name: 'local-room-service',
       configureServer: attachService,

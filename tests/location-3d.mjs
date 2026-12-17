@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { webkit } from 'playwright'
 const browser = await webkit.launch({ executablePath: process.env.WEBKIT })
-const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/'
+const url = new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173/').href
 const options = {
   viewport: { width: 393, height: 852 },
   isMobile: true,
@@ -101,6 +101,27 @@ try {
   })
   await q.goto(url)
   await q.locator('.map-art').waitFor()
+  const press = (name) => q.getByRole('button', { name, exact: true }).tap()
+  await press('Search the resort')
+  await q.getByRole('textbox').fill('Infinity Pool')
+  await q.locator('.result .item').first().tap()
+  await press('View route')
+  await q.locator('.detail select').selectOption('gate')
+  await q.waitForFunction(() => {
+    const card = document.querySelector('.detail').getBoundingClientRect()
+    const tabs = document.querySelector('.wedding-dock').getBoundingClientRect()
+    const ends = Array.from(document.querySelectorAll('.path circle'))
+    return (
+      card.bottom < tabs.top &&
+      ends.length === 2 &&
+      ends.every((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.top > 0 && rect.bottom < card.top
+      })
+    )
+  })
+  await q.locator('.wedding-dock').getByRole('button', { name: 'Explore' }).tap()
+  await q.locator('.detail').waitFor({ state: 'hidden' })
   await q.getByRole('button', { name: 'Resort tour' }).tap()
   await q.getByRole('button', { name: 'Retry 3D map' }).waitFor()
   console.log('2D fallback on devices without GPU support OK')

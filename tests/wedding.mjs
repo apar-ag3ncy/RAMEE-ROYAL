@@ -17,7 +17,7 @@ async function check(width, height) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   const press = (locator) => (mobile ? locator.tap() : locator.click())
-  const nav = page.locator('.guide-nav')
+  const nav = page.locator('.wedding-dock')
   const sheet = page.getByRole('dialog', { name: 'Wedding itinerary' })
   const action = (name) => press(button(sheet, name).first())
   const rows = sheet.locator('article.event')
@@ -93,7 +93,7 @@ async function check(width, height) {
   }
   try {
     await page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
-    await page.goto(url)
+    await page.goto(new URL('#map', url).href)
     await page.locator('.model.loaded').waitFor()
     assert.doesNotMatch(await page.locator('main').innerText(), /Mahima\s*&\s*Jay/i)
     const top = await page.locator('main').evaluate((app) => {
@@ -102,16 +102,26 @@ async function check(width, height) {
     })
     assert.ok(top, 'The top edge should accept map gestures')
     const buttons = await nav.locator('button').evaluateAll((items) =>
-      items.map((item) => {
+      items.map((item, index) => {
         const { x, y, width, height } = item.getBoundingClientRect()
+        const icon = item.querySelector('svg').getBoundingClientRect()
+        const first = items[0].getBoundingClientRect()
         return (
+          Math.abs(icon.x + icon.width / 2 - x - width / 2) < 1 &&
+          Math.abs(x - first.x - first.width * index) < 1 &&
+          Math.abs(y - first.y) < 1 &&
+          item.scrollWidth <= item.clientWidth + 1 &&
           width >= 44 &&
           height >= 44 &&
           item.contains(document.elementFromPoint(x + width / 2, y + height / 2))
         )
       }),
     )
-    assert.deepEqual(buttons, [true, true], 'Both map buttons should be distinct reachable targets')
+    assert.deepEqual(
+      buttons,
+      [true, true, true, true, true],
+      'All five tabs should be distinct reachable targets',
+    )
     await capture('map')
     await press(button(nav, 'Events'))
     await verifyList('Fiesta de Haldi', 12)
@@ -153,6 +163,10 @@ async function check(width, height) {
     await action('Reminder on')
     await press(row('Fiesta de Haldi').getByRole('button', { name: /Santorini Gardens/i }))
     await page.locator('.detail h2').filter({ hasText: 'Santorini Garden' }).waitFor()
+    await capture('place')
+    const detail = await page.locator('.detail').boundingBox()
+    assert.ok(detail.y + detail.height < (await nav.boundingBox()).y, 'Venue clears the tabs')
+    assert.equal(await nav.locator('[aria-current="page"]').textContent(), 'Explore')
     await press(button(page, 'Close place'))
     await verifyList('Fiesta de Haldi', 12)
     await show('Jay’s Baraat', 'events-16')
@@ -168,7 +182,8 @@ async function check(width, height) {
     await show('Farewell Breakfast', 'meals-17')
     await action('Close')
     await sheet.waitFor({ state: 'hidden' })
-    await press(button(nav, 'Meals'))
+    await press(button(nav, 'Events'))
+    await action('Meals')
     await verifyList('Mexican Lunch', 6)
     await action('Events')
     await verifyList('Fiesta de Haldi', 12)

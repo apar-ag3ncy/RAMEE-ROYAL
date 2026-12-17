@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookmarkSimple,
@@ -6,7 +6,7 @@ import {
   MagnifyingGlass,
   PersonSimpleWalk,
   Phone,
-  ServiceBell,
+  Car,
   TourIcon,
   X,
 } from './icons'
@@ -16,33 +16,26 @@ import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
 import { route } from './geo'
-import { deliveryPlaces, desk, places, type Place } from './places'
+import { findPlace, desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
-import { Sections, Planner, type Section, type Bookmark } from './Wedding'
-import { captureStaffLink, clearStaffSetup } from './service/phone'
+import { Planner, type Bookmark } from './Wedding'
+import { captureStaffLink } from './service/phone'
 
-const Service = lazy(() =>
-  import('./service/Service').catch(() => ({
-    default: ({ close }: { close: () => void }) => (
-      <Sheet title="Room service" close={close} toast="">
-        <p role="alert">Room service couldn’t load. Check your connection or call reception.</p>
-        <a className="text-action" href={desk}>
-          <Phone />
-          Call reception
-        </a>
-      </Sheet>
-    ),
-  })),
-)
+import { roomLabel } from './service/model'
+import Service, { useService } from './service/Service'
+import { Home } from './Home'
+import { Stay } from './Stay'
+import { Directory as People } from './service/GuestExtras'
+import { pageFromHash, type Page } from './guide'
+import { Dock, ExploreTabs, MapTools } from './Navigation'
+import './guide.css'
+
 captureStaffLink()
-const isServiceLink = () => ['#service', '#admin'].includes(location.hash)
 const panels = {
   directory: 'Explore',
-  events: 'Wedding itinerary',
   tour: 'Resort tour',
   gps: 'My location',
-  service: 'Room service',
 }
 type Panel = keyof typeof panels
 const origins = places.filter((p) => p.rank < 3)
@@ -75,10 +68,22 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const map = useRef<MapControls>(null)
   const [fallback, setFallback] = useState(false)
   const [night, setNight] = useState(() => afterDark(Date.now()))
-  const [panel, setPanel] = useState<Panel | null>(
-    isServiceLink() ? 'service' : ['#events', '#meals'].includes(location.hash) ? 'events' : null,
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [page, setPage] = useState<Page>(() =>
+    preview || (!location.hash && !navigator.onLine) ? 'map' : pageFromHash(location.hash),
   )
-  const [serviceEntry, setServiceEntry] = useState(0)
+  const [setupRevision, setSetupRevision] = useState(0)
+  const session = useService(page === 'admin')
+  const guest = session.data?.role === 'guest' ? session.data : undefined
+  const isMap = page === 'map'
+  const planner = page === 'events' || page === 'meals'
+  const requiresGuest = !['home', 'map', 'events', 'meals'].includes(page)
+  const service = page === 'admin' || page === 'mart' || (requiresGuest && !guest)
+  const [mapStarted, setMapStarted] = useState(isMap)
+  useEffect(() => {
+    if (isMap) setMapStarted(true)
+  }, [isMap])
+  const [roomFocus, setRoomFocus] = useState<{ id: string; number: string }>()
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
@@ -89,19 +94,41 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     reminders: false,
     offset: 0,
   })
-  const [returnToBook, setReturnToBook] = useState(false)
-  const openBook = useCallback((section: Section) => {
-    setReturnToBook(false)
-    setBook({ section, reminders: false, offset: 0 })
-    setPanel('events')
-  }, [])
+  const [backPage, setBackPage] = useState<Page>()
+  function go(next: Page, push = true) {
+    if (push && location.hash !== '#' + next) history.pushState(null, '', '#' + next)
+    captureStaffLink()
+    setPage(next)
+    setPanel(null)
+    setToast('')
+    session.dismiss()
+    setOrigin('')
+    setRoomFocus(undefined)
+    setActive(undefined)
+    setBackPage(undefined)
+    if (next === 'events' || next === 'meals')
+      setBook({ section: next === 'meals' ? 'meal' : 'event', reminders: false, offset: 0 })
+  }
   const timer = useRef(0)
   const notify = useCallback((value: string) => {
     clearTimeout(timer.current)
     setToast(value)
     timer.current = window.setTimeout(() => setToast(''), 4000)
   }, [])
-  const events = useEvents(notify)
+  const events = useEvents(notify, session.data?.updates, !!session.data || !!session.error)
+  const lastAnnouncement = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const latest = guest?.announcements?.[0]
+    if (
+      page !== 'home' &&
+      page !== 'invite' &&
+      latest &&
+      lastAnnouncement.current !== undefined &&
+      latest.id !== lastAnnouncement.current
+    )
+      notify(latest.message)
+    lastAnnouncement.current = guest ? (latest?.id ?? '') : undefined
+  }, [guest, notify, page])
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
@@ -109,25 +136,23 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const from = originKey === 'live' && gps.fix ? gps.fix.point : originKey
   const directions = active && from ? route(from, active.stop) : null
   const reset = useCallback(() => {
+    setRoomFocus(undefined)
     setActive(undefined)
     setOrigin('')
-    setPanel(returnToBook ? 'events' : null)
-    setReturnToBook(false)
-    // Closing a place already reframes the map. Only the compass resets north.
+    setPanel(null)
+    if (backPage) {
+      setPage(backPage)
+      setBackPage(undefined)
+      history.replaceState(null, '', '#' + backPage)
+    }
     if (!active) map.current?.home()
-  }, [active, returnToBook])
+  }, [active, backPage])
   useEffect(() => {
-    const openEvents = () => openBook('event')
+    const openEvents = () => go('events')
     const fromHash = () => {
+      if (location.hash.startsWith('#admin/')) setSetupRevision((n) => n + 1)
       captureStaffLink()
-      if (location.hash === '#events') openBook('event')
-      else if (location.hash === '#meals') openBook('meal')
-      else if (isServiceLink()) {
-        // A guest, staff and setup link all share the same sheet.
-        setServiceEntry((previous) => previous + 1)
-        setReturnToBook(false)
-        setPanel('service')
-      } else if (!location.hash) setPanel((p) => (p === 'events' || p === 'service' ? null : p))
+      go(pageFromHash(location.hash), false)
     }
     window.addEventListener('hashchange', fromHash)
     window.addEventListener('open-events', openEvents)
@@ -141,10 +166,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       window.removeEventListener('open-events', openEvents)
       window.removeEventListener('hashchange', fromHash)
     }
-  }, [openBook])
+  }, [])
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (
+        !isMap ||
         panel ||
         e.metaKey ||
         e.ctrlKey ||
@@ -165,7 +191,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [origin, panel, reset])
+  }, [isMap, origin, panel, reset])
   useEffect(() => {
     if (gps.status === 'live') {
       if (panel === 'gps') {
@@ -176,16 +202,37 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     }
     if (!['idle', 'waiting', 'live'].includes(gps.status)) {
       setToast('')
-      if (!import.meta.env.DEV || !preview) setPanel((p) => (p === 'service' ? p : 'gps'))
+      if (isMap && (!import.meta.env.DEV || !preview)) setPanel('gps')
     }
   }, [gps.status])
   function select(p: Place) {
     setToast('')
     setPanel(null)
     setOrigin('')
+    setRoomFocus(undefined)
     setActive(p)
     setFitVersion((v) => v + 1)
   }
+  function visit(place: Place) {
+    setBackPage(page)
+    setPage('map')
+    history.pushState(null, '', '#map')
+    select(place)
+  }
+  function openRoom(id: string, number: string) {
+    const area = findPlace(id)
+    const location = area?.category === 'Stay' ? area : findPlace('rooms')!
+    visit(location)
+    setRoomFocus({ id: location.id, number })
+  }
+  const sharedRoom =
+    guest &&
+    roomFocus &&
+    roomFocus.id === activeKey &&
+    (guest.guest.room === roomFocus.number ||
+      guest.directory.some((p) => p.room === roomFocus.number))
+      ? roomFocus.number
+      : undefined
   function toggle(place: Place) {
     const items = saved.includes(place.id)
       ? saved.filter((id) => id !== place.id)
@@ -194,9 +241,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     save('royal.saved', JSON.stringify(items))
     notify(items.includes(place.id) ? 'Saved to this phone' : 'Removed from saved places')
   }
-  const scheduled = returnToBook
-    ? events.events.find((e) => e.id === book.itemId && e.placeId === activeKey)
-    : undefined
+  const scheduled =
+    backPage === 'events' || backPage === 'meals'
+      ? events.events.find((e) => e.id === book.itemId && e.placeId === activeKey)
+      : undefined
   const opened = activeKey && saved.includes(activeKey)
   const locate = () => {
     if (gps.fix) map.current?.locate()
@@ -204,225 +252,285 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }
   const closePanel = () => {
     if (panel === 'gps' && !gps.fix) stop()
-    if (panel === 'service' && isServiceLink()) {
-      clearStaffSetup()
-      history.replaceState(history.state, '', location.pathname + location.search)
-    }
-    setPanel(panel === 'service' && returnToBook && !active ? 'events' : null)
-    if (!active) setReturnToBook(false)
+    setPanel(null)
     setToast('')
   }
+  const close = () => go('home')
   return (
     <div className={'scene ' + (night ? 'night' : 'day')}>
       <main className={'app' + (active ? ' selected' : '') + (directions ? ' routing' : '')}>
-        <ResortMap
-          ref={map}
-          paused={!!panel}
-          fallback={fallback}
-          onFallback={() => {
-            setFallback(true)
-            notify('3D unavailable. Showing the illustrated map.')
-          }}
-          night={night}
-          active={active}
-          select={select}
-          onGPS={() => setPanel('gps')}
-          track={directions?.path}
-          origin={originKey}
-          fitVersion={fitVersion}
-          fix={gps.fix}
-        />
-        <div className="shade" />
-        <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
-          <WindRose />
-        </button>
-        {!active && (
-          <>
-            <Sections open={openBook} />
-            <button className="service-link glass" onClick={() => setPanel('service')}>
-              <ServiceBell size={21} aria-hidden />
-              Room service
+        {(mapStarted || isMap) && (
+          <div className="map-layer" inert={!isMap} aria-hidden={!isMap}>
+            <ResortMap
+              ref={map}
+              paused={!isMap || !!panel}
+              fallback={fallback}
+              onFallback={() => {
+                setFallback(true)
+                if (isMap) notify('3D unavailable. Showing the illustrated map.')
+              }}
+              night={night}
+              active={active}
+              select={select}
+              onGPS={() => setPanel('gps')}
+              track={directions?.path}
+              origin={originKey}
+              fitVersion={fitVersion}
+              fix={gps.fix}
+            />
+            <div className="shade" />
+            <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
+              <WindRose />
             </button>
-            {gps.fix && (
-              <button className="glass accuracy" onClick={() => setPanel('gps')}>
-                <i />
-                GPS ±{gps.fix.accuracy} m
-              </button>
-            )}
-            <div className="controls">
-              <div className="glass searchbar">
-                <button
-                  className="search"
-                  aria-label="Search the resort"
-                  onClick={() => setPanel('directory')}
-                >
-                  <MagnifyingGlass size={21} />
-                  Search the resort
-                </button>
-                <button
-                  aria-label="Resort tour"
-                  className="tour-button"
-                  onClick={() => setPanel('tour')}
-                >
-                  <TourIcon size={22} aria-hidden />
-                </button>
-              </div>
-              <button
-                className={'locate round' + (gps.fix ? ' tracking' : '')}
-                aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
-                onClick={locate}
-              >
-                {gps.status === 'waiting' ? <i className="spinner" /> : <Locator />}
-              </button>
-            </div>
-          </>
-        )}
-        {active && (
-          <section className="detail" aria-label="Place details">
-            <div className="detail-top">
-              <div>
-                <small className="eyebrow">
-                  {directions
-                    ? 'Route preview'
-                    : scheduled
-                      ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
-                      : active.category}
-                </small>
-                <h2>{active.name}</h2>
-                {!directions && !scheduled && <small>{active.area}</small>}
-              </div>
-              {!directions && (
-                <button
-                  className="round like"
-                  aria-label={'Save ' + active.name}
-                  aria-pressed={!!opened}
-                  onClick={() => toggle(active)}
-                >
-                  <BookmarkSimple weight={opened ? 'fill' : 'regular'} />
-                </button>
-              )}
-              {directions && (
-                <button
-                  className="round"
-                  aria-label="Fit route on map"
-                  onClick={() => setFitVersion((v) => v + 1)}
-                >
-                  <Crosshair />
-                </button>
-              )}
-              <button
-                className="round soft"
-                aria-label={directions ? 'End route' : 'Close place'}
-                onClick={() => (directions ? setOrigin('') : reset())}
-              >
-                <X />
-              </button>
-            </div>
-            {directions ? (
+            {!active && (
               <>
-                <label className="from">
-                  From
-                  <select
-                    value={originKey}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      if (v === 'live' && !gps.fix) {
-                        setPanel('gps')
-                      } else setOrigin(v)
-                    }}
-                  >
-                    <option value="live">My location</option>
-                    {origins
-                      .filter((p) => p.stop !== active.stop && p.id !== 'tanatan')
-                      .map((p) => (
-                        <option key={p.id} value={p.stop}>
-                          {p.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <div className="walk">
-                  <PersonSimpleWalk />
-                  {directions.gap > 25
-                    ? 'Route from nearest path'
-                    : directions.meters < 6
-                      ? 'Near the destination'
-                      : 'About ' +
-                        Math.max(1, Math.round(directions.meters / 70)) +
-                        ' min · ' +
-                        Math.round(directions.meters / 5) * 5 +
-                        ' m'}
-                  <a href={desk}>
-                    Reception <Phone />
-                  </a>
-                </div>
-                <small>Estimated outdoor path. Confirm access with the resort.</small>
-              </>
-            ) : (
-              <>
-                {scheduled ? (
-                  <p className="venue-note">
-                    <strong>{scheduled.title}</strong>
-                    {scheduled.venue}
-                  </p>
-                ) : (
-                  <p>{active.about}</p>
-                )}
-                <div className="row">
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setToast('')
-                      setOrigin(gps.fix ? 'live' : defaultStart)
-                    }}
-                  >
-                    <PersonSimpleWalk /> View route
+                <ExploreTabs page={page} go={go} />
+                <MapTools go={go} notify={notify} />
+                {gps.fix && (
+                  <button className="glass accuracy" onClick={() => setPanel('gps')}>
+                    <i />
+                    GPS ±{gps.fix.accuracy} m
                   </button>
-                  {deliveryPlaces.includes(active) && (
-                    <button className="soft" onClick={() => setPanel('service')}>
-                      <ServiceBell size={20} aria-hidden /> Order here
+                )}
+                <div className="controls">
+                  <div className="glass searchbar">
+                    <button
+                      className="search"
+                      aria-label="Search the resort"
+                      onClick={() => setPanel('directory')}
+                    >
+                      <MagnifyingGlass size={21} />
+                      Search the resort
+                    </button>
+                    <button
+                      aria-label="Resort tour"
+                      className="tour-button"
+                      onClick={() => setPanel('tour')}
+                    >
+                      <TourIcon size={22} aria-hidden />
+                    </button>
+                  </div>
+                  <button
+                    className={'locate round' + (gps.fix ? ' tracking' : '')}
+                    aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
+                    onClick={locate}
+                  >
+                    {gps.status === 'waiting' ? <i className="spinner" /> : <Locator />}
+                  </button>
+                </div>
+              </>
+            )}
+            {active && (
+              <section className="detail" aria-label="Place details">
+                <div className="detail-top">
+                  <div>
+                    <small className="eyebrow">
+                      {directions
+                        ? 'Route preview'
+                        : scheduled
+                          ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
+                          : sharedRoom
+                            ? roomLabel(sharedRoom)
+                            : active.category}
+                    </small>
+                    <h2>{active.name}</h2>
+                    {!directions && !scheduled && <small>{active.area}</small>}
+                  </div>
+                  {!directions && (
+                    <button
+                      className="round like"
+                      aria-label={'Save ' + active.name}
+                      aria-pressed={!!opened}
+                      onClick={() => toggle(active)}
+                    >
+                      <BookmarkSimple weight={opened ? 'fill' : 'regular'} />
                     </button>
                   )}
+                  {directions && (
+                    <button
+                      className="round"
+                      aria-label="Fit route on map"
+                      onClick={() => setFitVersion((v) => v + 1)}
+                    >
+                      <Crosshair />
+                    </button>
+                  )}
+                  <button
+                    className="round soft"
+                    aria-label={directions ? 'End route' : 'Close place'}
+                    onClick={() => (directions ? setOrigin('') : reset())}
+                  >
+                    <X />
+                  </button>
                 </div>
-                <small className="disclaimer">
-                  {scheduled
-                    ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
-                    : 'Approximate map location'}
-                </small>
-              </>
+                {directions ? (
+                  <>
+                    <label className="from">
+                      From
+                      <select
+                        value={originKey}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v === 'live' && !gps.fix) {
+                            setPanel('gps')
+                          } else setOrigin(v)
+                        }}
+                      >
+                        <option value="live">My location</option>
+                        {origins
+                          .filter((p) => p.stop !== active.stop && p.id !== 'tanatan')
+                          .map((p) => (
+                            <option key={p.id} value={p.stop}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <div className="walk">
+                      <PersonSimpleWalk />
+                      {directions.gap > 25
+                        ? 'Route from nearest path'
+                        : directions.meters < 6
+                          ? 'Near the destination'
+                          : 'About ' +
+                            Math.max(1, Math.round(directions.meters / 70)) +
+                            ' min · ' +
+                            Math.round(directions.meters / 5) * 5 +
+                            ' m'}
+                      <a href={desk}>
+                        Reception <Phone />
+                      </a>
+                    </div>
+                    <small>Estimated outdoor path. Confirm access with the resort.</small>
+                  </>
+                ) : (
+                  <>
+                    {scheduled ? (
+                      <p className="venue-note">
+                        <strong>{scheduled.title}</strong>
+                        {scheduled.venue}
+                      </p>
+                    ) : (
+                      <p>{active.about}</p>
+                    )}
+                    <div className="row">
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          setToast('')
+                          setOrigin(gps.fix ? 'live' : defaultStart)
+                        }}
+                      >
+                        <PersonSimpleWalk /> View route
+                      </button>
+                      <button
+                        className="soft"
+                        onClick={() => go(active.id === 'medical' ? 'medical' : 'buggy')}
+                      >
+                        {active.id === 'medical' ? (
+                          <>
+                            <Phone size={18} />
+                            Get help
+                          </>
+                        ) : (
+                          <>
+                            <Car size={19} />
+                            Buggy
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <small className="disclaimer">
+                      {scheduled
+                        ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
+                        : sharedRoom
+                          ? 'Guest area only. Confirm your floor and door with reception.'
+                          : 'Approximate map location'}
+                    </small>
+                  </>
+                )}
+              </section>
             )}
-          </section>
+          </div>
         )}
-        {panel === 'events' && (
+        {planner && (
           <Planner
             from={book}
             data={events}
-            close={closePanel}
+            close={close}
             toast={toast}
-            order={(page) => {
-              setBook(page)
-              setReturnToBook(true)
-              setPanel('service')
-            }}
-            visit={(place, page) => {
-              setBook(page)
-              setReturnToBook(true)
-              select(place)
+            order={() => go('mart')}
+            visit={(place, at) => {
+              setBook(at)
+              visit(place)
             }}
           />
         )}
-        {panel === 'service' && (
-          <Suspense
-            fallback={
-              <Sheet title="Room service" close={closePanel} toast="">
-                <p role="status">Opening room service…</p>
-              </Sheet>
+        {service ? (
+          <Service
+            key={page + setupRevision}
+            session={session}
+            label={
+              page === 'mart'
+                ? 'MJ Mart'
+                : page === 'directory'
+                  ? 'Guest directory'
+                  : page === 'invite'
+                    ? 'Invitation'
+                    : 'My stay'
             }
-          >
-            <Service key={serviceEntry} close={closePanel} destination={active?.name} />
-          </Suspense>
+            close={close}
+            directory={() => go('directory')}
+            wrongRoom={() => go('room')}
+          />
+        ) : (
+          <>
+            {(page === 'home' || page === 'invite') && (
+              <Home
+                data={events}
+                guest={guest}
+                send={session.sync}
+                busy={session.busy}
+                go={go}
+                visit={visit}
+                toast={toast}
+              />
+            )}
+            {guest && page === 'directory' && (
+              <div className="guide-page directory-page">
+                <ExploreTabs page={page} go={go} />
+                <People data={guest} send={session.sync} busy={session.busy} room={openRoom} />
+              </div>
+            )}
+            {guest &&
+              (page === 'stay' ||
+                page === 'help' ||
+                page === 'buggy' ||
+                page === 'medical' ||
+                page === 'room') && (
+                <Stay
+                  key={page + guest.guest.id}
+                  data={guest}
+                  send={session.sync}
+                  busy={session.busy}
+                  room={openRoom}
+                  initial={page === 'stay' ? undefined : page}
+                />
+              )}
+            {guest && (session.error || session.offline) && (
+              <button
+                role="alert"
+                onClick={session.error ? session.dismiss : () => session.sync()}
+                className="guest-error"
+              >
+                {session.error || 'Updates paused. Tap to retry.'}
+                <X size={15} />
+              </button>
+            )}
+          </>
         )}
-        {panel && panel !== 'events' && panel !== 'service' && (
+        {page !== 'admin' && <Dock page={page} go={go} />}
+        {panel && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
             {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
             {panel === 'tour' && (
@@ -477,7 +585,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             )}
           </Sheet>
         )}
-        {toast && !panel && (
+        {toast && !panel && !planner && (
           <div className="toast" role="status">
             {toast}
           </div>

@@ -1,4 +1,4 @@
-import { labelCenter, type VisibleLabel } from '../labels'
+import { labelCenter, mapToolsBounds, type VisibleLabel } from '../labels'
 import type { MapProps } from '../FlatMap'
 import { position, type Point } from '../geo'
 import { orientMarker } from '../LocationMarker'
@@ -29,8 +29,13 @@ export function overlay(frame: HTMLElement) {
   const route = frame.querySelector<SVGPathElement>('#ground-route')!
   const ends = frame.querySelectorAll<SVGCircleElement>('.path circle')
   const compass = frame.parentElement!.querySelector<HTMLElement>('.north')
-  // Measure once, before any per-frame writes.
-  const radii = buttons.map((button) => (button.lastElementChild as HTMLElement).offsetWidth / 2)
+  // Read widths only after a layout or typeface change, never in the camera loop.
+  let radii: number[] = []
+  let tools: ReturnType<typeof mapToolsBounds>
+  function measureLabels() {
+    radii = buttons.map((button) => (button.lastElementChild as HTMLElement).offsetWidth / 2)
+    tools = mapToolsBounds(frame)
+  }
   const shown: VisibleLabel[] = []
   function routeEnd(el: SVGCircleElement, p: ScreenPoint | undefined) {
     el.style.display = p && p.depth > 1 ? '' : 'none'
@@ -39,7 +44,7 @@ export function overlay(frame: HTMLElement) {
       el.setAttribute('cy', String(p.y))
     }
   }
-  return (p: MapPose, v: Viewport, state: MapProps, here?: Point) => {
+  function paint(p: MapPose, v: Viewport, state: MapProps, here?: Point) {
     const screen = perspective(v, p)
     const { w, h } = v
     const { active, track, fix } = state
@@ -108,7 +113,7 @@ export function overlay(frame: HTMLElement) {
       }
       const center = active
         ? Math.min(w - r - 8, Math.max(r + 8, px))
-        : labelCenter(px, py, r, w, shown, point && point.depth >= 1 ? point : undefined)
+        : labelCenter(px, py, r, w, shown, point && point.depth >= 1 ? point : undefined, tools)
       if (center === null) {
         show(el, false)
         continue
@@ -121,4 +126,5 @@ export function overlay(frame: HTMLElement) {
       label.style.transform = 'translateX(' + (center - px).toFixed(1) + 'px)'
     }
   }
+  return { paint, measureLabels }
 }

@@ -35,7 +35,7 @@ try {
       const rect = document.querySelector('.you')?.getBoundingClientRect()
       return rect && Math.abs(rect.x + rect.width / 2 - innerWidth / 2) < 2
     })
-  await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173/')
+  await page.goto(new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173/').href)
   await page.locator('.model.loaded .world[data-renderer]').waitFor()
   await tap('Locate me')
   await checkLocationSheet()

@@ -20,7 +20,7 @@ try {
   p.on('pageerror', console.error)
   await p.clock.install({ time: new Date('2026-12-16T10:04:00Z') })
   await p.clock.pauseAt(new Date('2026-12-16T10:05:00Z'))
-  await p.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173')
+  await p.goto(new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173').href)
   const press = (name) =>
     p
       .getByRole('button', { name, exact: true })

@@ -1,5 +1,5 @@
 import { MapLabel } from './Wayfinding'
-import { labelCenter, type VisibleLabel } from './labels'
+import { labelCenter, mapToolsBounds, type VisibleLabel } from './labels'
 import { MapSurface } from './MapSurface'
 import {
   useEffect,
@@ -11,7 +11,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { distance, height, meterPerPixel, position, project, width, type Point } from './geo'
-import { places, type Place } from './places'
+import { mapButtonName, mapLabel, places, type Place } from './places'
 import { glide, type Fix } from './walk'
 import { LocationMarker } from './LocationMarker'
 import { MapLife } from './MapLife'
@@ -54,8 +54,11 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
 ) {
   const frame = useRef<HTMLDivElement>(null)
   const [[w, h], setSize] = useState([0, 0])
-  const usableHeight = track ? Math.max(h * 0.54, h - 201) : h
+  const [detailTop, setDetailTop] = useState(0)
+  const usableHeight = active && detailTop ? detailTop : h
   const [insets, setInsets] = useState([0, 0])
+  const [tools, setTools] = useState<ReturnType<typeof mapToolsBounds>>()
+  const [radii, setRadii] = useState<Record<string, number>>({})
   const [view, setView] = useState<View>({ x: 0, y: 0, s: 1 })
   const camera = useRef(view)
   const follow = useRef(false)
@@ -109,16 +112,31 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
     fly(
       center(
         w,
-        h,
+        usableHeight,
         project(fix.point),
         Math.max(0.94, camera.current.s),
-        track ? h * 0.38 : h * 0.47,
+        usableHeight * 0.47,
       ),
       duration,
     )
   }
   useImperativeHandle(ref, () => ({ home, zoom, locate }))
   useLayoutEffect(() => {
+    // The flat fallback only mounts visible pins. Measure every name together
+    // after the webfont arrives so a gesture never forces a layout read.
+    const measureLabels = () => {
+      const ctx = document.createElement('canvas').getContext('2d')
+      if (!ctx) return
+      ctx.font = '500 11px "Wedding Titles", sans-serif'
+      const sizes: Record<string, number> = {}
+      for (const p of places) {
+        // 16px icon + 5px gap + 16px padding + 2px border.
+        sizes[p.id] = Math.ceil((ctx.measureText(mapLabel(p)).width + 39) / 2)
+      }
+      setRadii(sizes)
+    }
+    measureLabels()
+    document.fonts.addEventListener('loadingdone', measureLabels)
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.target.getBoundingClientRect()
       const style = getComputedStyle(entry.target)
@@ -127,10 +145,25 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
     })
     ro.observe(frame.current!)
     return () => {
+      document.fonts.removeEventListener('loadingdone', measureLabels)
       ro.disconnect()
       cancelAnimationFrame(animation.current)
     }
   }, [])
+  useLayoutEffect(() => {
+    setTools(mapToolsBounds(frame.current!))
+  }, [active, w, h])
+  // The place card and bottom tabs share the viewport, including on phones without 3D.
+  useLayoutEffect(() => {
+    if (!active) return
+    const card = frame.current!.parentElement!.querySelector<HTMLElement>('.detail')
+    if (!card) return
+    const measure = () => setDetailTop(card.offsetTop)
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [active, h, w])
   useLayoutEffect(() => {
     if (!w) return
     cancelAnimationFrame(animation.current)
@@ -153,7 +186,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
     follow.current = false
     const destination = project(position(active.location))
     if (!track) {
-      fly(center(w, h, destination, Math.max(0.95, h / 905), Math.max(136, (h - 275) / 2 + 30)))
+      fly(center(w, usableHeight, destination, Math.max(0.95, h / 905), usableHeight / 2 + 26))
       return
     }
     const points = track.map((p) => project(p)).concat([destination])
@@ -167,7 +200,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
     const size = Math.min(
       1.45,
       (w - 112) / Math.max(1, right - left),
-      (usableHeight - 175) / Math.max(1, bottom - top),
+      (usableHeight - Math.min(120, usableHeight * 0.24)) / Math.max(1, bottom - top),
     )
     fly(
       center(
@@ -178,7 +211,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
         usableHeight / 2 + 12,
       ),
     )
-  }, [w, h, active?.id, routeKey, fitVersion])
+  }, [w, h, usableHeight, active?.id, routeKey, fitVersion])
   useLayoutEffect(() => {
     if (fix && !active && (!lastFix.current || follow.current))
       locate(lastFix.current ? fix.duration : 440)
@@ -365,7 +398,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       {w > 0 &&
         markers.map((p) => {
           const [px, py] = screen(position(p.location))
-          const r = 23 + p.name.length * 3.25
+          const r = radii[p.id] ?? 23 + mapLabel(p).length * 5
           const occluded = py < 100 + insets[0] || py > h - 120 - insets[1]
           if (
             !active &&
@@ -379,7 +412,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
             return null
           const center = active
             ? clamp(px, r + 8, w - r - 8)
-            : labelCenter(px, py, r, w, taken, user ? { x: user[0], y: user[1] } : undefined)
+            : labelCenter(px, py, r, w, taken, user ? { x: user[0], y: user[1] } : undefined, tools)
           if (center === null) return null
           taken.push({ x: px, y: py, r, center })
           return (
@@ -388,7 +421,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
               key={p.id}
               style={{ left: px, top: py }}
               onClick={() => select(p)}
-              aria-label={p.name}
+              aria-label={mapButtonName(p)}
             >
               <MapLabel place={p} shift={center - px} />
             </button>

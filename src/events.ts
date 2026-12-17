@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 
-export interface ResortEvent {
+import type { EventChange } from './service/weddingModel'
+export interface ResortEvent extends EventChange {
   id: string
   date: string
   kind: 'event' | 'meal'
@@ -23,7 +24,7 @@ const lead = 10 * minute
 
 // The hosts’ itinerary is the single source for times. Only exact clock
 // times can trigger reminders. Never assign an hour to a daypart or a TBC.
-function startTime(date: string, label: string) {
+export function startTime(date: string, label: string) {
   const midnight = Date.parse(date + 'T00:00:00Z')
   if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date)
     throw Error('Bad event date')
@@ -169,8 +170,22 @@ async function notify(event: ResortEvent, body: string) {
   }
 }
 
-export function useEvents(onAlert: (message: string) => void) {
-  const [events, setEvents] = useState<ResortEvent[]>()
+export function useEvents(
+  onAlert: (message: string) => void,
+  updates?: EventChange[],
+  synced = true,
+) {
+  const [base, setEvents] = useState<ResortEvent[]>()
+  const events = useMemo(
+    () =>
+      base?.map((event) => {
+        const change = updates?.find((item) => item.id === event.id)
+        if (!change) return event
+        const revised = { ...event, ...change }
+        return { ...revised, start: startTime(event.date, revised.timeLabel) }
+      }),
+    [base, updates],
+  )
   const [pending, setPending] = useState<string[]>([])
   const [error, setError] = useState(false)
   const [now, setNow] = useState(Date.now)
@@ -257,7 +272,9 @@ export function useEvents(onAlert: (message: string) => void) {
   }
 
   useEffect(() => {
-    if (!events) return
+    // Wait for live overrides before pruning a reminder. The printed
+    // itinerary may still say TBC, or have an earlier start on reload.
+    if (!events || !synced) return
     const time = Date.now()
     let wakeAt = time + minute
     const next = { ...selected }
@@ -282,7 +299,7 @@ export function useEvents(onAlert: (message: string) => void) {
     if (JSON.stringify(next) !== JSON.stringify(selected)) save(next)
     const timer = window.setTimeout(() => setNow(Date.now()), wakeAt - time)
     return () => clearTimeout(timer)
-  }, [events, selected, now])
+  }, [events, selected, now, synced])
 
   function toggleReminder(event: ResortEvent) {
     const next = { ...selected }
@@ -311,8 +328,17 @@ export function useEvents(onAlert: (message: string) => void) {
   }
 
   return {
+    now,
     events: events ?? [],
-    pending,
+    pending: updates?.length
+      ? (events ?? [])
+          .filter((e) => e.timeLabel === 'To be confirmed' || e.venue.includes('confirmed'))
+          .map((e) =>
+            [e.title, !e.start && 'Time', e.venue.includes('confirmed') && 'Venue']
+              .filter(Boolean)
+              .join(' · '),
+          )
+      : pending,
     loading: !events && !error,
     error,
     reminders: Object.keys(selected),

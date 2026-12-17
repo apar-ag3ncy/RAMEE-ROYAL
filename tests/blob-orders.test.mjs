@@ -7,7 +7,7 @@ import { createService } from '../server/http.mjs'
 
 // Each instance has its own database and cache. Only the private object and
 // secrets survive a cold start. Never contact a configured store from this test.
-function fixture() {
+function fixture(options) {
   const key = randomBytes(32).toString('hex')
   const adminSecret = randomUUID()
   const path = 'orders.sqlite'
@@ -49,7 +49,11 @@ function fixture() {
     return { etag: store.etag }
   }
   const instance = (secret = key) =>
-    createService({ db: createBlobDatabase({ get, put, key: secret, path }), adminSecret })
+    createService({
+      db: createBlobDatabase({ get, put, key: secret, path }),
+      adminSecret,
+      ...options,
+    })
   return { instance, store, adminSecret }
 }
 
@@ -88,8 +92,8 @@ function client() {
       },
     }
     await handler(req, res)
-    assert.equal(res.statusCode, status, JSON.stringify(result))
-    if (status !== 200) assert.deepEqual(Object.keys(result), ['error'])
+    assert.ok([status].flat().includes(res.statusCode), JSON.stringify(result))
+    if (res.statusCode !== 200) assert.deepEqual(Object.keys(result), ['error'])
     if (result.role) actor = result.guest?.id || result.role
     return result
   }
@@ -116,7 +120,7 @@ test('the first free order and later menu edits survive a cold start of the encr
   const guest = client()
   const first = instance()
   const signedIn = await staff(first, { action: 'login', code: adminSecret })
-  assert.equal(signedIn.products.length, 12)
+  assert.equal(signedIn.products.length, 21)
   const { issuedCode } = await staff(first, {
     action: 'saveGuest',
     name: 'Test guest',
@@ -124,14 +128,9 @@ test('the first free order and later menu edits survive a cold start of the encr
   })
   const { products } = await guest(instance(), { action: 'login', code: issuedCode })
   assert.deepEqual(products, signedIn.products)
-  assert.deepEqual(
-    products.filter((p) => p.deskOnly).map((p) => p.id),
-    ['crocin'],
-  )
-  const items = products
-    .filter((p) => !p.deskOnly)
-    .map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
-  assert.equal(items.length, 11)
+  const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
+  assert.equal(items.length, 21)
+  assert.ok(items.some((item) => item.name === 'Crocin'))
   const { orderId } = await guest(first, {
     action: 'order',
     key: randomUUID(),
@@ -259,4 +258,71 @@ test('a wrong encryption key or modified ciphertext fails closed without replaci
   store.bytes = bytes
   store.etag = randomUUID()
   assert.deepEqual((await staff(instance())).guests, [])
+})
+
+test('a private stay, team scope and a single OTP redemption persist across Blob workers', async () => {
+  const mobile = '+12025550104'
+  const teamSecrets = { transport: randomUUID(), planner: randomUUID() }
+  const otpProvider = { send: async () => {}, verify: async () => true }
+  const { instance, adminSecret, store } = fixture({ teamSecrets, otpProvider })
+  const owner = client()
+  await owner(instance(), { action: 'login', code: adminSecret })
+  const { guests } = await owner(instance(), {
+    action: 'saveGuest',
+    name: 'Test Guest',
+    room: '101',
+    stay: { mobile, wifi: 'Private Wi-Fi' },
+  })
+  const visitor = client()
+  await visitor(instance(), { action: 'requestOtp', mobile })
+  const verify = { action: 'verifyOtp', mobile, code: '012345' }
+  const first = instance()
+  const second = instance()
+  const { promise, resolve } = Promise.withResolvers()
+  let verified = 0
+  otpProvider.verify = async () => {
+    if (++verified === 2) resolve()
+    await promise
+    return true
+  }
+  const sessions = [client(), client()]
+  const responses = await Promise.all([
+    sessions[0](first, verify, [200, 401]),
+    sessions[1](second, verify, [200, 401]),
+  ])
+  assert.equal(responses.filter((reply) => reply.role === 'guest').length, 1)
+  assert.equal(responses.filter((reply) => reply.error).length, 1)
+  const winner = responses.findIndex((reply) => reply.role === 'guest')
+  const a = sessions[winner]
+  assert.equal((await sessions[1 - winner](instance())).role, null)
+  assert.equal((await a(instance())).guest.stay.wifi, 'Private Wi-Fi')
+  const transport = client()
+  await transport(instance(), { action: 'login', code: teamSecrets.transport })
+  const { guests: visible } = await transport(instance())
+  assert.deepEqual(visible[0].stay, {})
+  const arrival = { driver: 'Assigned operator', phone: '+12025550111' }
+  await transport(instance(), { action: 'saveStay', id: guests[0].id, stay: { arrival } })
+  await a(instance(), {
+    action: 'request',
+    request: { kind: 'buggy', note: 'Private trip', pickup: 'rooms', destination: 'lawn' },
+  })
+  const { requests } = await transport(instance())
+  await transport(instance(), {
+    action: 'updateRequest',
+    id: requests[0].id,
+    status: 'Confirmed',
+    transport: arrival,
+  })
+  const planner = client()
+  await planner(instance(), { action: 'login', code: teamSecrets.planner })
+  const event = { id: 'sangeet', timeLabel: '8:00 PM' }
+  const changed = await planner(instance(), { action: 'saveEvent', event, message: 'Running late' })
+  assert.deepEqual(changed.requests, [])
+  const guest = await a(instance())
+  assert.equal(guest.announcements[0].message, 'Running late')
+  assert.deepEqual(guest.updates, [event])
+  assert.deepEqual(guest.guest.stay.arrival, arrival)
+  assert.deepEqual(guest.requests[0].transport, arrival)
+  for (const value of [mobile, arrival.driver, arrival.phone, 'Private trip', 'Private Wi-Fi'])
+    assert.equal(store.bytes.includes(value), false)
 })

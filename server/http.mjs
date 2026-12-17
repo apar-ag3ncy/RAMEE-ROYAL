@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { RoomService, ServiceError } from './room-service.mjs'
+import { ServiceError } from './validation.mjs'
+import { requestOtp, verifyOtp } from './otp.mjs'
+import { RoomService } from './room-service.mjs'
 import { phoneSeconds } from './staff-phone.mjs'
 
 const MAX_BODY = 16 * 1024
@@ -50,8 +52,8 @@ async function jsonBody(req) {
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, demo }) {
-  const store = new RoomService(db, adminSecret, demo)
+export function createService({ db, adminSecret, demo, teamSecrets, otpProvider }) {
+  const store = new RoomService(db, adminSecret, demo, teamSecrets, otpProvider)
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
   const phoneCookie = '__Host-royal_phone'
   const setCookie = (res, value, seconds, device) => {
@@ -88,26 +90,24 @@ export function createService({ db, adminSecret, demo }) {
       const token = readCookie(cookie)
       const data = req.method === 'POST' ? await jsonBody(req) : null
       let result
-      if (data?.action === 'login') {
+      if (['login', 'requestOtp', 'verifyOtp'].includes(data?.action)) {
         const ip = demo
           ? req.socket.remoteAddress
           : req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
         const key = createHash('sha256').update(String(ip).split(',')[0].trim()).digest('hex')
+        if (data.action === 'requestOtp') return send(res, 200, await requestOtp(store, data, key))
         const newToken = randomBytes(32).toString('base64url')
-        const { seconds, device } = await store.login(
-          data,
-          key,
-          newToken,
-          token,
-          readCookie(phoneCookie),
-        )
+        const { seconds, device } =
+          data.action === 'verifyOtp'
+            ? await verifyOtp(store, data, key, newToken, token)
+            : await store.login(data, key, newToken, token, readCookie(phoneCookie))
         setCookie(res, newToken, seconds, device)
         result = (await store.snapshot(newToken)).body
       } else if (data) {
         const extra = await store.write(token, data, req.headers['x-service-actor'])
         if (data.action === 'logout') {
           setCookie(res, '', 0)
-          result = store.anonymous()
+          result = await store.anonymous()
         } else result = { ...(await store.snapshot(token)).body, ...extra }
       } else {
         const { etag, body } = await store.snapshot(token, req.headers['if-none-match'])

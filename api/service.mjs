@@ -2,6 +2,9 @@ import { get, put } from '@vercel/blob'
 import { createBlobDatabase } from '../server/blob-database.mjs'
 import { createService, unavailable } from '../server/http.mjs'
 
+import { twilioVerify } from '../server/otp.mjs'
+import { teams } from '../server/wedding.mjs'
+
 let service
 
 export default function handler(req, res) {
@@ -18,7 +21,18 @@ export default function handler(req, res) {
       return unavailable(res)
     try {
       const db = createBlobDatabase({ get, put, key, path: 'room-service/rooms-v1.sqlite.enc' })
-      service = createService({ db, adminSecret })
+      const teamSecrets = Object.fromEntries(
+        teams.map((team) => [
+          team,
+          process.env['ROOM_SERVICE_' + team.toUpperCase() + '_SECRET']?.trim(),
+        ]),
+      )
+      service = createService({
+        db,
+        adminSecret,
+        teamSecrets,
+        otpProvider: twilioVerify(process.env),
+      })
     } catch {
       return unavailable(res)
     }

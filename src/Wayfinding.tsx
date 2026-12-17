@@ -1,13 +1,15 @@
-import type { Place } from './places'
+import { mapAnchor, mapLabel, type Place } from './places'
+import './map-labels.css'
 
 export function VenueIcon({ place, size }: { place: Place; size: number }) {
   return <place.symbol aria-hidden size={size} />
 }
 export function MapLabel({ place, shift = 0 }: { place: Place; shift?: number }) {
+  const pin = mapAnchor(place)
   return (
     <span className="pin-label" style={{ transform: 'translateX(' + shift + 'px)' }}>
-      <VenueIcon place={place} size={16} />
-      {place.name}
+      <VenueIcon place={pin} size={16} />
+      {mapLabel(place)}
     </span>
   )
 }
@@ -24,13 +26,17 @@ export function WindRose() {
         strokeWidth="2"
         strokeDasharray=".8 4.436"
       />
-      <path
-        d="M21.8 12V6.5l4.4 5.5V6.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
+      <text
+        x="24"
+        y="12"
+        textAnchor="middle"
+        fontFamily="var(--title)"
+        fontWeight="500"
+        fontSize="8"
+        fill="currentColor"
+      >
+        N
+      </text>
       <path d="M24 15 29 27 24 24.5 19 27Z" fill="currentColor" />
       <path d="M24 37 28 29 24 27 20 29Z" fill="currentColor" opacity=".5" />
     </svg>

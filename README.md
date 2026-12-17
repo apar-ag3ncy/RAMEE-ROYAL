@@ -8,21 +8,23 @@ Use Node 24.16 or newer with SQLite serialization support. Run `npm ci` to insta
 
 The production files in `dist/` are designed for the root of an HTTPS origin. The app, manifest, service worker and event feed use root-relative URLs. A localhost preview works on this computer. Opening the files directly or using an ordinary HTTP address over Wi-Fi will not provide reliable access to [browser location](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/watchPosition).
 
+## Guest guide
+
+1. **Home** opens the invitation with an RSVP button. The [invitation QR](docs/invitation-qr.svg) contains only the guest URL ending in `/#invite`. Use it after deploying this version to majanilife.vercel.app and checking the link on a phone. On the wedding days, Home shows current and upcoming events in Udaipur time. Guests see announcements after signing in.
+2. **Events** includes a separate Meals view. Tap an event title for details. Exact start times enable reminders. Planners can update times, venues, menus, colours and wardrobe links from the team dashboard. See [editing the itinerary](EVENTS.md).
+3. **Explore** opens the interactive map. Tap the download icon on the production build to save the public map on this device. Private details and orders always require connectivity. Directory listing, room sharing and phone sharing are independent guest choices. The map shows guest wings and cottages. Until confirmed by the resort, requests for washrooms, medical help, hospitality and buggy stops route to reception.
+4. **MJ Mart** offers complimentary room delivery with current hours, quantity limits, tracking and a link to report an incorrect room. Guests can RSVP while awaiting room assignment. A room is required before checkout. Crocin and Powerbank are available through the regular Essentials cart.
+5. **My Stay** contains room, Wi-Fi, checkout, transfers, orders, requests and duty contacts. Medical help requests go to the medical team. Where a direct number is missing, guests can request a transfer via reception.
+
+[Sign-in and staff roles](docs/otp.md) covers registered phones, local test codes, production SMS and team permissions. [Room delivery and hosting](docs/room-service.md) describes placing and processing orders. The local demo uses fictional records in SQLite. The production handler uses an encrypted SQLite database in private Vercel Blob storage.
+
 ## Typography
 
-Titles use Blair Medium. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Only include a file with web embedding rights in a published build. Without a supplied file, the site uses locally installed Blair or the bundled Syncopate fallback.
-
-Body text and form controls prefer SF UI Display, then SF Pro Display and the device system font.
-
-## Room service
-
-Use the map’s **Room service** button or open it from **Meals**. **Order here** on a venue preselects that location. Guests use a private code, can save favourites or order again, and can opt into the guest directory. All new orders, delivery and priority requests are free. **Pharmacy** connects guests with the hospitality desk. Staff manage room assignments, menu availability and delivery status in the service desk.
-
-[Guest and staff setup](docs/room-service.md) covers local testing, sign-in and hosting. The local demo uses fictional records in SQLite. Production ordering uses a Vercel function and an encrypted SQLite database in private Vercel Blob storage.
+The guide uses BlairMdITC TT Medium for guest and staff text, controls, map labels and the compass. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Supply a web-licensed file to the build environment before publishing. Without it, devices need a locally installed copy to display Blair. System glyphs handle unsupported characters, including the rupee sign, and the plus sign because this release draws it like a 1.
 
 ## Test a walk from another city
 
-Run `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` and open the [Udaipur GPS simulator](http://127.0.0.1:5174/?walk=udaipur) on the same computer. It is available only on a development loopback address. The [guest map](http://127.0.0.1:5174/) uses normal device permissions. Production builds exclude the simulator even when the query is present.
+Run `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` and open the [Udaipur GPS simulator](http://127.0.0.1:5174/?walk=udaipur) on the same computer. It is available only on a development loopback address. The [guest map](http://127.0.0.1:5174/#map) uses normal device permissions. Production builds exclude the simulator even when the query is present.
 
 The simulator sends coordinate samples through the guest GPS filter, boundary checks and map projection. It starts at reception and walks to the pool at 1.4 m/s. Choose a route, pause, drag the slider, replay, change playback speed or collapse the controls. Each new route or signal starts a fresh acquisition. The test panel displays location errors so you can switch signals without dismissing a dialog.
 
@@ -48,7 +50,7 @@ Run `node tests/udaipur.mjs` with the development server running to test these s
 
 While the guide is open, the browser supplies new positions via `watchPosition`. The marker glides between measured positions and filters small fluctuations. It uses GPS course when moving or estimates direction from successive positions. It clears the direction on a reported stop or after 3.2 seconds without movement. Positions stay in memory on this phone and are cleared when tracking ends. Accuracy and update frequency depend on the phone and surroundings. GPS cannot identify floors.
 
-The page requests the matching day or night opening frame before the app starts. Guests can search and select a place while the scenery loads. On supported phones a worker renders the Three.js scene while the main thread handles touch, GPS and labels. Older browsers can render on the main thread. Direct links to the itinerary and service screens defer the renderer until the map is visible. See [mobile measurements and reproduction steps](docs/performance.md).
+A direct map link preloads the matching day or night opening frame. Other tabs defer the 3D renderer until Explore opens. Guests can search and select a place while the scenery loads. On supported phones a worker renders the Three.js scene while the main thread handles touch, GPS and labels. Older browsers can render on the main thread. Direct links to the itinerary and service screens defer the renderer until the map is visible. See [mobile measurements and reproduction steps](docs/performance.md).
 
 On HTTPS or localhost with a compatible hardware adapter, [WebGPURenderer](https://threejs.org/docs/pages/WebGPURenderer.html) renders the scene with sky and water materials written in [Three Shading Language](https://threejs.org/docs/pages/TSL.html). Unsupported adapters fall back to WebGL 2, then to the illustrated map if 3D cannot start. Check the canvas’s `data-renderer` attribute to identify the active renderer.
 
@@ -57,6 +59,19 @@ On HTTPS or localhost with a compatible hardware adapter, [WebGPURenderer](https
 The buildings, paths, landscaping and lighting are reconstructions based on the supplied aerial and [property photos](https://priyankaarjun.com/projects/ramee-royal-resort/). Guests should confirm paths and entrances with reception.
 
 ## Before guest use
+
+Check sign-in and the staff setup with [the launch checklist](docs/otp.md). Confirm approved guest records, duty numbers, menu items and hours, venue assignments, wardrobe links, and the final timetable. Use separate browser profiles for staff and guests. Run the following checks with Playwright after building. Each flow uses its own temporary local database or static server.
+
+```sh
+node tests/guest-guide.mjs
+ENGINE=safari node tests/guest-guide.mjs
+PREVIEW=1 node tests/staff-dashboard.mjs
+node tests/room-service.mjs
+node tests/offline-map.mjs
+RENDERER=webkit node tests/offline-map.mjs
+```
+
+### On-site checks
 
 The current build is a working preview. No venue operator has approved the site or confirmed the paths.
 

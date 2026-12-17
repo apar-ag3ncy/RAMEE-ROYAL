@@ -38,7 +38,7 @@ try {
       await page.clock.setFixedTime(
         new Date(theme === 'Day' ? '2026-12-16T06:45:00Z' : '2026-12-16T16:45:00Z'),
       )
-      await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:5173', {
+      await page.goto(new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:5173').href, {
         waitUntil: 'networkidle',
       })
       await page.locator('.' + theme.toLowerCase() + ' .model.loaded').waitFor()

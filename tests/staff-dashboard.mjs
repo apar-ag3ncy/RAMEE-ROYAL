@@ -1,0 +1,232 @@
+// Exercise the real #admin entry with disposable local demo data.
+// Set PREVIEW=1 after a build or ENGINE=safari to use WebKit.
+import { createServer, preview } from 'vite'
+import { webkit, chromium } from 'playwright'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+
+const testFolder = mkdtempSync(join(tmpdir(), 'rr-staff-'))
+process.env.ROOM_SERVICE_TEST_DB = join(testFolder, 'orders.db')
+const address = { host: '127.0.0.1', port: 4497 }
+const server = process.env.PREVIEW
+  ? await preview({ preview: address, logLevel: 'error' })
+  : await createServer({ server: { ...address, hmr: false, watch: null }, logLevel: 'error' })
+if ('listen' in server) await server.listen()
+const base = server.resolvedUrls.local[0]
+const safari = process.env.ENGINE === 'safari'
+const errors = []
+let engine
+let page
+const fits = async (label) => {
+  await page.evaluate(() => document.fonts.ready)
+  const overflow = await page
+    .locator(
+      '.rs,.rs-head,.desk,.desk-scroll,.desk-tabs,.desk-ticket,.desk fieldset,.desk-row,.desk-bar,.desk-fields,.desk-fold,.desk select,.desk button',
+    )
+    .evaluateAll((nodes) =>
+      nodes
+        .filter((n) => n.scrollWidth > n.clientWidth + 2)
+        .map((n) => [n.className, n.scrollWidth, n.clientWidth, n.textContent.slice(0, 30)]),
+    )
+  assert.deepEqual(overflow, [], label + ' overflows the viewport')
+  if (process.env.SHOTS)
+    await page.screenshot({
+      path: join(process.env.SHOTS, 'staff-' + label + '.png'),
+      animations: 'disabled',
+    })
+}
+const tap = async (name) =>
+  page.getByRole('button', { name, exact: typeof name === 'string' }).tap()
+const fill = async (name, val) => page.getByLabel(name, { exact: true }).fill(val)
+const save = async (name) => {
+  const done = page.waitForResponse(
+    (r) => r.url().endsWith('/api/service') && r.request().method() === 'POST',
+  )
+  await tap(name)
+  const response = await done
+  const body = await response.json()
+  if (!response.ok()) throw Error(JSON.stringify(body))
+  return body
+}
+const expected = {
+  desk: ['Orders', 'Products', 'Guests', 'Requests', 'Transfers', 'Events'],
+  transport: ['Requests', 'Transfers'],
+  hospitality: ['Requests', 'Guests'],
+  mart: ['Orders', 'Products'],
+  planner: [],
+  hotel: [],
+  medical: [],
+}
+const role = async (team, width = 320) => {
+  if (page) await page.close()
+  page = await engine.newPage({
+    viewport: { width, height: 720 },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: 'Asia/Kolkata',
+  })
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.setDefaultTimeout(12000)
+  await page.goto(base + '#admin')
+  await fill('Access code', 'ROYAL-' + team.toUpperCase())
+  const body = await save('Sign in')
+  await page.locator('.desk-scroll').waitFor()
+  assert.equal(body.team, team === 'desk' ? 'owner' : team)
+  const tabs = await page
+    .locator('.desk-tabs button')
+    .evaluateAll((nodes) => nodes.map((node) => node.firstChild.textContent))
+  assert.deepEqual(tabs, expected[team])
+  if (team !== 'desk') assert.ok(body.requests.every((r) => r.team === team))
+  if (team === 'planner')
+    await page.getByText('Fiesta de Haldi', { exact: false }).first().waitFor()
+  if (['hotel', 'medical'].includes(team))
+    await page.getByRole('button', { name: 'Manage' }).waitFor()
+  await fits(team)
+}
+try {
+  engine = await (safari ? webkit : chromium).launch({
+    executablePath: safari ? process.env.WEBKIT : process.env.CHROMIUM,
+  })
+  const guest = await engine.newContext()
+  const request = async (data) => {
+    const res = await guest.request.post(base + 'api/service', {
+      data,
+      headers: { Origin: base.slice(0, -1), 'X-Service-Actor': 'guest-204' },
+    })
+    const result = await res.json()
+    if (!res.ok()) throw Error(JSON.stringify(result))
+    return result
+  }
+  const guestData = await request({ action: 'login', code: 'ROYAL-204' })
+  const { name, id } = guestData.products.find((p) => p.available)
+  await request({
+    action: 'order',
+    room: '204',
+    destination: 'room',
+    items: [{ id, name, quantity: 2, price: 0 }],
+    key: 'test-order-123456780',
+    note: 'Deliver to our room',
+  })
+  for (const kind of ['buggy', 'housekeeping', 'special', 'medical'])
+    await request({
+      action: 'request',
+      request: { kind, note: 'Test fixture', pickup: 'pool', destination: 'garden' },
+    })
+  await role('desk')
+  await tap('Assign delivery')
+  await fill('Delivery staff', 'Driver Test')
+  assert.equal((await save('Assign')).orders[0].assignee, 'Driver Test')
+  await save('Start packing')
+  await page.getByText('Packing', { exact: true }).waitFor()
+  await save('Send for delivery')
+  await page.getByText('Out for delivery', { exact: true }).waitFor()
+  await fits('assigned')
+  await save('Mark delivered')
+  await tap('History')
+  await fits('orderHistory')
+  await tap('Products')
+  await fits('products')
+  const stock = page.getByRole('switch', { name: 'Available · ' + name, exact: true })
+  await stock.tap()
+  await page
+    .getByRole('switch', { name: 'Available · ' + name, checked: false, exact: true })
+    .waitFor()
+  await stock.tap()
+  await page
+    .getByRole('switch', { name: 'Available · ' + name, checked: true, exact: true })
+    .waitFor()
+  await page.getByText(/Delivery · 24 hours/).tap()
+  await page.getByLabel('Daily service').selectOption('set')
+  await fill('Opens · IST', '22:00')
+  await fill('Closes · IST', '06:00')
+  await fits('hours')
+  assert.equal((await save('Save hours')).settings.martClose, '06:00')
+  await tap('Guests')
+  await tap('Add guest')
+  await fill('Guest name', 'Test User')
+  await fill('Room or suite', 'Suite 126')
+  await fill('Registered mobile', '+12025550112')
+  await page.getByLabel('Room on map').selectOption('rooms')
+  await fits('guest')
+  await page.getByText('Stay details', { exact: true }).tap()
+  await fill('Wing', 'West')
+  await page.getByText('Directory profile', { exact: true }).tap()
+  await fill('Family', 'Test')
+  await page.getByLabel('Side', { exact: true }).selectOption('groom')
+  await fill('Introduction', 'Friend of Jay')
+  const newGuest = await save('Save guest')
+  assert.equal(newGuest.guests.find((g) => g.name === 'Test User').stay.family, 'Test')
+  await page.locator('.desk-issued').waitFor()
+  await fits('issued')
+  await tap('Done')
+  await tap(/Test User/)
+  await page.getByText('Directory profile', { exact: true }).tap()
+  await fill('Family', 'New family')
+  await save('Save guest')
+  await tap('Events')
+  await tap(/Aina-e-Ishq/)
+  await fits('planner')
+  await fill('Start · IST', '19:30')
+  await fill('End · IST', '9pm')
+  await fill('Menu', 'Fresh mocktails')
+  await fill('Dress code and colours', 'Sapphire')
+  await fill('Wardrobe planner link', 'https://example.org/outfits')
+  const updated = await save('Save and announce')
+  assert.equal(updated.updates[0].timeLabel, '7:30 PM')
+  assert.equal(updated.updates[0].endLabel, '9:00 PM')
+  assert.ok(updated.announcements[0].message.includes('7:30 PM'))
+  await fits('events')
+  await page.getByText('Announcements', { exact: true }).tap()
+  await fill('Message to all guests', 'Welcome')
+  await save('Send announcement')
+  await tap('Requests')
+  await fits('requests')
+  await role('transport', 390)
+  await tap('Manage')
+  await fill('Assigned to', 'Driver One')
+  await fill('Pickup time · IST', '16 Feb, 9 AM')
+  await fill('Driver phone', '+12025550127')
+  await fill('Vehicle and number', 'Car no. 16')
+  await page.getByLabel('Status', { exact: true }).selectOption('Confirmed')
+  const confirmed = await save('Save update')
+  assert.equal(confirmed.requests[0].status, 'Confirmed')
+  await tap('Manage')
+  await page.getByLabel('Status', { exact: true }).selectOption('Completed')
+  await save('Mark complete')
+  await tap('History')
+  await fits('closed')
+  await tap('Transfers')
+  await tap(/Anaya Mehta/)
+  await page.locator('input[name="arrivaldriver"]').fill('Driver Two')
+  const arrival = await save('Save transfers')
+  assert.equal(
+    arrival.guests.find((g) => g.name === 'Anaya Mehta').stay.arrival.driver,
+    'Driver Two',
+  )
+  await role('hospitality')
+  await tap('Guests')
+  await page.getByText('Duty contacts', { exact: true }).tap()
+  await fill('Hospitality', '+12025550115')
+  assert.equal((await save('Save contacts')).settings.contacts.hospitality, '+12025550115')
+  await role('mart')
+  await role('planner')
+  await role('hotel')
+  await role('medical')
+  const verify = await (await guest.request.get(base + 'api/service')).json()
+  assert.equal(verify.guest.stay.arrival.driver, 'Driver Two')
+  assert.equal(verify.announcements[0].message, 'Welcome')
+  assert.equal(verify.updates[0].timeLabel, '7:30 PM')
+  assert.equal(verify.updates[0].menu, 'Fresh mocktails')
+  assert.equal(verify.requests.find((r) => r.kind === 'buggy').status, 'Completed')
+  assert.equal(verify.orders[0].status, 'Delivered')
+  assert.deepEqual(errors, [])
+  console.log(
+    'Staff permissions, delivery, guest details, announcements and private transfers passed.',
+  )
+} finally {
+  await engine?.close()
+  await server.close()
+  rmSync(testFolder, { recursive: true, force: true })
+}

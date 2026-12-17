@@ -26,18 +26,17 @@ try {
       await p.goto(url + hash)
       const service = hash === '#admin' || hash === '#service'
       await p
-        .locator(service ? '.rs input[type=password]' : '.planner .event')
+        .locator(service ? '.rs input' : '.planner .event')
         .first()
         .waitFor()
       const expensive = requests.filter(([path]) =>
         /\/flight\/|world\.worker|three[.-]core|\/engine-/.test(path),
       )
       assert.deepEqual(expensive, [], hash + ' should skip the map until requested')
-      await p
-        .getByRole('button', { name: service ? 'Close room service' : 'Close', exact: true })
-        .tap()
+      await p.getByRole('button', { name: 'Close', exact: true }).tap()
+      await p.locator('.wedding-dock').getByRole('button', { name: 'Explore' }).tap()
       await p.locator('.model.loaded .world[data-renderer]').waitFor()
-      console.log(hash, 'no map requests before close, 3D starts on return')
+      console.log(hash, 'no map requests before close, 3D starts on Explore')
       await p.close()
     }
   }
@@ -84,7 +83,7 @@ try {
         })
       })
       requests.length = 0
-      await p.goto(url + '?walk=udaipur', {
+      await p.goto(url + '?walk=udaipur#map', {
         waitUntil: 'commit',
       })
       await p.locator('.' + theme + ' .model.loaded').waitFor()

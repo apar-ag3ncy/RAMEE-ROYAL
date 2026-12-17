@@ -15,7 +15,7 @@ try {
   const tap = (name) => p.getByRole('button', { name, exact: true }).first().tap()
   const shot = (name) =>
     p.screenshot({ path: '/private/tmp/royal-' + engine.name() + '-' + name + '.png' })
-  await p.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173')
+  await p.goto(new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173').href)
   await p.locator('.model.loaded').waitFor()
   await tap('Infinity Pool')
   await tap('View route')

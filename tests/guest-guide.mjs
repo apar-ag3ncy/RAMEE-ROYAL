@@ -1,0 +1,262 @@
+// Production bundle, localhost only, new database per run. No SMS, staff or guest messages leave this process.
+import { preview } from 'vite'
+import { chromium, webkit } from 'playwright'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const folder = mkdtempSync(join(tmpdir(), 'mj-guest-'))
+process.env.ROOM_SERVICE_TEST_DB = join(folder, 'test.db')
+const server = await preview({ preview: { host: '127.0.0.1', port: 4475 }, logLevel: 'error' })
+const url = server.resolvedUrls.local[0]
+const wk = process.env.ENGINE === 'safari'
+const engine = await (wk ? webkit : chromium).launch({
+  executablePath: wk ? process.env.WEBKIT : process.env.CHROMIUM,
+  args: wk ? [] : ['--enable-unsafe-swiftshader'],
+})
+const errors = []
+const page = await engine.newPage({
+  viewport: { width: wk ? 320 : 390, height: wk ? 620 : 844 },
+  isMobile: true,
+  hasTouch: true,
+  timezoneId: 'America/Los_Angeles',
+  reducedMotion: 'reduce',
+})
+page.setDefaultTimeout(12000)
+page.on('pageerror', (e) => errors.push(e.message))
+const tap = (name, root = page) =>
+  root
+    .getByRole('button', { name, exact: typeof name === 'string' })
+    .first()
+    .tap()
+const dock = page.locator('.wedding-dock')
+async function tab(name) {
+  await tap(name, dock)
+  await dock.locator('button[aria-current=page]').filter({ hasText: name }).waitFor()
+}
+const label = (name) => page.getByLabel(name, { exact: true })
+async function shot(name) {
+  await page.evaluate(() => document.fonts.ready)
+  const issues = await page
+    .locator(
+      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.agenda-card,.rs-checkout',
+    )
+    .evaluateAll((nodes) =>
+      nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
+    )
+  assert.deepEqual(issues, [], name)
+  if (process.env.SHOTS)
+    await page.screenshot({ path: join(process.env.SHOTS, name + '.png'), animations: 'disabled' })
+}
+async function refresh() {
+  const result = page.waitForResponse(
+    (r) => r.url().endsWith('/api/service') && r.request().method() === 'GET',
+  )
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await result
+}
+async function write(fn) {
+  const result = page.waitForResponse(
+    (r) => r.url().endsWith('/api/service') && r.request().method() === 'POST',
+  )
+  await fn()
+  const res = await result
+  const data = await res.json()
+  assert.ok(res.ok(), data.error)
+  return data
+}
+const other = async (code, actor = 'admin') => {
+  const context = await engine.newContext()
+  const send = async (data) => {
+    const res = await context.request.fetch(url + 'api/service', {
+      method: data ? 'POST' : 'GET',
+      headers: { Origin: url.slice(0, -1), 'X-Service-Actor': actor },
+      data,
+    })
+    const body = await res.json()
+    assert.ok(res.ok(), body.error)
+    return body
+  }
+  await send({ action: 'login', code })
+  return send
+}
+async function font(selector) {
+  if (wk || !['woff2', 'ttf'].some((ext) => existsSync('src/fonts/blair-medium.' + ext))) return
+  await page.evaluate(() => document.fonts.ready)
+  const client = await page.context().newCDPSession(page)
+  await client.send('DOM.enable')
+  await client.send('CSS.enable')
+  const { root } = await client.send('DOM.getDocument')
+  const { nodeId } = await client.send('DOM.querySelector', { nodeId: root.nodeId, selector })
+  const { fonts } = await client.send('CSS.getPlatformFontsForNode', { nodeId })
+  console.log(
+    selector,
+    fonts.map((f) => f.familyName),
+  )
+  assert.ok(
+    fonts.some((f) => /blair/i.test(f.familyName)),
+    selector,
+  )
+  await client.detach()
+}
+
+try {
+  await page.clock.setFixedTime(new Date('2026-12-27T10:30:00Z'))
+  await page.goto(url)
+  await page.locator('.agenda-card').waitFor()
+  assert.deepEqual(await dock.locator('button').allTextContents(), [
+    'Home',
+    'Events',
+    'Explore',
+    'MJ Mart',
+    'My Stay',
+  ])
+  await shot('home')
+  await font('.invitation h1')
+  await font('.wedding-dock button')
+  await font('.agenda-intro p')
+  await tap('RSVP')
+  await tap('Use +12025550104')
+  await write(() => tap('Send code'))
+  await label('One-time code').fill(await page.locator('.demo-otp b').innerText())
+  await write(() => tap('Verify & continue'))
+  assert.equal((await write(() => tap('yes'))).guest.stay.rsvp, 'yes')
+  await page.reload()
+  await page.getByRole('button', { name: 'yes', pressed: true }).waitFor()
+  await tap('Guest directory')
+  const otherGuest = await other('ROYAL-307', 'guest-307')
+  const shared = async () => (await otherGuest()).directory.find((p) => p.name === 'Anaya Mehta')
+  assert.equal(await shared(), undefined)
+  const toggle = async (name) => write(() => page.getByRole('switch', { name }).tap())
+  await toggle('Show me in the directory')
+  assert.equal((await shared()).room, undefined)
+  await toggle('Show my room')
+  assert.equal((await shared()).room, '204')
+  assert.equal((await shared()).mobile, undefined)
+  await toggle('Share my phone number')
+  assert.equal((await shared()).mobile, '+12025550104')
+  await toggle('Show me in the directory')
+  assert.equal(await shared(), undefined)
+  await tap('Groom’s side')
+  await label('Search by name or family').fill('Rao')
+  await shot('directory')
+  await tap('Suite 307')
+  await page.locator('.detail').waitFor()
+  assert.match(await page.locator('.detail').innerText(), /Suite 307/i)
+  await tap('Close place')
+  await tab('Home')
+  await tap('Request a buggy')
+  const selects = page.locator('.help-form select')
+  await selects.nth(1).selectOption({ index: 1 })
+  await selects.nth(2).selectOption({ index: 1 })
+  await shot('buggy')
+  const ride = (await write(() => tap('Send request'))).requests[0]
+  const transport = await other('ROYAL-TRANSPORT')
+  await transport({
+    action: 'updateRequest',
+    id: ride.id,
+    status: 'Confirmed',
+    transport: {
+      phone: '+12025550100',
+      driver: 'Demo Driver',
+      vehicle: 'Cart 4',
+      time: '10:30 AM',
+    },
+  })
+  await refresh()
+  await page.getByText('Vehicle · Cart 4').waitFor()
+  assert.equal((await otherGuest()).requests.length, 0)
+  await tab('My Stay')
+  await shot('stay')
+  await tap('Housekeeping')
+  await write(() => tap('Send request'))
+  await tab('MJ Mart')
+  await page.locator('.rs-shop').waitFor()
+  await shot('mart')
+  await tap('Add Crocin')
+  await tap('Add Powerbank')
+  await tap(/View cart/)
+  await shot('cart')
+  const order = (await write(() => tap(/Place order/))).orders[0]
+  assert.equal(order.destination, 'Room 204')
+  assert.equal(order.total, 0)
+  assert.deepEqual(
+    order.items.map((line) => line.name),
+    ['Crocin', 'Powerbank'],
+  )
+  const mart = await other('ROYAL-MART')
+  for (const [status, name] of [
+    ['Preparing', 'Packing'],
+    ['On the way', 'Out for delivery'],
+    ['Delivered', 'Delivered'],
+  ]) {
+    await mart({ action: 'status', id: order.id, status })
+    await refresh()
+    await page.getByText(name, { exact: true }).waitFor()
+  }
+  await tab('Home')
+  const planner = await other('ROYAL-PLANNER')
+  await planner({ action: 'saveEvent', event: { id: 'sangeet', timeLabel: '7:00 PM' } })
+  await page.clock.setFixedTime(new Date('2027-02-15T05:00:00Z'))
+  await refresh()
+  await page.getByText('In 30 min').waitFor()
+  await page.clock.setFixedTime(new Date('2027-02-15T05:30:00Z'))
+  await refresh()
+  await page.getByText('Happening now').waitFor()
+  await page.locator('.upcoming').filter({ hasText: 'Aina-e-Ishq' }).waitFor()
+  await shot('happening')
+  await tab('Events')
+  await tap('Event details for Aina-e-Ishq')
+  await tap('Remind me', page.locator('.event-details'))
+  await tap('Close', page.locator('dialog:modal'))
+  await planner({
+    action: 'saveEvent',
+    event: {
+      id: 'sangeet',
+      timeLabel: '7:30 PM',
+      menu: 'Mocktails',
+      wardrobeUrl: 'https://example.org/guide',
+    },
+    message: 'Sangeet is 30 minutes later.',
+  })
+  await refresh()
+  await page.getByText('7:30 PM', { exact: true }).first().waitFor()
+  await page.reload()
+  await page.getByRole('button', { name: 'Reminder on' }).waitFor()
+  await tap('Event details for Aina-e-Ishq')
+  await page.getByText('Mocktails').waitFor()
+  assert.equal(
+    await page.locator('.event-details a').getAttribute('href'),
+    'https://example.org/guide',
+  )
+  await shot('details')
+  await tap('Close', page.locator('dialog:modal'))
+  await tab('Home')
+  await page.locator('.updates summary').filter({ hasText: '30 minutes later' }).waitFor()
+  assert.match(await page.locator('.upcoming').innerText(), /7:30 PM/)
+  await tab('Explore')
+  await page.locator('.pin-label').first().waitFor({ state: 'attached' })
+  await page.locator('.model.loaded').waitFor({ timeout: 30000 })
+  await font('.pin[aria-label="Reception"] .pin-label')
+  await shot('map')
+  await tab('Home')
+  await page.clock.setFixedTime(new Date('2027-02-15T13:20:00Z'))
+  await refresh()
+  await page.locator('.agenda-card').filter({ hasText: '7:30 PM' }).waitFor()
+  assert.equal(await page.locator('.toast').filter({ hasText: 'Starts in' }).count(), 0)
+  await page.clock.setFixedTime(new Date('2027-02-15T13:50:00Z'))
+  await refresh()
+  await page.locator('.toast').filter({ hasText: 'Starts in 10 min' }).waitFor()
+  await tab('My Stay')
+  await write(() => tap('Sign out'))
+  await page.goto(url + '#directory')
+  await label('Registered mobile').waitFor()
+  assert.equal(await page.locator('.guest-rows').count(), 0)
+  assert.deepEqual(errors, [])
+  console.log('Guest journey passed on ' + engine.browserType().name())
+} finally {
+  await engine.close()
+  await server.close()
+  rmSync(folder, { recursive: true, force: true })
+}

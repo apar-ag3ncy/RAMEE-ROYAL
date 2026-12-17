@@ -1,6 +1,14 @@
 import { useState } from 'react'
-import { MagnifyingGlass, VenuePin } from '../icons'
-import { priceLabel, roomLabel, stages, type GuestSnapshot, type Send, type Order } from './model'
+import { MagnifyingGlass, VenuePin, Phone } from '../icons'
+import {
+  priceLabel,
+  roomLabel,
+  stages,
+  stageLabel,
+  type GuestSnapshot,
+  type Send,
+  type Order,
+} from './model'
 import { time } from './ShopControls'
 
 type Props = { data: GuestSnapshot; send: Send; busy: boolean }
@@ -19,7 +27,7 @@ function Search({
       <input
         aria-label={label}
         type="search"
-        placeholder={label}
+        placeholder="Name or family"
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
@@ -36,7 +44,7 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
         <strong>#{order.id.slice(0, 6).toUpperCase()}</strong>
         <time>{time.format(order.createdAt)}</time>
       </header>
-      <h3 role="status">{order.status}</h3>
+      <h3 role="status">{stageLabel[order.status]}</h3>
       {step >= 0 && (
         <div className="rs-progress" aria-hidden>
           {stages.map((s, i) => (
@@ -85,46 +93,92 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
   )
 }
 
-export function Directory({ data, send, busy }: Props) {
+export function Directory({
+  data,
+  send,
+  busy,
+  room,
+}: Props & { room: (id: string, number: string) => void }) {
   const [term, setTerm] = useState('')
+  const [side, setSide] = useState('all')
   const { guest } = data
-  const people = data.directory.filter((g) =>
-    (g.name + ' ' + roomLabel(g.room)).toLowerCase().includes(term.toLowerCase().trim()),
+  const people = data.directory.filter(
+    (g) =>
+      (side === 'all' || g.side === side || g.side === 'both') &&
+      [g.name, g.family, g.intro, g.room]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(term.toLowerCase().trim()),
+  )
+  const prefs = {
+    listed: guest.listed,
+    shareContact: !!guest.stay?.shareContact,
+    shareRoom: !!guest.stay?.shareRoom,
+  }
+  const toggle = (key: keyof typeof prefs, label: string) => (
+    <label>
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        disabled={busy}
+        checked={prefs[key]}
+        onChange={(e) => send({ action: 'listing', ...prefs, [key]: e.target.checked })}
+      />
+    </label>
   )
   return (
-    <div className="rs-directory">
-      <section className="rs-listing">
-        <div>
-          <h3>{guest.name}</h3>
-          <p>{roomLabel(guest.room)}</p>
-        </div>
-        <label>
-          <span>Share my name and room with signed-in guests</span>
-          <input
-            type="checkbox"
-            role="switch"
-            disabled={busy}
-            checked={guest.listed}
-            onChange={(e) => send({ action: 'listing', listed: e.target.checked })}
-          />
-        </label>
+    <div className="people">
+      <section className="guide-card sharing">
+        <h2>{guest.name}</h2>
+        {toggle('listed', 'Show me in the directory')}
+        {guest.listed && (
+          <>
+            {guest.room && toggle('shareRoom', 'Show my room')}
+            {guest.stay?.mobile && toggle('shareContact', 'Share my phone number')}
+            <p>Other verified guests can see your name, family and introduction.</p>
+          </>
+        )}
       </section>
-      <h3>Guest directory</h3>
-      <p>Only guests who choose to share appear here.</p>
-      <Search label="Search by name or room" value={term} setValue={setTerm} />
-      <ul>
+      <h2>Guest directory</h2>
+      <Search label="Search by name or family" value={term} setValue={setTerm} />
+      <div className="side-filter">
+        {[
+          ['all', 'All'],
+          ['bride', 'Bride’s side'],
+          ['groom', 'Groom’s side'],
+        ].map(([key, label]) => (
+          <button key={key} aria-pressed={side === key} onClick={() => setSide(key)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <ul className="guide-card guest-rows">
         {people.map((p, i) => (
           <li key={i}>
-            <strong>{p.name}</strong>
-            <span>{roomLabel(p.room)}</span>
+            <div>
+              <b>{p.name}</b>
+              {p.family && <small>{p.family}</small>}
+              {p.intro && <p>{p.intro}</p>}
+            </div>
+            {p.room && (
+              <button onClick={() => room(p.roomPlaceId || 'rooms', p.room!)}>
+                <VenuePin size={18} />
+                {roomLabel(p.room)}
+              </button>
+            )}
+            {p.mobile && (
+              <a aria-label={'Call ' + p.name} href={'tel:' + p.mobile}>
+                <Phone size={21} />
+              </a>
+            )}
           </li>
         ))}
+        {!people.length && (
+          <li>{term || side !== 'all' ? 'No matching guests.' : 'No guests have opted in yet.'}</li>
+        )}
       </ul>
-      {!people.length && (
-        <p className="rs-empty">
-          {term ? 'No matching guests.' : 'No guests have shared their room yet.'}
-        </p>
-      )}
     </div>
   )
 }

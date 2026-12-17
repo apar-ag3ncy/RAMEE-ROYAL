@@ -3,6 +3,7 @@ import { webkit } from 'playwright'
 
 const url = new URL(process.env.PREVIEW_URL || 'http://127.0.0.1:5174/')
 url.searchParams.set('walk', 'udaipur')
+url.hash = 'map'
 const browser = await webkit.launch({ executablePath: process.env.WEBKIT })
 try {
   // No device permissions or Playwright geolocation override. The walk supplies its own fixes.
@@ -84,7 +85,7 @@ try {
   await button('Check pin').tap()
   await live()
 
-  await page.goto(new URL('/', url).href)
+  await page.goto(new URL('/#map', url).href)
   await ready()
   for (const control of [route, signal, progress, coords, button('Restart walk')]) {
     assert.equal(await control.count(), 0, 'simulation controls must stay off the guest map')

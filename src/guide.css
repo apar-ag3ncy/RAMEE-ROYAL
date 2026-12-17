@@ -1,0 +1,754 @@
+/* The five screens share the same safe area and persistent navigation. */
+.app {
+  background: var(--navy);
+  --rs-line: #dce4ed;
+  --rs-hint: #526580;
+  --rs-gutter: 18px;
+}
+.app dialog.tab-panel,
+.guide-page {
+  position: absolute;
+  inset: 0 0 var(--dock-height);
+  width: 100%;
+  height: auto;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.app dialog.planner .sheet {
+  height: 100%;
+  border-radius: 0;
+}
+.app dialog.planner .sheet-content {
+  padding-bottom: 18px;
+}
+.wedding-dock {
+  --wine: #76283e;
+  --circle: calc(var(--dock) * 0.55);
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  height: var(--dock-height);
+  background: #fffcf8;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0 max(4px, env(safe-area-inset-right)) var(--dock-edge)
+    max(4px, env(safe-area-inset-left));
+  box-shadow:
+    0 -1px 0 #e5d6cd,
+    0 -4px 18px #3413220a;
+}
+.wedding-dock button {
+  flex-direction: column;
+  gap: 5px;
+  color: var(--wine);
+  font-size: clamp(8.5px, 2.7cqw, 11.5px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  outline-offset: -2px;
+}
+.wedding-dock svg {
+  width: var(--circle);
+  height: var(--circle);
+  padding: calc(var(--circle) * 0.205);
+  border-radius: 50%;
+  background: #f6ebe7;
+  transition:
+    color 160ms,
+    background-color 160ms;
+}
+.wedding-dock button[aria-current] svg {
+  background: var(--wine);
+  color: #fffcf8;
+}
+.guide-page {
+  --space: clamp(14px, 4.4cqw, 21px);
+  padding: max(16px, env(safe-area-inset-top)) var(--space) 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  color: white;
+  background: var(--navy);
+  font-size: 13px;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.guide-page > * + * {
+  margin-top: var(--space);
+}
+.guide-page p,
+.event-details p {
+  font-size: 12px;
+  letter-spacing: 0.005em;
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.guide-page button,
+.guest-phone {
+  font-size: 11px;
+  line-height: 1.45;
+  min-height: 42px;
+}
+.guide-page h2,
+.event-details h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(14px, 4.1cqw, 18px);
+  margin: 0;
+}
+.guide-page h3 {
+  font-size: 13px;
+  margin: 15px 0 4px;
+}
+.guide-page h1 {
+  margin: 0;
+  font-size: 23px;
+}
+.guide-head,
+.guide-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.guide-head > span,
+.overline {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.19em;
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guide-head button {
+  color: white;
+  gap: 4px;
+  border: 1px solid #ffffff40;
+  border-radius: 22px;
+  padding: 8px 12px;
+  font-size: 10px;
+  max-width: 60%;
+  min-height: 38px;
+}
+.guide-welcome {
+  justify-content: center;
+  padding: 26px 0;
+}
+.guide-welcome small {
+  color: var(--gold);
+  margin-top: 5px;
+}
+.guide-card,
+.agenda-card,
+.updates,
+.upcoming {
+  border-radius: 22px;
+  background: #fff;
+  padding: var(--space);
+  color: var(--ink);
+}
+.invitation {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: clamp(20px, 4dvh, 40px) 10px;
+  background: linear-gradient(150deg, #244967, #142f54 55%, #0f2847);
+  box-shadow: inset 0 0 0 1px #e8c995b0;
+  border-radius: 120px 120px 21px 21px;
+}
+.invitation:before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 116px 116px 17px 17px;
+  border: 1px solid #e8c99552;
+  pointer-events: none;
+}
+.invitation img {
+  width: auto;
+  height: clamp(54px, 8.5dvh, 82px);
+  margin: 0 auto 19px;
+  filter: drop-shadow(0 2px 2px #102c52);
+}
+.invitation .overline:before,
+.invitation .overline:after {
+  content: '';
+  height: 1px;
+  width: 30px;
+  background: #e3bf85aa;
+}
+.invitation h1 {
+  font-size: clamp(20px, 6.45cqw, 32px);
+  margin: 12px 0 5px;
+}
+.invitation h1 span {
+  color: var(--gold);
+}
+.invitation p {
+  font-size: clamp(10px, 3.1cqw, 14px);
+  color: white;
+  line-height: 1.7;
+  letter-spacing: 0.03em;
+  margin: 4px auto;
+}
+.invitation p + p {
+  color: #d1dfec;
+  font-size: 11px;
+}
+.invitation .rsvp-button,
+.rsvp button {
+  background: #f7e5bf;
+  color: var(--ink);
+  border-radius: 25px;
+  min-width: 132px;
+  padding: 7px 20px;
+  margin-top: 16px;
+  letter-spacing: 0.085em;
+}
+.rsvp {
+  margin-top: 12px;
+}
+.rsvp div,
+.side-filter {
+  display: flex;
+  gap: 7px;
+}
+.rsvp button,
+.side-filter button {
+  min-width: 0;
+  margin: 4px auto 0;
+  padding: 8px 14px;
+  color: white;
+  background: #ffffff10;
+  border: 1px solid #ffffff47;
+  flex: 1;
+}
+.rsvp button[aria-pressed='true'],
+.side-filter button[aria-pressed='true'] {
+  color: var(--navy);
+  background: #fbe5bc;
+  border-color: transparent;
+}
+.guide-action,
+.agenda-intro,
+.guide-actions,
+.event-details p,
+.palette,
+.palette span,
+.updates summary {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.agenda-intro {
+  gap: 15px;
+}
+.agenda-intro img {
+  width: clamp(72px, 22cqw, 105px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 17px;
+}
+.agenda-intro .overline {
+  color: #89632a;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+.agenda-intro h2 {
+  margin: 5px 0;
+  font-size: clamp(15px, 4.5cqw, 21px);
+}
+.agenda-intro p {
+  margin: 3px 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.agenda-card {
+  padding-bottom: 6px;
+}
+.guide-actions {
+  gap: 0;
+  border-top: 1px solid #dbe1ea;
+  margin-top: 15px;
+}
+.guide-actions > * {
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.42;
+  min-height: 60px;
+}
+.agenda-card .guide-actions > * {
+  font-size: clamp(9px, 2.68cqw, 11px);
+}
+.guide-action {
+  width: 100%;
+  border-radius: 25px;
+  background: var(--navy);
+  color: white;
+  min-height: 46px;
+  padding: 11px 16px;
+  font-size: 12px;
+}
+.guide-action.upcoming {
+  background: #ffffff13;
+  border: 1px solid #ffffff42;
+  justify-content: space-between;
+  text-align: left;
+}
+.upcoming span {
+  color: var(--gold);
+}
+.quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+.quick-links button {
+  border-radius: 17px;
+  flex-direction: column;
+  padding: 13px 6px;
+  background: #ffffff0b;
+  border: 1px solid #d9e4f047;
+  color: white;
+  font-size: 10px;
+  text-wrap: balance;
+}
+.quick-links svg {
+  color: var(--gold);
+}
+.updates {
+  background: #fff2d9;
+  font-size: 12px;
+  padding: 12px;
+}
+.updates summary {
+  list-style: none;
+  cursor: pointer;
+}
+.updates b {
+  flex: 1;
+}
+.updates time {
+  display: block;
+  color: #7d582c;
+  font-size: 10px;
+}
+.updates p {
+  border-top: 1px solid #cba37470;
+  padding-top: 10px;
+}
+.event-more {
+  font: inherit;
+  text-align: inherit;
+}
+.event-details {
+  display: grid;
+  gap: 14px;
+  padding: 6px 0;
+}
+.event-details .guide-actions {
+  margin: 0;
+}
+.event-details .guide-actions [aria-pressed='true'] {
+  color: var(--royal);
+}
+.palette {
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.palette i {
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+}
+.explore-tabs {
+  display: flex;
+  gap: 4px;
+  border: 1px solid #d9e3ee55;
+  background: rgb(15 44 80 / 96%);
+  color: white;
+  border-radius: 30px;
+  padding: 4px;
+}
+.explore-tabs button {
+  flex: 1;
+  border-radius: 23px;
+  gap: 5px;
+  min-height: 37px;
+  font-size: clamp(9px, 2.7cqw, 12px);
+  white-space: nowrap;
+}
+.explore-tabs [aria-pressed='true'] {
+  background: #fff;
+  color: var(--ink);
+}
+.map-layer > .explore-tabs {
+  position: absolute;
+  top: var(--safe-t);
+  left: calc(var(--gutter) + 55px);
+  right: var(--gutter);
+  z-index: 2;
+}
+.map-tools {
+  position: absolute;
+  right: var(--gutter);
+  top: calc(var(--safe-t) + 57px);
+  display: grid;
+  gap: 9px;
+}
+.map-tools .round {
+  background: #102d55ee;
+  color: white;
+  border: 1px solid #ffffff60;
+}
+.app .search {
+  font-size: clamp(11px, 3.25cqw, 15px);
+  gap: 6px;
+}
+.app .accuracy {
+  bottom: calc(var(--search-edge) + 64px);
+}
+.app .detail .row button,
+.app .walk,
+.app .from {
+  font-size: 12px;
+}
+.app .detail p,
+.app .detail small,
+.app .detail select {
+  font-size: 12px;
+}
+.sharing label,
+.room-link,
+.guide-card dl,
+.guest-rows li {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+}
+.sharing label {
+  font-size: 11px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+.sharing input {
+  appearance: none;
+  margin: 0;
+  width: 43px;
+  height: 25px;
+  background: #c6d1df;
+  border-radius: 20px;
+  flex: none;
+  padding: 3px;
+  cursor: pointer;
+}
+.sharing input:checked {
+  background: var(--navy);
+}
+.sharing input:before {
+  content: '';
+  display: block;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.2s;
+}
+.sharing input:checked:before {
+  transform: translateX(18px);
+}
+.people > h2 {
+  margin: 24px 0 14px;
+}
+.people .rs-search {
+  background: white;
+  color: var(--ink);
+  margin: 0 0 10px;
+  padding: 0 14px;
+}
+.people .rs-search input {
+  font-size: 13px;
+}
+.side-filter button {
+  border-radius: 20px;
+  padding: 6px;
+  flex: auto;
+  font-size: 10px;
+}
+.guest-rows {
+  list-style: none;
+  padding-block: 0;
+}
+.guest-rows li {
+  padding: 15px 0;
+  font-size: 12px;
+}
+.guest-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.guest-rows li > div {
+  margin-right: auto;
+}
+.guest-rows button,
+.guest-rows a {
+  background: var(--soft);
+  border-radius: 18px;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.guest-rows small,
+.guest-rows p {
+  font-size: 11px;
+  margin-top: 4px;
+}
+.stay-page .room-link {
+  font-size: 19px;
+  margin: 6px 0 0;
+}
+.stay-page .overline {
+  color: #825c28;
+}
+.stay-room dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  font-size: 11px;
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  margin-bottom: 2px;
+}
+.stay-room dd {
+  margin: 0;
+  text-align: right;
+}
+.stay-room dt {
+  color: var(--muted);
+}
+.stay-page .quiet {
+  color: var(--royal);
+  text-align: left;
+  min-height: 38px;
+}
+.room-actions div,
+.stay-contacts > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.room-actions button,
+.stay-contacts a,
+.stay-contacts button {
+  background: #eef3f9;
+  border-radius: 14px;
+  text-align: left;
+  min-height: 46px;
+  padding: 9px 6px;
+  font-size: 11px;
+}
+.stay-contacts small {
+  font-size: 9px;
+}
+.trip a {
+  color: var(--royal);
+  font-size: 12px;
+  min-height: 38px;
+}
+.help-form label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+.help-form select,
+.help-form textarea {
+  width: 100%;
+  min-width: 0;
+  background: #f3f6fa;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 10px;
+  font-size: 14px;
+}
+.stay-page .stay-activity {
+  margin: 24px 0 12px;
+}
+.stay-page .rs-order {
+  color: var(--ink);
+}
+.stay-page .empty-stay {
+  color: #e2ecfa;
+}
+.request-card b {
+  color: #805525;
+}
+.request-card .reply {
+  background: #eff4f9;
+  color: var(--ink);
+  padding: 12px;
+  border-radius: 14px;
+}
+.stay-page > .guide-action {
+  border: 1px solid #ffffff66;
+}
+.guest-error {
+  position: absolute;
+  left: 4%;
+  bottom: calc(var(--dock-height) + 10px);
+  z-index: 6;
+  width: 92%;
+  font-size: 12px;
+  background: #fff1e8;
+  color: #8c2903;
+  border-radius: 20px;
+  padding: 13px 18px;
+}
+.rs-login form button[type='button'],
+.rs-login .guest-phone {
+  min-height: 42px;
+  font-size: 11px;
+  color: var(--royal);
+}
+.rs-login form .guest-phone {
+  align-self: center;
+}
+.rs-login .demo-otp {
+  color: var(--navy);
+  background: #fff1ca;
+  border-radius: 8px;
+  padding: 10px;
+}
+.rs-login .demo-otp b {
+  font-size: 18px;
+}
+@container (max-width:360px) {
+  .map-layer > .explore-tabs {
+    left: 62px;
+    right: 9px;
+  }
+  .explore-tabs button {
+    font-size: 9px;
+  }
+  .app .north {
+    left: 9px;
+  }
+  .app .searchbar .tour-button {
+    flex: 0 0 44px;
+  }
+  .app .searchbar .search {
+    padding-left: 10px;
+    gap: 5px;
+  }
+  .guide-page button,
+  .guest-phone,
+  .stay-contacts a {
+    font-size: 10px;
+  }
+  .planner-tabs button {
+    font-size: 11px;
+  }
+  .planner .sheet header {
+    padding-inline: 10px;
+  }
+  .app .detail .row button,
+  .app .walk,
+  .app .from {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide-page {
+    animation: page-in 0.25s var(--spring);
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0.5;
+      transform: translateY(5px);
+    }
+  }
+}
+.rsvp button {
+  white-space: nowrap;
+  flex: auto;
+  padding-inline: 16px;
+}
+.rsvp {
+  width: min(265px, 94%);
+}
+.planner-tabs button {
+  font-size: clamp(10.5px, 3.08cqw, 13px);
+  padding-inline: 7px;
+  min-width: clamp(80px, 25cqw, 112px);
+}
+.agenda-card .guide-actions {
+  padding-block: 6px;
+}
+.rs-login .rs-example > button {
+  padding: 9px 16px;
+  margin-bottom: 6px;
+}
+@container (max-width:360px) {
+  .agenda-intro {
+    gap: 11px;
+  }
+  .agenda-intro p {
+    font-size: 10px;
+  }
+  .agenda-card .guide-actions > * {
+    padding-inline: 5px;
+    text-wrap: balance;
+  }
+  .rsvp button {
+    padding-inline: 8px;
+  }
+  .planner-tabs button svg {
+    width: 17px;
+  }
+  .planner .event-copy p,
+  .planner .event-copy .venue,
+  .planner .event-time {
+    font-size: 12px;
+  }
+}
+
+/* Preserve the map viewport while paused. A hidden zero-sized surface
+   resets the camera when returning from a guest tab. */
+.map-layer[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.map-layer[aria-hidden='true'] * {
+  visibility: hidden !important;
+}
+.rs-login form button[type='button']:disabled {
+  cursor: default;
+}
+.guest-phone {
+  padding: 10px 14px;
+}
+@media (max-height: 660px) {
+  .invitation img {
+    margin-bottom: 12px;
+  }
+  .invitation .rsvp-button {
+    margin-top: 9px;
+  }
+  .invitation {
+    padding-block: 20px;
+  }
+}

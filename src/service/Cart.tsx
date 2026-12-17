@@ -148,6 +148,8 @@ function Jewel() {
 type Options = { note: string; scheduledFor?: number; priority: boolean }
 export const defaults: Options = { note: '', priority: false }
 type Props = {
+  closed: boolean
+  wrongRoom: () => void
   cart: CartActions
   products: Product[]
   address: Address
@@ -161,6 +163,8 @@ type Props = {
   busy: boolean
 }
 export function Cart({
+  closed,
+  wrongRoom,
   cart,
   products,
   address,
@@ -197,7 +201,7 @@ export function Cart({
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          Yay! Your <b>entire order is free</b>
+          Compliments of your hosts
           <CaretRight size={13} aria-hidden />
         </button>
         {expanded && (
@@ -325,6 +329,9 @@ export function Cart({
         </fieldset>
       </div>
       <footer className="rs-checkout">
+        <button className="wrong-room" onClick={wrongRoom} disabled={busy}>
+          Wrong room? Contact hospitality
+        </button>
         {stale && <p role="status">An item changed. Review your cart.</p>}
         {expired && (
           <button className="shop-warning" onClick={() => setSchedule(true)}>
@@ -344,10 +351,18 @@ export function Cart({
         )}
         <button
           className="shop-cta"
-          disabled={busy || stale || expired}
+          disabled={!address.room || closed || busy || stale || expired}
           onClick={addressReady ? place : openAddress}
         >
-          {busy ? 'Sending…' : addressReady ? 'Place order · ₹0' : 'Select Address'}
+          {!address.room
+            ? 'Awaiting room assignment'
+            : closed
+              ? 'Delivery closed'
+              : busy
+                ? 'Sending…'
+                : addressReady
+                  ? 'Place order · ₹0'
+                  : 'Select Address'}
         </button>
       </footer>
       {schedule && (

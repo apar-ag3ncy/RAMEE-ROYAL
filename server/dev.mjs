@@ -6,6 +6,10 @@ import { pathToFileURL } from 'node:url'
 import { createService } from './http.mjs'
 import { codeHash } from './room-service.mjs'
 
+import { teams } from './wedding.mjs'
+
+const mobile = '+12025550104'
+const teamSecrets = Object.fromEntries(teams.map((team) => [team, 'ROYAL-' + team.toUpperCase()]))
 const codes = { guest: 'ROYAL-204', staff: 'ROYAL-DESK' }
 const fixtures = [
   ...[
@@ -14,6 +18,21 @@ const fixtures = [
   ].map(([id, name, room, code, listed]) => ({
     sql: 'INSERT OR IGNORE INTO guests(id,name,room,codeHash,listed) VALUES(?,?,?,?,?)',
     args: [id, name, room, codeHash(code), listed],
+  })),
+  ...[
+    [
+      'guest-204',
+      mobile,
+      { wing: 'Main wing', roomPlaceId: 'rooms', family: 'Mehta', side: 'bride' },
+    ],
+    [
+      'guest-307',
+      '+12025550107',
+      { wing: 'Main wing', roomPlaceId: 'rooms', family: 'Rao', side: 'groom', shareRoom: true },
+    ],
+  ].map(([id, phone, profile]) => ({
+    sql: 'INSERT OR IGNORE INTO stays(guestId,mobile,profile) VALUES(?,?,?)',
+    args: [id, phone, JSON.stringify(profile)],
   })),
   ...[
     ['chai', 'Masala chai', 'Cardamom & ginger · 1 cup', 'Drinks'],
@@ -42,7 +61,12 @@ async function preview() {
     mkdirSync('.room-service', { recursive: true, mode: 0o700 })
   }
   const db = createClient({ url: pathToFileURL(testFile || '.room-service/local.db').href })
-  return createService({ db, adminSecret: codes.staff, demo: { codes, fixtures } })
+  return createService({
+    db,
+    adminSecret: codes.staff,
+    teamSecrets,
+    demo: { codes, fixtures, mobile },
+  })
 }
 let service
 export default async function handler(req, res) {

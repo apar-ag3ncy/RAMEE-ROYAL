@@ -8,7 +8,7 @@ const browser = await (gl ? chromium : webkit).launch({
   executablePath: gl ? process.env.CHROMIUM : process.env.WEBKIT,
   args: gl ? ['--enable-unsafe-swiftshader'] : [],
 })
-const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173'
+const url = new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173').href
 const w = 360,
   h = 682
 const [x, z] = world([536, 997])

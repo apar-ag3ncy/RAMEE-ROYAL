@@ -16,6 +16,7 @@ import {
   landmarkIcons,
 } from './icons'
 import type { Landmark } from './geo'
+import { buggy, firstAid, washroom } from './MapIcons'
 
 export const categories = [
   'All',
@@ -201,8 +202,8 @@ add(
   ForkKnife,
   'lobby',
   'reception',
-  'Ask at reception',
-  'Indian classics and contemporary dishes. Ask at reception for the current dining location.',
+  'First floor',
+  'Breakfast is served on the first floor. Ask reception for the restaurant entrance.',
 )
 add(
   'emerald',
@@ -296,7 +297,47 @@ add(
   'Reception block',
   'Contact reception for Wi-Fi, laundry, 24-hour room service, housekeeping, airport transfers, accessibility assistance and resort information.',
 )
+// Until the team supplies exact entrances, these routes end at reception.
+// Keep the service searchable without putting a fictitious stop on the map.
+const assistance: [string, string, Icon, string][] = [
+  [
+    'hospitality',
+    'Hospitality desk',
+    landmarkIcons.reception,
+    'For room changes, arrivals and lost belongings, ask reception to connect you with wedding hospitality.',
+  ],
+  [
+    'medical',
+    'Medical help',
+    firstAid,
+    'Call reception for immediate assistance or contact the medical team through Get Help. This route leads to reception.',
+  ],
+  [
+    'washrooms',
+    'Washrooms',
+    washroom,
+    'Ask reception for the nearest toilets, including accessible restrooms. This route leads to reception.',
+  ],
+  [
+    'buggy',
+    'Buggy stops',
+    buggy,
+    'Choose a pickup point and destination in Request a buggy. Wait for the transport team to confirm your stop, or ask at reception.',
+  ],
+]
+for (const [id, name, icon, about] of assistance)
+  add(id, name, 'Essentials', icon, 'lobby', 'reception', 'Ask at reception', about)
+
 export const places = directory
-export const deliveryPlaces = places.filter((p) => !['rooms', 'cottages', 'support'].includes(p.id))
+const reception = directory.find((p) => p.id === 'reception')!
+const assisted = new Set(assistance.map(([id]) => id))
+export const mapAnchor = (p: Place) => (assisted.has(p.id) ? reception : p)
+export const mapButtonName = (p: Place) => (assisted.has(p.id) ? 'Reception for ' + p.name : p.name)
+export const mapLabel = (p: Place) => (p.id === 'rooms' ? 'Rooms' : mapAnchor(p).name)
+export const deliveryPlaces = places.filter(
+  (p) => mapAnchor(p) === p && !['rooms', 'cottages', 'support'].includes(p.id),
+)
+// One name per meeting point. The transport team confirms actual buggy access.
+export const buggyPlaces = places.filter((p) => p.rank < 3 && p.id !== 'tanatan')
 export const findPlace = (id: string) => places.find((p) => p.id === id)
 export const desk = 'tel:+912942669001'

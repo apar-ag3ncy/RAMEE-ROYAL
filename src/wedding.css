@@ -16,7 +16,7 @@
   --line: #1c417326;
   --soft: #214e8510;
   --seam: #d8c5a2;
-  --dock: 64px;
+  --dock: 72px;
   --dock-edge: max(env(safe-area-inset-bottom), 12px);
   --dock-height: calc(var(--dock) + var(--dock-edge));
   --search-edge: calc(var(--dock-height) + 9px);
@@ -95,68 +95,9 @@
 .map-loading {
   bottom: calc(var(--search-edge) + 66px);
 }
-/* The monogram separates the two buttons and lets map gestures through. */
-.guide-nav {
-  position: absolute;
-  z-index: 2;
-  inset: auto var(--gutter) 0;
-  max-width: 486px;
-  margin-inline: auto;
-  height: var(--dock-height);
-  padding-bottom: var(--dock-edge);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(56px, 16.8cqw, 78px) minmax(0, 1fr);
-  align-items: center;
-  isolation: isolate;
-  pointer-events: none;
-}
-.guide-nav::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -20px min(-1 * var(--gutter), 243px - 50cqw) 0;
-  background: linear-gradient(transparent, #02142b85 29%, #02152deb 96%);
-}
-.guide-nav button {
-  pointer-events: auto;
-  height: clamp(48px, calc(var(--dock) - 7px), 55px);
-  gap: clamp(7px, 2.2cqw, 12px);
-  border-radius: 999px;
-  border: 1px solid #dcbc83;
-  color: white;
-  background: var(--navy);
-  box-shadow: 0 4px 10px #010c1c47;
-  font-size: clamp(14px, 4cqw, 18px);
-  letter-spacing: 0.04em;
-  position: relative;
-  transition: transform 0.21s var(--ease);
-}
-.guide-nav button svg {
-  color: #f6d9a3;
-  filter: drop-shadow(0 1px 1px #0006);
-}
-.guide-nav button:active {
-  transform: translateY(1px) scale(0.97);
-  transition-duration: 0.07s;
-  box-shadow: 0 1px 4px #02163359;
-}
-.guide-nav button:focus-visible {
-  outline-color: var(--gold);
-}
-.seal {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  width: 100%;
-}
-.monogram {
-  width: clamp(30px, 9cqw, 39px);
-  max-height: calc(var(--dock) - 10px);
-  filter: drop-shadow(0 1px 2px #0009);
-}
 @media (max-height: 735px) {
   .app {
-    --dock: 54px;
+    --dock: 64px;
     --dock-edge: max(env(safe-area-inset-bottom), 9px);
     --search-edge: calc(var(--dock-height) + 9px);
   }
@@ -174,7 +115,7 @@
 }
 @media (max-height: 610px) {
   .app {
-    --dock: 50px;
+    --dock: 58px;
   }
   .app:not(.selected) .terrain {
     padding-bottom: calc(var(--search-edge) - 16px);
@@ -182,32 +123,15 @@
 }
 @media (orientation: landscape) and (max-height: 600px) {
   .app {
-    --dock: 48px;
-    --search-edge: var(--safe-b);
-  }
-  .guide-nav {
-    inset: var(--safe-t) var(--gutter) auto auto;
-    width: min(300px, 100% - 2 * var(--gutter) - 50px);
-    padding: 0;
-    grid-template-columns: 1fr 44px 1fr;
-    height: 48px;
-  }
-  .guide-nav::before {
-    inset: 0;
-    border-radius: 24px;
-    background: #031837ac;
-  }
-  .guide-nav button {
-    font-size: 14px;
-    height: 46px;
-    gap: 6px;
-  }
-  .app:not(.selected) .terrain {
-    padding-block: var(--safe-t) var(--safe-b);
+    --dock: 54px;
   }
 }
 
 /* Keep map details and the utility sheets on white. */
+.detail {
+  bottom: var(--search-edge);
+  max-height: calc((100% - var(--dock-height)) * 0.6);
+}
 .sheet,
 .detail {
   background: white;
@@ -691,19 +615,6 @@ dialog.planner {
   }
 }
 
-/* Keep guest services reachable without adding a third item to the wedding dock. */
-.service-link {
-  position: absolute;
-  top: var(--safe-t);
-  right: var(--gutter);
-  min-height: 44px;
-  padding: 0 15px;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 550;
-  border-color: #f1d29d80;
-}
-.service-link svg,
 .meal-service svg:first-child {
   color: var(--gold);
 }
@@ -721,11 +632,4 @@ dialog.planner {
 }
 .meal-service svg:last-child {
   margin-left: auto;
-}
-@media (orientation: landscape) and (max-height: 600px) {
-  .service-link {
-    right: auto;
-    left: var(--gutter);
-    top: calc(var(--safe-t) + 54px);
-  }
 }

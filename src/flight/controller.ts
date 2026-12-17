@@ -23,7 +23,7 @@ const focusAngles: Record<string, number> = {
 // on each finger movement. Switching light sources only replaces the scene.
 export function mapController(surface: HTMLDivElement, initial: MapProps) {
   const media = matchMedia('(prefers-reduced-motion: reduce)')
-  const paint = overlay(surface)
+  const { paint, measureLabels } = overlay(surface)
   let state = initial,
     model: Model | undefined
   const reduced = () => media.matches
@@ -49,6 +49,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
   const v: Viewport = { w: 1, h: 1, fov: 57, offsetX: 0, offsetY: 0, top: 0, bottom: 0 }
   let offset = 0
   function measure() {
+    measureLabels()
     const rect = surface.getBoundingClientRect()
     v.w = Math.max(1, rect.width)
     v.h = Math.max(1, rect.height)
@@ -241,6 +242,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     wake()
   })
   ro.observe(surface)
+  surface.querySelectorAll('.pin-label').forEach((label) => ro.observe(label))
   const events = new AbortController()
   document.addEventListener(
     'visibilitychange',

@@ -32,7 +32,7 @@ const refresh = async (page) => {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   return (await done).status()
 }
-async function screen(engine, width, height, hash = '#service') {
+async function screen(engine, width, height, hash = '#mart') {
   const page = await engine.newPage({
     viewport: { width, height },
     timezoneId: 'Asia/Kolkata',
@@ -57,6 +57,7 @@ async function fits(page) {
   assert.deepEqual(overflow, [])
 }
 async function login(page, code) {
+  if (new URL(page.url()).hash !== '#admin') await tap(page, 'Use a private guest code')
   await field(page, 'Access code').fill(code)
   await tap(page, 'Sign in')
 }
@@ -65,7 +66,7 @@ async function addOne(page, name) {
   await tap(page, /View cart/)
 }
 async function confirmRoom(page) {
-  await tap(page, /Select Address/)
+  await tap(page, /Change$/)
   assert.equal(await page.getByLabel('Deliver to').inputValue(), 'room')
   await tap(page, 'Confirm address')
 }
@@ -94,7 +95,7 @@ async function placeFreeOrder(page) {
   assert.deepEqual(order.items, payload.items)
   assert.equal(order.scheduledFor, payload.scheduledFor)
   assert.equal(order.priority, !!payload.priority)
-  await visible(page, 'Placed')
+  await visible(page, 'Received')
   return order
 }
 
@@ -110,7 +111,17 @@ async function weddingShop(page) {
     'Wet Wipes': 'Haldi happens.',
     'Lip Balm': 'Udaipur winters are no joke.',
     'Band-Aid': 'For when your juttis betray you.',
+    Crocin: 'Takes care of them all, paracetamol.',
     ORS: 'Thank us later.',
+    'Drinking water': 'Hydrate between dances.',
+    'Dental kit': 'Ready for the close-up.',
+    'Sanitary pads': 'A little backup.',
+    'Hair ties': 'For the dance floor.',
+    'Safety pins': 'Keep the pleats in place.',
+    'Fashion tape': 'For a secure fit.',
+    'Sewing kit': 'A stitch in time.',
+    'Charging cable': 'Stay connected.',
+    Powerbank: 'On loan for the celebrations.',
   }
   for (const [name, caption] of Object.entries(captions)) {
     const card = page.locator('.rs-item').filter({ has: button(page, 'View ' + name) })
@@ -130,42 +141,51 @@ async function weddingShop(page) {
   await visible(page, '3 items')
   await freeScreen(page)
   await shot(page, 'snack-cart')
-  await tap(page, /Yay!/)
+  await tap(page, 'Compliments of your hosts')
   await visible(page, 'Total · ₹0')
   for (const item of ['Kurkure', 'Dairy Milk', 'Bhujia']) await tap(page, 'Decrease ' + item)
   await visible(page, 'Your cart is empty')
   await tap(page, 'Add More Items')
   await tap(page, 'Essentials')
   const crocin = page.locator('.rs-item').filter({ has: button(page, 'View Crocin') })
-  const caption = 'Takes care of them all, paracetamol.'
-  await visible(crocin, caption)
-  assert.equal(await button(page, 'Add Crocin').count(), 0)
   await tap(crocin, 'View Crocin')
-  const medicine = page.getByRole('dialog', { name: 'Crocin', exact: true })
-  await visible(medicine, caption)
-  await medicine.getByRole('link', { name: 'Call hospitality' }).waitFor()
-  assert.equal(await button(medicine, 'Add to cart').count(), 0)
+  const detailSheet = page.getByRole('dialog', { name: 'Crocin', exact: true })
+  await visible(detailSheet, 'Paracetamol')
+  assert.equal(await button(detailSheet, 'Medical help').count(), 0)
+  assert.equal(await detailSheet.locator('a[href^="tel:"]').count(), 0)
   await shot(page, 'crocin')
-  await tap(medicine, 'Close')
+  await tap(detailSheet, 'Add to cart')
+  await tap(crocin, 'Increase Crocin')
+  await tap(page, /View cart/)
+  await visible(page, '2 items')
+  await tap(page, 'Decrease Crocin')
+  await tap(page, 'Decrease Crocin')
+  await visible(page, 'Your cart is empty')
+  await tap(page, 'Add More Items')
+  await tap(page, 'Essentials')
   await button(page, 'Add ORS').scrollIntoViewIfNeeded()
   await shot(page, 'essentials')
   await tap(page, 'Search')
-  await field(page, 'Search food, drinks and essentials').fill('paracetamol')
-  await visible(page, 'Crocin')
-  assert.equal(await page.locator('.rs-add').count(), 0)
-  const help = page.getByRole('link', { name: 'Call hospitality' })
-  assert.match(await help.getAttribute('href'), /^tel:\+91\d+/)
-  await shot(page, 'hospitality')
+  const search = field(page, 'Search food, drinks and essentials')
+  await search.fill('paracetamol')
+  await button(page, 'Add Crocin').waitFor()
+  assert.equal(await page.locator('.rs-item').count(), 1)
+  assert.equal(await button(page, 'Medical help').count(), 0)
+  await shot(page, 'crocin-search')
+  await search.fill('power bank')
+  await button(page, 'Add Powerbank').waitFor()
+  await shot(page, 'powerbank')
   await tap(page, 'Close search')
-  await tap(page, 'Pharmacy')
-  const desk = page.getByRole('dialog', { name: 'Hospitality desk', exact: true })
-  await visible(desk, caption)
-  await desk.getByRole('link', { name: 'Call hospitality' }).waitFor()
-  assert.equal(await desk.locator('.rs-add').count(), 0)
-  await tap(desk, 'Close')
+  await tap(page, 'My Stay')
+  await tap(page, 'Medical help')
+  await field(page, 'Note to medical').waitFor()
+  assert.equal(await page.locator('.help-form select').inputValue(), 'medical')
+  const help = page.getByRole('link', { name: /medical/i })
+  assert.match(await help.getAttribute('href'), /^tel:\+91\d+/)
+  await tap(page, 'MJ Mart')
   await tap(page, 'All Items')
   console.log(
-    'All twelve stickers, product details, free three-item cart and desk-only Crocin contact passed.',
+    'Wedding stickers, free cart, Crocin quantities, Powerbank lookup and separate My Stay help passed.',
   )
 }
 
@@ -205,7 +225,7 @@ async function staffLinks() {
     await page.locator('.rs-alert').waitFor()
     await tap(page, 'Dismiss message')
   }
-  await go('#service')
+  await go('#mart')
   await visible(page, 'Room 204')
   await go('#admin')
   await visible(page, 'Staff sign in')
@@ -244,9 +264,15 @@ async function run() {
   await tap(guest, 'Try as guest')
   await tap(staff, 'Try as staff')
   await visible(guest, 'Room 204')
-  await guest
-    .locator('.rs-shop img')
-    .evaluateAll((nodes) => Promise.all(nodes.map((n) => n.decode())))
+  // Decode off-screen catalogue images too, without waiting for a user scroll.
+  await guest.locator('.rs-shop img').evaluateAll((nodes) =>
+    Promise.all(
+      nodes.map((image) => {
+        image.loading = 'eager'
+        return image.decode()
+      }),
+    ),
+  )
   await freeScreen(guest)
   await shot(guest, 'menu')
   await weddingShop(guest)
@@ -263,19 +289,33 @@ async function run() {
   await login(suite, code)
   await visible(suite, 'Suite 509')
   await fits(suite)
+  await tap(suite, 'Explore')
   await tap(suite, 'Directory')
   await visible(suite, 'Kabir Rao')
   assert.equal(await suite.getByText('Anaya Mehta').count(), 0)
   await tap(guest, 'Directory')
-  await guest.getByRole('switch').tap()
-  await guest.locator('[role=switch]:checked').waitFor()
+  const share = (name) => guest.getByRole('switch', { name })
+  await share('Show me in the directory').tap()
+  const roomShare = share('Show my room')
+  await roomShare.waitFor()
+  assert.equal(await roomShare.isChecked(), false)
+  assert.equal(await share('Share my phone number').isChecked(), false)
   await refresh(suite)
-  await field(suite, 'Search by name or room').fill('204')
+  const entry = suite.locator('.guest-rows li').filter({ hasText: 'Anaya Mehta' })
+  await entry.waitFor()
+  assert.equal(await entry.getByRole('button').count(), 0)
+  assert.equal(await entry.getByRole('link').count(), 0)
+  await roomShare.tap()
+  await guest.getByRole('switch', { name: 'Show my room', checked: true }).waitFor()
+  await refresh(suite)
+  await field(suite, 'Search by name or family').fill('Mehta')
   await visible(suite, 'Anaya Mehta')
+  await button(entry, 'Room 204').waitFor()
+  assert.equal(await entry.getByRole('link').count(), 0)
   await fits(suite)
   await shot(guest, 'directory')
-  await tap(guest, 'Back to menu')
-  await tap(suite, 'Back to menu')
+  await tap(guest, 'MJ Mart')
+  await tap(suite, 'MJ Mart')
   await refresh(guest)
   assert.equal(await refresh(guest), 304)
   console.log(
@@ -330,13 +370,13 @@ async function run() {
   await shot(guest, 'schedule')
   await tap(guest, 'Confirm time')
   await tap(guest, 'Add priority')
-  await tap(guest, /Select Address/)
+  await tap(guest, /Change$/)
   await guest.getByLabel('Deliver to').selectOption('Infinity Pool')
   assert.ok(await button(guest, 'Confirm address').isDisabled())
   await field(guest, 'Meeting point').fill('Lounger 4')
   await shot(guest, 'address')
   await tap(guest, 'Confirm address')
-  await guest.locator('textarea').fill('No ice please')
+  await guest.locator('.rs-shop textarea').fill('No ice please')
   await fits(guest)
   await shot(guest, 'checkout')
   await tap(staff, 'Orders')
@@ -365,11 +405,11 @@ async function run() {
   assert.doesNotMatch(await ticket.innerText(), /₹\s*[1-9]/)
   await fits(staff)
   await shot(staff, 'queue')
-  await tap(staff, 'Start preparing')
+  await tap(staff, 'Start packing')
   await tap(staff, 'Send for delivery')
-  await visible(staff, 'On the way')
+  await visible(staff, 'Out for delivery')
   await refresh(guest)
-  await visible(guest, 'On the way')
+  await visible(guest, 'Out for delivery')
   await tap(staff, 'Mark delivered')
   await button(staff, 'Mark delivered').waitFor({ state: 'hidden' })
   await refresh(guest)
@@ -418,7 +458,7 @@ async function run() {
   await tap(staff, 'Yes, revoke')
   await visible(staff, 'Revoked')
   await refresh(suite)
-  await field(suite, 'Access code').waitFor()
+  await field(suite, 'Registered mobile').waitFor()
   await tap(staff, 'Sign out')
   await field(staff, 'Access code').waitFor()
   await guest.reload()
@@ -431,32 +471,36 @@ async function run() {
     'Room service should not load staff code or the renderer',
   )
   await tap(guest, 'Sign out')
-  await field(guest, 'Access code').waitFor()
-  await tap(guest, 'Close room service')
+  await field(guest, 'Registered mobile').waitFor()
+  await tap(guest, 'Explore')
   await guest.locator('.model.loaded').waitFor({ timeout: 45000 })
   await shot(guest, 'map')
-  await tap(guest, 'Room service')
-  await field(guest, 'Access code').waitFor()
-  await tap(guest, 'Close room service')
+  await tap(guest, 'MJ Mart')
+  await field(guest, 'Registered mobile').waitFor()
+  await tap(guest, 'Events')
   await tap(guest, 'Meals')
-  await tap(guest, 'Order room service')
-  await field(guest, 'Access code').waitFor()
-  await tap(guest, 'Close room service')
+  await tap(guest, 'Open MJ Mart')
+  await field(guest, 'Registered mobile').waitFor()
+  await tap(guest, 'Events')
+  await tap(guest, 'Meals')
   await visible(guest, 'Mexican Lunch')
   await tap(guest, /Santorini Gardens/)
-  await button(guest, 'Order here').waitFor()
+  await button(guest, 'View route').waitFor()
   await shot(guest, 'venue')
-  await tap(guest, 'Order here')
+  await tap(guest, 'Close place')
+  await visible(guest, 'Mexican Lunch')
+  await tap(guest, 'Open MJ Mart')
   await tap(guest, 'Try as guest')
   await addOne(guest, 'Masala chai')
-  await tap(guest, /Select Address/)
-  assert.equal(await guest.getByLabel('Deliver to').inputValue(), 'Santorini Garden')
+  await tap(guest, /Change$/)
+  const destination = guest.getByLabel('Deliver to')
+  assert.equal(await destination.inputValue(), 'room')
+  await destination.selectOption('Santorini Garden')
+  assert.equal(await destination.inputValue(), 'Santorini Garden')
   assert.ok(await button(guest, 'Confirm address').isDisabled())
   await guest.keyboard.press('Escape')
   await tap(guest, 'Back to menu')
-  await tap(guest, 'Close room service')
-  await tap(guest, 'Close place')
-  await visible(guest, 'Mexican Lunch')
+  await tap(guest, 'Close MJ Mart')
   // Check an entire wedding order from a new guest session on narrow WebKit.
   const phone = await screen(safari, 320, 640)
   await login(phone, 'ROYAL-307')
@@ -471,11 +515,21 @@ async function run() {
     'Wet Wipes',
     'Lip Balm',
     'Band-Aid',
+    'Crocin',
     'ORS',
+    'Drinking water',
+    'Dental kit',
+    'Sanitary pads',
+    'Hair ties',
+    'Safety pins',
+    'Fashion tape',
+    'Sewing kit',
+    'Charging cable',
+    'Powerbank',
   ]
   for (const name of names) await tap(phone, 'Add ' + name)
   await tap(phone, /View cart/)
-  await visible(phone, '11 items')
+  await visible(phone, names.length + ' items')
   await confirmRoom(phone)
   const full = await placeFreeOrder(phone)
   assert.deepEqual(
@@ -498,10 +552,10 @@ async function run() {
   await tap(phone, 'Buy Again')
   await tap(phone, 'Drinks')
   await button(phone, 'Add Coffee').waitFor()
-  assert.equal(await phone.locator('.rs-item').count(), 2)
+  assert.equal(await phone.locator('.rs-item').count(), 3)
   await shot(phone, 'buy-again-drinks')
   console.log(
-    'All eleven orderable products reached the staff queue together for ₹0 from 320px WebKit.',
+    'All 21 wedding essentials reached the staff queue together for ₹0 from 320px WebKit.',
   )
   assert.deepEqual(errors, [])
   console.log(

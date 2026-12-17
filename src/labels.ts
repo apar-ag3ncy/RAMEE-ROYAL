@@ -2,6 +2,10 @@
 // adjustment before dropping a lower-priority place, keeping the leader
 // attached and clear of other labels as the camera rotates.
 export type VisibleLabel = { x: number; y: number; center: number; r: number }
+export function mapToolsBounds(frame: HTMLElement) {
+  const tools = frame.parentElement?.querySelector<HTMLElement>('.map-tools')
+  if (tools) return { left: tools.offsetLeft, bottom: tools.offsetTop + tools.offsetHeight }
+}
 export function labelCenter(
   x: number,
   y: number,
@@ -9,12 +13,15 @@ export function labelCenter(
   width: number,
   shown: VisibleLabel[],
   user?: { x: number; y: number },
+  tools?: ReturnType<typeof mapToolsBounds>,
 ) {
   const left = r + 8,
     right = width - left
   const clamp = (cx: number) => Math.max(left, Math.min(right, cx))
   if (user && Math.hypot(x - user.x, y - user.y) < 45) return null
+  if (tools && y < tools.bottom + 24 && x >= tools.left - 24) return null
   const fits = (cx: number) => {
+    if (tools && y < tools.bottom + 52 && cx + r > tools.left - 7) return false
     if (user && Math.abs(cx - user.x) < r + 24 && Math.abs(y - 30 - user.y) < 40) return false
     for (const t of shown) {
       const dy = y - t.y
@@ -31,5 +38,10 @@ export function labelCenter(
   const d = r * 0.52
   if (fits(clamp(x + d))) return clamp(x + d)
   if (fits(clamp(x - d))) return clamp(x - d)
+  // Blair's wider capitals sometimes need a little more room. Keep the
+  // actual pin under the label, clear of its rounded corners.
+  const maxShift = r - 10
+  if (fits(clamp(x + maxShift))) return clamp(x + maxShift)
+  if (fits(clamp(x - maxShift))) return clamp(x - maxShift)
   return null
 }

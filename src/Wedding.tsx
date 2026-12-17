@@ -17,6 +17,7 @@ import {
 } from './icons'
 import { findPlace, type Place } from './places'
 import { Outfits, pictures, type Look } from './Outfits'
+import { EventDetails } from './Home'
 import { Sheet } from './Sheets'
 import { downloadCalendar, type ResortEvent, type useEvents } from './events'
 
@@ -47,26 +48,13 @@ function Cloche() {
   )
 }
 
-export function Sections({
-  current,
-  open,
-  inPlanner = false,
-}: {
-  current?: Section
-  inPlanner?: boolean
-  open: (s: Section) => void
-}) {
+function Sections({ current, open }: { current?: Section; open: (s: Section) => void }) {
   return (
-    <nav className={inPlanner ? 'planner-tabs' : 'guide-nav'} aria-label="Wedding guide">
+    <nav className="planner-tabs" aria-label="Itinerary sections">
       <button aria-pressed={current && current === 'event'} onClick={() => open('event')}>
         <CalendarBlank size={21} />
         Events
       </button>
-      {!inPlanner && (
-        <span className="seal" aria-hidden>
-          <img className="monogram" src="/wedding/mj.svg" alt="" />
-        </span>
-      )}
       <button aria-pressed={current && current === 'meal'} onClick={() => open('meal')}>
         <Cloche />
         Meals
@@ -94,11 +82,13 @@ function Entry({
   data,
   select,
   suggest,
+  details,
 }: {
   item: ResortEvent
   data: Schedule
   select: (place: Place) => void
   suggest: (look: Look) => void
+  details: () => void
 }) {
   const venue = findPlace(item.placeId)
   const saved = data.reminders.includes(item.id)
@@ -124,7 +114,16 @@ function Entry({
           <span>{item.timeLabel}</span>
         </div>
         <div className="event-copy">
-          <h3>{item.title}</h3>
+          <h3>
+            <button
+              className="event-more"
+              aria-label={'Event details for ' + item.title}
+              onClick={details}
+            >
+              {item.title}
+              <CaretRight size={13} />
+            </button>
+          </h3>
           {item.description && <p>{item.description}</p>}
           {venue ? (
             <button className="venue" onClick={() => select(venue)}>
@@ -288,6 +287,8 @@ export function Planner({
   order: (at: Bookmark) => void
   toast: string
 }) {
+  const [detail, setDetail] = useState('')
+  const current = data.events.find((e) => e.id === detail)
   const [page, setPage] = useState(from)
   const [outfit, setOutfit] = useState<Look>()
   useLayoutEffect(() => {
@@ -316,7 +317,6 @@ export function Planner({
   )
   const tabs = (
     <Sections
-      inPlanner
       current={reminders ? undefined : section}
       open={(next) => setPage({ section: next, reminders: false, offset: 0 })}
     />
@@ -357,7 +357,7 @@ export function Planner({
               }
             >
               <ServiceBell size={22} aria-hidden />
-              Order room service
+              Open MJ Mart
               <CaretRight size={16} aria-hidden />
             </button>
           )}
@@ -379,6 +379,7 @@ export function Planner({
                     key={item.id}
                     item={item}
                     data={data}
+                    details={() => setDetail(item.id)}
                     suggest={setOutfit}
                     select={(p) =>
                       visit(p, {
@@ -414,6 +415,22 @@ export function Planner({
           )}
         </div>
       </Sheet>
+      {current && (
+        <EventDetails
+          item={current}
+          data={data}
+          toast={toast}
+          back={() => setDetail('')}
+          visit={(p) =>
+            visit(p, {
+              section,
+              reminders,
+              itemId: current.id,
+              offset: content.current!.parentElement!.scrollTop,
+            })
+          }
+        />
+      )}
       {outfit && <Outfits initial={outfit} back={() => setOutfit(undefined)} />}
     </>
   )

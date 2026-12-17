@@ -2,6 +2,14 @@
 
 [The schedule](public/events.json) covers 15–17 February 2027 at Ramee Royal Resort & Spa, Udaipur. The guide keeps all 12 events and six meals in the hosts’ order across the three days. The programme remains available after the wedding.
 
+## During the wedding
+
+Sign into `/#admin` as the planner or owner. Choose **Events**, select the entry and edit its time, end time, venue, map pin, menu, outfit guidance or HTTPS wardrobe page. Confirm the map pin corresponds to the new venue. Clear it for an unconfirmed location. **Save and announce** updates the guide and posts the announcement to signed-in guests. The schedule fields and wardrobe links are public. Use **Announcements** for a separate note. Signed-in guest screens check for changes every ten seconds while open. The public schedule checks every thirty seconds.
+
+The base itinerary stays in the JSON file. Staff edits take precedence for that event ID. Changing a start time updates in-app reminders. Calendar exports are individual downloads. After a schedule change, guests must update imported calendar entries themselves.
+
+Home shows a confirmed start as happening now until the supplied end time or the next confirmed start. Where no end has been supplied, the indicator lasts up to an hour. This is a display window only. Flexible times remain written as supplied. Home pairs Mexican lunch with the Haldi and skips personal preparation and rest breaks. The full Events and Meals lists retain every entry. Suggested looks are optional until the hosts supply their wardrobe links.
+
 ## Details awaiting confirmation
 
 - Confirm the lunch venue for 16 February. The options are Imperial Hall, Grand Ballroom and Banquet.

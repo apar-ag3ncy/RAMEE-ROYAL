@@ -261,8 +261,7 @@ dialog.rs[open] {
   margin-top: 7px;
   resize: vertical;
 }
-.rs-order,
-.rs-listing {
+.rs-order {
   padding: 18px;
   border-radius: 20px;
   background: white;
@@ -272,9 +271,7 @@ dialog.rs[open] {
 .rs-order header,
 .rs-order footer,
 .rs-order li,
-.rs-confirm,
-.rs-directory li,
-.rs-listing label {
+.rs-confirm {
   display: flex;
   gap: 14px;
   justify-content: space-between;
@@ -291,8 +288,7 @@ dialog.rs[open] {
 .rs-order p {
   margin-top: 8px;
 }
-.rs-order ul,
-.rs-directory ul {
+.rs-order ul {
   margin: 14px 0 0;
   padding: 0;
   list-style: none;
@@ -338,53 +334,6 @@ dialog.rs[open] {
   color: #13573d;
   margin-bottom: 14px;
   font-weight: 580;
-}
-.rs-listing {
-  margin-bottom: 24px;
-}
-.rs-listing label {
-  font-size: 14px;
-  line-height: 1.45;
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--rs-line);
-  min-height: 56px;
-  cursor: pointer;
-}
-.rs-listing input {
-  margin: 0;
-  appearance: none;
-  flex: none;
-  width: 46px;
-  height: 28px;
-  border-radius: 20px;
-  background: #dee5ec;
-  cursor: pointer;
-}
-.rs-listing input:checked {
-  background: var(--navy);
-}
-.rs-listing input::before {
-  display: block;
-  content: '';
-  margin: 3px;
-  width: 22px;
-  height: 22px;
-  box-shadow: 0 1px 4px #00183240;
-  border-radius: 50%;
-  background: white;
-  transition: transform 0.2s;
-}
-.rs-listing input:checked::before {
-  transform: translateX(18px);
-}
-.rs-directory li {
-  font-size: 15px;
-  padding: 15px 0;
-  border-bottom: 1px solid var(--rs-line);
-}
-.rs-directory li span {
-  text-align: right;
 }
 @container (max-width:340px) {
   .rs-head {

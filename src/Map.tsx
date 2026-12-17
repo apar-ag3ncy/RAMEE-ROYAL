@@ -13,7 +13,7 @@ import {
 import type { MapProps, MapControls } from './FlatMap'
 import { startWorld } from './flight/start'
 import { renderInWorker, supportsRenderWorker } from './flight/thread'
-import { places } from './places'
+import { mapButtonName, places } from './places'
 import { mapController } from './flight/controller'
 export type { MapControls } from './FlatMap'
 
@@ -123,7 +123,7 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       {places.map((p) => (
         <button
           key={p.id}
-          aria-label={p.name}
+          aria-label={mapButtonName(p)}
           className={'pin' + (props.active === p ? ' focus-pin' : '')}
           onClick={() => props.select(p)}
         >

@@ -2,11 +2,25 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ServiceBell, X, Phone } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
-import GuestShop from './GuestShop'
 import { clearStaffSetup, staffSetup } from './phone'
 import './service.css'
 
-const Admin = lazy(() => import('./Admin'))
+function unavailable() {
+  return {
+    default: () => (
+      <div className="rs-empty" role="alert">
+        Check your connection and reopen the guide.
+        <a href={desk}>
+          <Phone size={18} />
+          Call reception
+        </a>
+        <button onClick={() => location.reload()}>Retry</button>
+      </div>
+    ),
+  }
+}
+const GuestShop = lazy(() => import('./GuestShop').catch(unavailable))
+const Admin = lazy(() => import('./Admin').catch(unavailable))
 
 class RequestError extends Error {
   constructor(
@@ -38,7 +52,7 @@ async function request(signal: AbortSignal, tag: string, command?: Command, acto
   return { data: result as Snapshot, etag: response.headers.get('ETag') || '' }
 }
 
-function useService(staff: boolean) {
+export function useService(staff: boolean) {
   const [data, setData] = useState<Snapshot>()
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -67,11 +81,11 @@ function useService(staff: boolean) {
         if (active.current !== controller) return null
         setOffline(false)
         if (!response) return null
-        const { issuedCode, orderId, ...snapshot } = response.data
+        const { issuedCode, orderId, demoOtp, otpSent, ...snapshot } = response.data
         revision.current = !command && snapshot.role ? response.etag : ''
         // One-time codes and placement confirmations belong only to the initiating screen.
         setData(snapshot)
-        if (command || !actor) setError('')
+        if (command) setError('')
         return response.data
       } catch (err) {
         if (active.current !== controller) return null
@@ -112,7 +126,7 @@ function useService(staff: boolean) {
       if (!document.hidden) void sync()
     }
     if (!actor) refresh()
-    const timer = actor ? setInterval(refresh, actor === 'admin' ? 6000 : 10000) : undefined
+    const timer = setInterval(refresh, actor === 'admin' ? 6000 : actor ? 10000 : 30000)
     window.addEventListener('online', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
@@ -127,10 +141,33 @@ function useService(staff: boolean) {
   return { data, busy, error, offline, sync, dismiss: () => setError('') }
 }
 
+export type Session = ReturnType<typeof useService>
+
 function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send }) {
   const [code, setCode] = useState('')
   const demo = data.demoCodes
   const staff = location.hash === '#admin'
+  const [step, setStep] = useState<'mobile' | 'verify' | 'code'>(
+    !staff && data.smsAvailable ? 'mobile' : 'code',
+  )
+  const [mobile, setMobile] = useState('')
+  const [sample, setSample] = useState('')
+  const [resendAfter, setResendAfter] = useState(0)
+  useEffect(() => {
+    if (resendAfter <= 0) return
+    const timer = window.setTimeout(() => setResendAfter((t) => t - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendAfter])
+  const hospitality = data.settings?.contacts?.hospitality
+  async function requestCode() {
+    const result = await send({ action: 'requestOtp', mobile: mobile.trim() })
+    if (result?.otpSent) {
+      setCode('')
+      setSample(result.demoOtp || '')
+      setResendAfter(30)
+      setStep('verify')
+    }
+  }
   const login = async (value: string) => {
     const result = await send({ action: 'login', code: value.trim(), setup: staffSetup(), staff })
     if (result?.role === 'admin') clearStaffSetup()
@@ -140,52 +177,131 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (code.trim()) void login(code)
+          if (step === 'mobile') void requestCode()
+          else if (step === 'verify')
+            void send({ action: 'verifyOtp', mobile: mobile.trim(), code })
+          else if (code.trim()) void login(code)
         }}
       >
         <img width="54" height="68" src="/wedding/mj.svg" alt="Mahima and Jay" />
-        <h3>{staff ? 'Staff sign in' : 'Welcome to your stay'}</h3>
-        <p>
-          {staffSetup()
-            ? 'Enter your short code to pair this browser for 90 days.'
-            : staff
-              ? 'First time here? Open your private setup link to use a short code. Your full staff code works on any browser.'
-              : 'Enter your private code for room service, order updates and the guest directory.'}
-        </p>
-        <label htmlFor="rs-code">Access code</label>
-        <input
-          id="rs-code"
-          placeholder="Enter your code"
-          type="password"
-          autoCapitalize="none"
-          autoComplete="current-password"
-          autoCorrect="off"
-          required
-          maxLength={256}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <button className="rs-action" disabled={!code.trim() || busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        <h3>
+          {staff ? 'Staff sign in' : step === 'verify' ? 'Check your phone' : 'Guest sign in'}
+        </h3>
+        {step === 'mobile' ? (
+          <>
+            <p>Use the mobile number on your invitation to open your private guest guide.</p>
+            <label htmlFor="rs-mobile">Registered mobile</label>
+            <input
+              id="rs-mobile"
+              type="tel"
+              autoComplete="tel"
+              required
+              maxLength={24}
+              placeholder="+91"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+            />
+            <button className="rs-action" disabled={busy || !mobile.trim()}>
+              {busy ? 'Sending…' : 'Send code'}
+            </button>
+          </>
+        ) : step === 'verify' ? (
+          <>
+            <p>Enter the six digits for {mobile}.</p>
+            <label htmlFor="rs-otp">One-time code</label>
+            <input
+              key="otp"
+              id="rs-otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            />
+            <button className="rs-action" disabled={busy || code.length !== 6}>
+              Verify & continue
+            </button>
+            {sample && (
+              <p className="demo-otp">
+                Local test code <b>{sample}</b>
+              </p>
+            )}
+            <button type="button" disabled={busy || resendAfter > 0} onClick={requestCode}>
+              {resendAfter ? `Resend in ${resendAfter}s` : 'Resend code'}
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              {staffSetup()
+                ? 'Enter your short code to pair this browser for 90 days.'
+                : staff
+                  ? 'Use your full staff code or open a private setup link to pair this phone.'
+                  : 'Use the private code from hospitality.'}
+            </p>
+            <label htmlFor="rs-code">Access code</label>
+            <input
+              id="rs-code"
+              placeholder="Enter your code"
+              type="password"
+              autoCapitalize="none"
+              autoComplete="current-password"
+              autoCorrect="off"
+              required
+              maxLength={256}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+            <button className="rs-action" disabled={!code.trim() || busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </>
+        )}
+        {!staff && (
+          <>
+            {data.smsAvailable && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setCode('')
+                  setStep(step === 'mobile' ? 'code' : 'mobile')
+                }}
+              >
+                {step === 'mobile' ? 'Use a private guest code' : 'Change mobile number'}
+              </button>
+            )}
+            <a className="guest-phone" href={hospitality ? 'tel:' + hospitality : desk}>
+              <Phone size={16} />
+              {hospitality ? 'Call hospitality' : 'Hospitality via reception'}
+            </a>
+          </>
+        )}
         {staff && data.role === 'guest' && (
           <p>Signing in will replace the guest session in this browser.</p>
         )}
-        {!staff && <p>Need a code? Ask your wedding host.</p>}
       </form>
       {demo && (
         <aside className="rs-example">
           <strong>Local preview</strong>
           <p>Sample guests and orders only</p>
+          {!staff && step === 'mobile' && data.demoMobile && (
+            <button type="button" onClick={() => setMobile(data.demoMobile!)}>
+              Use {data.demoMobile}
+            </button>
+          )}
           <div>
             {!staff && (
               <button disabled={busy} onClick={() => login(demo.guest)}>
                 Try as guest
               </button>
             )}
-            <button disabled={busy} onClick={() => login(demo.staff)}>
-              Try as staff
-            </button>
+            {staff && (
+              <button disabled={busy} onClick={() => login(demo.staff)}>
+                Try as staff
+              </button>
+            )}
           </div>
         </aside>
       )}
@@ -195,27 +311,35 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
 
 export default function Service({
   close,
-  destination,
+  session,
+  directory,
+  wrongRoom,
+  label,
 }: {
   close: () => void
-  destination?: string
+  session: Session
+  directory: () => void
+  wrongRoom: () => void
+  label: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const staff = location.hash === '#admin'
-  const { data, busy, error, offline, sync, dismiss } = useService(staff)
+  const { data, busy, error, offline, sync, dismiss } = session
   const showLogin = data?.role === null || (staff && data?.role === 'guest')
   useLayoutEffect(() => {
     const el = dialog.current!
+    if (!staff) return
     el.showModal()
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
-  }, [])
+  }, [staff])
   const shopping = !staff && data?.role === 'guest'
-  const title = staff || data?.role === 'admin' ? 'Service desk' : 'Room service'
+  const title = staff || data?.role === 'admin' ? 'Wedding team' : label
   return (
     <dialog
       ref={dialog}
-      className="rs"
+      open={staff ? undefined : true}
+      className={staff ? 'rs' : 'rs tab-panel'}
       aria-labelledby="rs-title"
       onCancel={(e) => {
         if (e.defaultPrevented || e.target !== e.currentTarget) return
@@ -237,7 +361,7 @@ export default function Service({
               Sign out
             </button>
           )}
-          <button className="round" aria-label="Close room service" disabled={busy} onClick={close}>
+          <button className="round" aria-label="Close" disabled={busy} onClick={close}>
             <X aria-hidden />
           </button>
         </header>
@@ -274,23 +398,34 @@ export default function Service({
               Call reception
             </a>
           ) : (
-            <span role="status">Opening room service…</span>
+            <span role="status">Opening your guide…</span>
           )}
         </div>
       )}
       {showLogin && <Login data={data} busy={busy} send={sync} />}
       {!staff && data?.role === 'guest' && (
-        <GuestShop
-          close={close}
-          key={data.guest.id}
-          data={data}
-          busy={busy}
-          send={sync}
-          refresh={() => sync()}
-          destination={destination}
-        />
+        <Suspense fallback={<div className="rs-empty">Opening MJ Mart…</div>}>
+          <GuestShop
+            close={close}
+            key={data.guest.id}
+            data={data}
+            busy={busy}
+            send={sync}
+            refresh={() => sync()}
+            directory={directory}
+            wrongRoom={wrongRoom}
+          />
+        </Suspense>
       )}
-      {data?.role === 'admin' && (
+      {!staff && data?.role === 'admin' && (
+        <div className="rs-empty">
+          You’re signed in as staff. Sign out to use a guest account.
+          <a className="guest-phone" href="#admin">
+            Open team desk
+          </a>
+        </div>
+      )}
+      {staff && data?.role === 'admin' && (
         <Suspense
           fallback={
             <div className="rs-empty" role="status">

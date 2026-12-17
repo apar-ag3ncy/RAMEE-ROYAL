@@ -3,7 +3,7 @@ import { CaretRight, Hanger, Rotate } from './icons'
 import './outfits.css'
 
 // These are suggestions. Times, locations and event themes come from events.json.
-const looks = [
+export const looks = [
   {
     photo: 'haldi',
     title: 'Fiesta de Haldi',

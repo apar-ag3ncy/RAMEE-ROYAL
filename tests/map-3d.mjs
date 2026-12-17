@@ -40,7 +40,7 @@ try {
   }
   const ready = (theme) => p.locator('.' + theme + ' .model.loaded .world[data-renderer]').waitFor()
   const coords = (id) => p.getByRole('button', { name: id, exact: true }).boundingBox()
-  await p.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173')
+  await p.goto(new URL('#map', process.env.PREVIEW_URL || 'http://127.0.0.1:4173').href)
   await ready('day')
   assert.equal(await p.locator('html').getAttribute('data-opening'), 'day')
   assert.equal(await p.locator('.scene.still').count(), 0)
@@ -59,8 +59,8 @@ try {
   for (const name of ['Reset map, north up', 'Search the resort', 'Resort tour', 'Locate me']) {
     await p.getByRole('button', { name, exact: true }).waitFor()
   }
-  for (const name of ['Events', 'Meals']) {
-    await p.locator('.guide-nav').getByRole('button', { name, exact: true }).waitFor()
+  for (const name of ['Events', 'Explore', 'MJ Mart', 'My Stay']) {
+    await p.locator('.wedding-dock').getByRole('button', { name, exact: true }).waitFor()
   }
   await p.getByRole('button', { name: 'Imperial Hall', exact: true }).waitFor()
   const pinPositions = () =>

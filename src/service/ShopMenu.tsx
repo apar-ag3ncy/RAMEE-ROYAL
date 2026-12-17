@@ -1,6 +1,5 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'react'
-import { Clock, UsersThree, Rotate, Phone, CaretRight } from '../icons'
-import { desk } from '../places'
+import { Clock, UsersThree, Rotate, CaretRight } from '../icons'
 import { categories, type Product, type Order } from './model'
 import { Photo, Heart, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
@@ -24,6 +23,13 @@ const stickers = {
   water: 'Hydrate between dances.',
   towels: 'A fresh start.',
   dental: 'Ready for the close-up.',
+  pads: 'A little backup.',
+  hairties: 'For the dance floor.',
+  pins: 'Keep the pleats in place.',
+  tape: 'For a secure fit.',
+  sewing: 'A stitch in time.',
+  cable: 'Stay connected.',
+  powerbank: 'On loan for the celebrations.',
   none: 'A little wedding treat.',
 }
 
@@ -59,29 +65,6 @@ type Props = {
   scrollY: { current: number }
 }
 
-function CallDesk({ full = false }: { full?: boolean }) {
-  return (
-    <a href={desk} className={full ? 'shop-cta' : 'desk-call'}>
-      <Phone size={16} aria-hidden />
-      Call hospitality
-    </a>
-  )
-}
-
-function Desk({ item }: { item?: Product }) {
-  return (
-    <aside className="shop-desk">
-      {item ? <Photo product={item} /> : <span aria-hidden>+</span>}
-      <div>
-        <h3>{item?.name ?? 'Need medicine?'}</h3>
-        {item && <Sticker item={item} />}
-        <p>For medicine requests, please contact the hospitality desk.</p>
-        <CallDesk />
-      </div>
-    </aside>
-  )
-}
-
 export default function ShopMenu({
   cart,
   products,
@@ -102,9 +85,7 @@ export default function ShopMenu({
   scrollY,
 }: Props) {
   const [selected, setSelected] = useState<string>()
-  const [pharmacy, setPharmacy] = useState(false)
   const product = products.find((p) => p.id === selected)
-  const deskItem = products.find((p) => p.deskOnly)
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
   const previous = new Set(
@@ -120,16 +101,11 @@ export default function ShopMenu({
       item.name,
       item.description,
       item.category,
+      item.id === 'powerbank' ? 'power bank' : '',
       item.id === 'ors' ? 'oral rehydration salts' : '',
     ].join(' ')
     return search.toLowerCase().replaceAll('-', '').includes(query.replaceAll('-', ''))
   })
-  const showDesk =
-    !favourites &&
-    !buyAgain &&
-    !matches.some((item) => item.deskOnly) &&
-    (filter === 'All Items' || filter === 'Essentials') &&
-    'medicines paracetamol health pharmacy first aid hospitality desk'.includes(query)
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = scrollY.current
     const current = rail.current?.querySelector('[aria-pressed="true"]')
@@ -164,12 +140,6 @@ export default function ShopMenu({
               Buy Again
             </button>
           )}
-          <button onClick={() => setPharmacy(true)}>
-            <span className="shop-cross" aria-hidden>
-              +
-            </span>
-            Pharmacy
-          </button>
           <hr />
           <button onClick={() => open('Orders')} aria-label="Orders">
             <span>
@@ -211,7 +181,7 @@ export default function ShopMenu({
                     saved={saved.includes(item.id)}
                     toggle={() => toggle(item.id)}
                   />
-                  {!item.deskOnly && <Quantity item={item} cart={cart} />}
+                  <Quantity item={item} cart={cart} />
                 </div>
                 <div className="rs-product-info">
                   <strong className="shop-free">FREE</strong>
@@ -220,20 +190,15 @@ export default function ShopMenu({
                   </h4>
                   <p>{item.description}</p>
                   <Sticker item={item} />
-                  {item.deskOnly ? (
-                    <CallDesk />
-                  ) : (
-                    <small>
-                      <Clock size={13} aria-hidden />
-                      Free delivery
-                    </small>
-                  )}
+                  <small>
+                    <Clock size={13} aria-hidden />
+                    Free delivery
+                  </small>
                 </div>
               </article>
             ))}
           </div>
-          {showDesk && <Desk item={deskItem} />}
-          {!matches.length && !showDesk && (
+          {!matches.length && (
             <div className="rs-empty">
               {query
                 ? 'No items found.'
@@ -247,11 +212,6 @@ export default function ShopMenu({
           )}
         </div>
       </div>
-      {pharmacy && (
-        <Sheet title="Hospitality desk" close={() => setPharmacy(false)}>
-          <Desk item={deskItem} />
-        </Sheet>
-      )}
       <footer className={'shop-dock' + (count ? ' has-items' : '')}>
         {count ? (
           <button className="shop-cta" onClick={() => open('Cart')}>
@@ -294,24 +254,20 @@ export default function ShopMenu({
             <p>{product.description}</p>
             <div>
               <strong className="shop-free">FREE</strong>
-              {!product.deskOnly && inCart && <Quantity item={product} cart={cart} />}
+              {inCart && <Quantity item={product} cart={cart} />}
             </div>
-            {product.deskOnly ? (
-              <CallDesk full />
-            ) : (
-              <button
-                className="shop-cta"
-                disabled={!inCart && count >= 25}
-                onClick={() => {
-                  if (!inCart)
-                    cart.update({ id: product.id, name: product.name, price: 0, quantity: 1 })
-                  setSelected(undefined)
-                  if (inCart) open('Cart')
-                }}
-              >
-                {inCart ? 'View cart' : count >= 25 ? 'Cart full' : 'Add to cart'}
-              </button>
-            )}
+            <button
+              className="shop-cta"
+              disabled={!inCart && count >= 25}
+              onClick={() => {
+                if (!inCart)
+                  cart.update({ id: product.id, name: product.name, price: 0, quantity: 1 })
+                setSelected(undefined)
+                if (inCart) open('Cart')
+              }}
+            >
+              {inCart ? 'View cart' : count >= 25 ? 'Cart full' : 'Add to cart'}
+            </button>
           </div>
         </Sheet>
       )}

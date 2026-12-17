@@ -1,17 +1,14 @@
 @font-face {
   font-family: 'Wedding Titles';
-  src:
-    local('BlairMdITC TT Medium'),
-    local('BlairMdITCTTMedium'),
-    local('ITC Blair Pro Medium'),
-    url('@title-font');
+  src: local('BlairMdITC TT Medium'), local('BlairMdITCTTMedium'), url('@title-font');
   font-weight: 500;
   font-display: swap;
+  /* This Blair release draws a 1 for plus, which changes phone numbers. */
+  unicode-range: U+0000-002A, U+002C-10FFFF;
 }
 :root {
-  --title: 'Wedding Titles', 'BlairMdITC TT', sans-serif;
-  --body: 'SF UI Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui,
-    'Helvetica Neue', sans-serif;
+  --title: 'Wedding Titles', sans-serif;
+  --body: var(--title);
   font-family: var(--body);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -108,7 +105,6 @@ h1,
 h2,
 h3,
 h4,
-.guide-nav button,
 .venue-note strong {
   font-family: var(--title);
   font-weight: 500;
@@ -1038,4 +1034,11 @@ dialog {
 }
 .model .path {
   pointer-events: none;
+}
+
+svg text,
+input::placeholder,
+textarea::placeholder,
+option {
+  font-family: var(--title);
 }

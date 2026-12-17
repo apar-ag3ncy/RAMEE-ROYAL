@@ -10,6 +10,8 @@ import { createClient } from '@libsql/client'
 import { createService } from '../server/http.mjs'
 import { createStaffSetup } from '../server/staff-phone.mjs'
 import production from '../api/service.mjs'
+import { twilioVerify } from '../server/otp.mjs'
+import { teams } from '../server/wedding.mjs'
 
 const host = 'wedding.example'
 const origin = 'https://' + host
@@ -34,6 +36,15 @@ const staples = [
   ['bandaid', 'Band-Aid', 'Essentials'],
   ['crocin', 'Crocin', 'Essentials'],
   ['ors', 'ORS', 'Essentials'],
+  ['water', 'Drinking water', 'Drinks'],
+  ['dental', 'Dental kit', 'Essentials'],
+  ['pads', 'Sanitary pads', 'Essentials'],
+  ['hairties', 'Hair ties', 'Essentials'],
+  ['pins', 'Safety pins', 'Essentials'],
+  ['tape', 'Fashion tape', 'Essentials'],
+  ['sewing', 'Sewing kit', 'Essentials'],
+  ['cable', 'Charging cable', 'Essentials'],
+  ['powerbank', 'Powerbank', 'Essentials'],
 ]
 
 async function request(handler, data, headers = {}, ip = '127.0.0.1') {
@@ -59,7 +70,7 @@ async function request(handler, data, headers = {}, ip = '127.0.0.1') {
 
 // Independent callers share the file, exactly as a guest and the desk do.
 // Temporary data is isolated from the local demo and any configured remote service.
-function fixture(t) {
+function fixture(t, options) {
   const path = mkdtempSync(join(tmpdir(), 'service-'))
   const url = pathToFileURL(join(path, 'test.db')).href
   const db = createClient({ url })
@@ -68,7 +79,7 @@ function fixture(t) {
     db.close()
     rmSync(path, { recursive: true, force: true })
   })
-  const handler = createService({ db, adminSecret })
+  const handler = createService({ db, adminSecret, ...options })
   const client = () => {
     let actor, cookie
     const send = async (data, status = 200, headers) => {
@@ -95,8 +106,8 @@ function fixture(t) {
   return { url, db, adminSecret, handler, client }
 }
 
-async function setup(t) {
-  const f = fixture(t)
+async function setup(t, options) {
+  const f = fixture(t, options)
   const staff = f.client()
   const guest = f.client()
   const admin = await staff.login()
@@ -245,6 +256,8 @@ test('guest opt-in, reassignment, session invalidation and staff-only administra
   await guest.send({ action: 'resetCode', id }, 403)
   await guest.send({ action: 'listing', listed: true }, 409, { 'x-service-actor': 'admin' })
   await guest.send({ action: 'listing', listed: true })
+  assert.deepEqual((await other.send()).directory, [{ name: 'Guest one' }])
+  await guest.send({ action: 'listing', listed: true, shareRoom: true })
   const shared = await other.send()
   assert.deepEqual(shared.directory, [{ name: 'Guest one', room: 'Suite 42' }])
   assert.equal(shared.guests, undefined)
@@ -358,7 +371,7 @@ test('each approved item is free, editable, and seeded just once across restarts
   assert.deepEqual((await guest.send()).products, products.slice(1))
 })
 
-test('the ten-item menu upgrades once, preserves edits and keeps Crocin out of orders', async (t) => {
+test('the ten-item menu upgrades once and both Crocin and ORS can be ordered', async (t) => {
   const { db, handler, adminSecret, guest, staff, order } = await setup(t)
   await db.batch([
     "DELETE FROM products WHERE id IN ('crocin', 'ors')",
@@ -376,18 +389,51 @@ test('the ten-item menu upgrades once, preserves edits and keeps Crocin out of o
   assert.equal(products.find((p) => p.id === 'bandaid').description, 'Custom strip')
   assert.ok(!after.body.products.some((p) => p.id === 'bandaid'))
   const crocin = after.body.products.find((p) => p.id === 'crocin')
-  assert.equal(crocin.deskOnly, true)
+  assert.equal(crocin.description, 'Paracetamol')
+  assert.ok(!('deskOnly' in crocin))
   const ors = after.body.products.find((p) => p.id === 'ors')
-  const line = (p) => ({ id: p.id, name: p.name, price: 0, quantity: 1 })
-  await guest.send({ ...order, items: [line(ors), { ...line(crocin), deskOnly: false }] }, 409)
-  assert.equal((await staff.send()).orders.length, 0)
-  await guest.send({ ...order, items: [line(ors)] })
-  assert.equal((await staff.send()).orders[0].total, 0)
+  const line = (p, quantity) => ({ id: p.id, name: p.name, price: 0, quantity })
+  const items = [line(ors, 1), line(crocin, 2)]
+  await guest.send({ ...order, items })
+  const [receipt] = (await staff.send()).orders
+  assert.deepEqual(receipt.items, items)
+  assert.equal(receipt.total, 0)
+  assert.equal(receipt.priority, false)
   await staff.send({ action: 'saveProduct', product: { ...crocin, available: false } })
+  await guest.send({ ...order, items, key: randomUUID() }, 409)
   const restarted = createService({ db, adminSecret })
   const refreshed = await request(restarted, undefined, headers)
   assert.ok(!refreshed.body.products.some((p) => p.id === 'crocin'))
   assert.equal(refreshed.body.products.filter((p) => p.id === 'ors').length, 1)
+})
+
+test('Mart updates only the old labels once and keeps stock, edits, and order history', async (t) => {
+  const { db, handler, adminSecret, guest, staff, order } = await setup(t)
+  await db.batch([
+    "DELETE FROM serviceMigrations WHERE name='mart-v4'",
+    "UPDATE products SET available=0,description='Paracetamol · Desk only' WHERE id='crocin'",
+    "UPDATE products SET name='Power bank',description='Custom note' WHERE id='powerbank'",
+  ])
+  const items = [{ id: 'powerbank', name: 'Power bank', quantity: 1, price: 0 }]
+  await guest.send({ ...order, items })
+  const headers = { cookie: staff.cookie }
+  const before = await request(handler, undefined, headers)
+  const restart = (etag) =>
+    request(createService({ db, adminSecret }), undefined, { ...headers, 'if-none-match': etag })
+  const after = await restart(before.etag)
+  assert.equal(after.status, 200)
+  assert.notEqual(after.etag, before.etag)
+  const crocin = after.body.products.find((p) => p.id === 'crocin')
+  assert.equal(crocin.description, 'Paracetamol')
+  assert.equal(crocin.available, false)
+  const bank = after.body.products.find((p) => p.id === 'powerbank')
+  assert.equal(bank.name, 'Powerbank')
+  assert.equal(bank.description, 'Custom note')
+  assert.deepEqual(after.body.orders[0].items, items)
+  await staff.send({ action: 'saveProduct', product: { ...bank, name: 'Power bank' } })
+  const edited = await request(handler, undefined, headers)
+  assert.equal((await restart(edited.etag)).status, 304)
+  assert.equal((await guest.send()).products.find((p) => p.id === 'powerbank').name, 'Power bank')
 })
 
 test('existing menus become free on startup without changing historical receipts', async (t) => {
@@ -544,4 +590,389 @@ test('new server instances share orders and validate existing sessions against t
   } finally {
     connection.close()
   }
+})
+
+test('registered numbers use verified, single-use SMS sign-in, preserving existing logins on failure', async (t) => {
+  const mobile = '+12025550104'
+  const sent = []
+  const otpProvider = {
+    send: async (value) => sent.push(value),
+    verify: async (value, code) => value === mobile && code === '012345',
+  }
+  const { staff, guest, id, client, db, adminSecret } = await setup(t, { otpProvider })
+  const visitor = client()
+  const send = { action: 'requestOtp', mobile }
+  const valid = { action: 'verifyOtp', mobile, code: '012345' }
+  const unknown = '+12025550106'
+  await visitor.send({ ...send, mobile: 'not a number' }, 400)
+  await visitor.send(valid, 401)
+  const unknownReply = await visitor.send({ ...send, mobile: unknown })
+  assert.deepEqual(unknownReply, { role: null, smsAvailable: true, otpSent: true })
+  assert.deepEqual(sent, [])
+  await visitor.send({ ...valid, mobile: unknown }, 401)
+  await staff.send({ action: 'saveStay', id, stay: { mobile: '+1 (202) 555-0104' } })
+  assert.deepEqual(await guest.send(), { role: null, smsAvailable: true })
+  await staff.send({ action: 'saveGuest', name: 'Duplicate', room: '123', stay: { mobile } }, 409)
+  assert.equal((await staff.send()).guests.length, 1)
+  assert.deepEqual(await visitor.send(send), unknownReply)
+  assert.deepEqual(sent, [mobile])
+  await visitor.send(send, 429)
+  await staff.send({ ...valid, code: '123456' }, 401)
+  assert.equal((await staff.send()).role, 'admin')
+  const reply = await visitor.send(valid)
+  assert.equal(reply.guest.id, id)
+  assert.equal(reply.role, 'guest')
+  assert.equal(reply.guest.stay.mobile, mobile)
+  await visitor.send(valid, 401)
+  assert.equal((await visitor.send()).guest.id, id)
+  const disabled = createService({ db, adminSecret })
+  assert.equal((await request(disabled)).body.smsAvailable, undefined)
+  assert.equal((await request(disabled, send)).status, 503)
+  assert.equal((await request(disabled, valid)).status, 503)
+})
+
+test('SMS checks are throttled, expire, and reject a guest revoked during verification', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  let checks = 0
+  const mobile = '+919876543210'
+  const otpProvider = {
+    send: async (phone) => assert.equal(phone, mobile),
+    verify: async (_phone, code) => {
+      checks++
+      return code === '123456'
+    },
+  }
+  const { staff, client, id } = await setup(t, { otpProvider })
+  await staff.send({ action: 'saveStay', id, stay: { mobile: '98765 43210' } })
+  const visitor = client()
+  const send = { action: 'requestOtp', mobile }
+  const valid = { action: 'verifyOtp', mobile, code: '123456' }
+  await visitor.send(send)
+  for (let n = 0; n < 5; n++) await visitor.send({ ...valid, code: '000000' }, 401)
+  await visitor.send(valid, 401)
+  assert.equal(checks, 5)
+  now += 31_000
+  await visitor.send(send)
+  now += 300_001
+  await visitor.send(valid, 401)
+  assert.equal(checks, 5)
+  await visitor.send(send)
+  otpProvider.verify = async () => {
+    await staff.send({ action: 'revoke', id })
+    return true
+  }
+  await visitor.send(valid, 401)
+  assert.equal((await visitor.send()).role, null)
+})
+
+test('localhost OTP is ephemeral and never calls the real provider', async (t) => {
+  const { staff, db, adminSecret, id } = await setup(t)
+  const mobile = '+12025550104'
+  await staff.send({ action: 'saveStay', id, stay: { mobile } })
+  const demo = createService({
+    db,
+    adminSecret,
+    demo: { mobile },
+    otpProvider: { send: () => assert.fail(), verify: () => assert.fail() },
+  })
+  const headers = { host: 'localhost:4173', origin: 'http://localhost:4173' }
+  const send = { action: 'requestOtp', mobile }
+  assert.equal((await request(demo, send, headers, '192.0.2.4')).status, 403)
+  const { body } = await request(demo, send, headers)
+  assert.match(body.demoOtp, /^\d{6}$/)
+  assert.equal(body.demoMobile, mobile)
+  const valid = { action: 'verifyOtp', mobile, code: body.demoOtp }
+  const login = await request(demo, valid, headers)
+  assert.equal(login.body.guest.id, id)
+  assert.equal(login.body.demoOtp, undefined)
+  assert.match(login.cookie, /^royal_demo=/)
+  assert.equal((await request(demo, valid, headers)).status, 401)
+})
+
+test('Twilio adapter posts SMS and requires explicit approval for the expected number and service', async () => {
+  const sid = 'VA' + '0'.repeat(32)
+  const env = {
+    TWILIO_ACCOUNT_SID: 'AC' + '0'.repeat(32),
+    TWILIO_AUTH_TOKEN: randomUUID(),
+    TWILIO_VERIFY_SERVICE_SID: sid,
+  }
+  const mobile = '+12025550104'
+  const calls = []
+  let reply = { status: 'pending', service_sid: sid, to: mobile }
+  assert.equal(twilioVerify({}), undefined)
+  const provider = twilioVerify(env, async (url, init) => {
+    assert.equal(init.method, 'POST')
+    assert.match(init.headers.Authorization, /^Basic /)
+    assert.equal(init.redirect, 'error')
+    calls.push([url, Object.fromEntries(init.body)])
+    return Response.json(reply)
+  })
+  await provider.send(mobile)
+  assert.equal(await provider.verify(mobile, '012345'), false)
+  assert.deepEqual(calls, [
+    [
+      'https://verify.twilio.com/v2/Services/' + sid + '/Verifications',
+      { To: mobile, Channel: 'sms' },
+    ],
+    [
+      'https://verify.twilio.com/v2/Services/' + sid + '/VerificationCheck',
+      { To: mobile, Code: '012345' },
+    ],
+  ])
+  reply = { ...reply, status: 'approved' }
+  assert.equal(await provider.verify(mobile, '012345'), true)
+  assert.equal(await provider.verify('+12025550108', '012345'), false)
+})
+
+test('sharing is independent, guest controlled and revocable on room or number changes', async (t) => {
+  const { staff, id, client, code, guest } = await setup(t)
+  const profile = { family: 'Sharma', side: 'bride', intro: 'College friend' }
+  const stay = {
+    ...profile,
+    mobile: '+12025550104',
+    roomPlaceId: 'rooms',
+    wifi: 'Private network',
+    arrival: { driver: 'Example driver', pickup: 'Main gate' },
+    rsvp: 'no',
+    shareContact: true,
+    shareRoom: true,
+  }
+  await staff.send({ action: 'saveStay', id, stay })
+  await guest.login(code)
+  assert.equal((await guest.send()).guest.stay.rsvp, undefined)
+  await guest.send({ action: 'rsvp', rsvp: 'yes' })
+  await staff.send({ action: 'saveStay', id, stay: { wing: 'Upper', rsvp: 'no' } })
+  assert.equal((await guest.send()).guest.stay.rsvp, 'yes')
+  const { issuedCode } = await staff.send({ action: 'saveGuest', name: 'Guest two', room: '101' })
+  const neighbor = client()
+  assert.deepEqual((await neighbor.login(issuedCode)).directory, [])
+  const listing = { action: 'listing', listed: true }
+  await guest.send(listing)
+  const publicEntry = { name: 'Guest one', ...profile }
+  assert.deepEqual((await neighbor.send()).directory, [publicEntry])
+  await guest.send({ ...listing, shareRoom: true })
+  assert.deepEqual((await neighbor.send()).directory, [
+    { ...publicEntry, room: 'Suite 42', roomPlaceId: 'rooms' },
+  ])
+  await guest.send({ ...listing, shareContact: true })
+  assert.deepEqual((await neighbor.send()).directory, [{ ...publicEntry, mobile: stay.mobile }])
+  await guest.send({ ...listing, listed: false, shareContact: true, shareRoom: true })
+  assert.deepEqual((await neighbor.send()).directory, [])
+  const own = (await guest.send()).guest.stay
+  assert.equal(own.shareRoom, false)
+  assert.equal(own.shareContact, false)
+  await guest.send({ ...listing, shareContact: true, shareRoom: true })
+  await staff.send({ action: 'saveGuest', name: 'Guest one', id, room: '101' })
+  assert.deepEqual((await neighbor.send()).directory, [])
+  assert.equal((await guest.send()).guest.stay.shareRoom, false)
+  assert.equal((await guest.send()).guest.stay.wifi, stay.wifi)
+})
+
+test('each staff login sees only its own queue, fields and permitted actions', async (t) => {
+  const teamSecrets = Object.fromEntries(teams.map((team) => [team, randomUUID()]))
+  const { guest, staff, client, id, order, db, adminSecret } = await setup(t, { teamSecrets })
+  const team = {}
+  for (const key of teams) {
+    team[key] = client()
+    const status = await team[key].send({ action: 'login', staff: true, code: teamSecrets[key] })
+    assert.equal(status.team, key)
+    assert.equal(status.role, 'admin')
+  }
+  const { hospitality, planner, mart, medical, transport, hotel } = team
+  const arrival = {
+    time: '15 Feb, 9 AM',
+    driver: 'Driver',
+    phone: '+1 202 555 0111',
+    vehicle: 'R1',
+  }
+  await hospitality.send({ action: 'saveStay', id, stay: { wifi: 'Private' } })
+  await transport.send({ action: 'saveStay', id, stay: { arrival } })
+  await hospitality.send({ action: 'saveStay', id, stay: { arrival } }, 403)
+  await transport.send({ action: 'saveStay', id, stay: { wifi: 'Unknown' } }, 403)
+  await medical.send({ action: 'saveGuest', name: 'X', room: '99' }, 403)
+  await hotel.send({ action: 'resetCode', id }, 403)
+  await planner.send({ action: 'saveProduct', product: tea }, 403)
+  await guest.send({ action: 'announce', message: 'No' }, 403)
+  const { orderId } = await guest.send(order)
+  await guest.send(
+    {
+      action: 'request',
+      request: { kind: 'buggy', note: '', pickup: 'rooms', destination: 'rooms' },
+    },
+    400,
+  )
+  const routes = {
+    buggy: 'transport',
+    transfer: 'transport',
+    medical: 'medical',
+    towels: 'hotel',
+    housekeeping: 'hotel',
+    checkout: 'hotel',
+    luggage: 'hotel',
+    room: 'hospitality',
+    special: 'hospitality',
+    lost: 'hospitality',
+  }
+  for (const kind of Object.keys(routes)) {
+    await guest.send({
+      action: 'request',
+      request: {
+        kind,
+        team: 'mart',
+        guestId: 'other',
+        note: 'Private ' + kind,
+        pickup: 'rooms',
+        destination: 'garden',
+      },
+    })
+  }
+  const all = await staff.send()
+  assert.equal(all.requests.length, Object.keys(routes).length)
+  assert.equal(all.team, 'owner')
+  assert.ok(
+    all.requests.every(
+      (r) => r.team === routes[r.kind] && r.guestId === id && r.status === 'Received',
+    ),
+  )
+  for (const key of teams) {
+    const data = await team[key].send()
+    assert.deepEqual(
+      data.requests,
+      all.requests.filter((r) => routes[r.kind] === key),
+    )
+    assert.deepEqual(data.orders, key === 'mart' ? all.orders : [])
+    assert.deepEqual(data.products, key === 'mart' ? all.products : [])
+    if (key === 'transport') {
+      assert.deepEqual(data.guests[0].stay, { arrival })
+      assert.equal(data.guests[0].room, '')
+    } else if (key === 'hospitality') {
+      assert.deepEqual(data.guests[0].stay, { wifi: 'Private' })
+    } else assert.deepEqual(data.guests, [])
+  }
+  const buggy = all.requests.find((r) => r.kind === 'buggy')
+  const update = {
+    action: 'updateRequest',
+    id: buggy.id,
+    status: 'Confirmed',
+    assignee: 'Driver',
+    reply: 'On the way',
+    transport: arrival,
+  }
+  await guest.send(update, 403)
+  await medical.send(update, 404)
+  await transport.send(update)
+  const tracked = (await guest.send()).requests.find((r) => r.id === buggy.id)
+  assert.deepEqual(tracked.transport, arrival)
+  assert.equal(tracked.reply, 'On the way')
+  assert.equal(tracked.status, 'Confirmed')
+  await transport.send({ ...update, status: 'Completed' })
+  await transport.send(update, 409)
+  const neighbor = client()
+  const { issuedCode } = await hospitality.send({
+    action: 'saveGuest',
+    name: 'Roommate',
+    room: 'Suite 42',
+  })
+  const other = await neighbor.login(issuedCode)
+  assert.deepEqual(other.requests, [])
+  assert.deepEqual(other.orders, [])
+  assert.ok(!JSON.stringify(other).includes(arrival.phone))
+  const assign = { action: 'assign', id: orderId, assignee: 'Operator' }
+  await guest.send(assign, 403)
+  await hotel.send(assign, 403)
+  await hospitality.send({ action: 'status', id: orderId, status: 'Preparing' }, 403)
+  await mart.send(assign)
+  await mart.send({ action: 'status', id: orderId, status: 'Preparing' })
+  const delivery = (await guest.send()).orders[0]
+  assert.equal(delivery.assignee, 'Operator')
+  assert.ok(delivery.updatedAt >= delivery.createdAt)
+  const rotated = createService({
+    db,
+    adminSecret,
+    teamSecrets: { ...teamSecrets, mart: randomUUID() },
+  })
+  assert.equal((await request(rotated, undefined, { cookie: mart.cookie })).body.role, null)
+  assert.equal((await request(rotated, undefined, { cookie: hotel.cookie })).body.team, 'hotel')
+})
+
+test('planning updates, announcements and help contacts reveal only public schedule data before login', async (t) => {
+  const teamSecrets = { planner: randomUUID(), hospitality: randomUUID(), mart: randomUUID() }
+  const { guest, client, handler } = await setup(t, { teamSecrets })
+  const planner = client()
+  await planner.login(teamSecrets.planner)
+  const desk = client()
+  await desk.login(teamSecrets.hospitality)
+  const mart = client()
+  await mart.login(teamSecrets.mart)
+  const contacts = { hospitality: '+12025550108', medical: '+12025550109' }
+  await mart.send({ action: 'settings', settings: { contacts } }, 403)
+  await desk.send({ action: 'settings', settings: { contacts } })
+  await desk.send({ action: 'settings', settings: { martPaused: true } }, 403)
+  const event = {
+    id: 'sangeet',
+    timeLabel: '7:30 PM',
+    venue: 'Aravali Lawns',
+    placeId: 'lawn',
+    wardrobeUrl: 'https://example.org/wardrobe#page=3',
+  }
+  const save = { action: 'saveEvent', event }
+  await desk.send(save, 403)
+  const before = await request(handler, undefined, { cookie: guest.cookie })
+  await planner.send({ ...save, event: { id: 'unknown' } }, 404)
+  for (const bad of [{ timeLabel: '25:00 AM' }, { wardrobeUrl: 'javascript:alert(1)' }])
+    await planner.send({ ...save, event: { ...event, ...bad } }, 400)
+  await planner.send(save)
+  const after = await request(handler, undefined, {
+    cookie: guest.cookie,
+    'if-none-match': before.etag,
+  })
+  assert.equal(after.status, 200)
+  assert.deepEqual(after.body.updates, [event])
+  assert.deepEqual(after.body.settings.contacts, contacts)
+  assert.match(after.body.announcements[0].message, /7:30 PM/)
+  await planner.send({ action: 'announce', message: 'Guest-only message' })
+  assert.equal((await guest.send()).announcements[0].message, 'Guest-only message')
+  assert.deepEqual(await client().send(), {
+    role: null,
+    updates: [event],
+    settings: { contacts: { hospitality: contacts.hospitality } },
+  })
+})
+
+test('MJ Mart checks IST delivery windows, pause and idempotent retries server-side', async (t) => {
+  const now = Date.parse('2027-02-15T23:30:00+05:30')
+  t.mock.method(Date, 'now', () => now)
+  const { guest, staff, order } = await setup(t)
+  const hours = (martOpen, martClose) => ({ action: 'settings', settings: { martOpen, martClose } })
+  await staff.send(hours('25:00', '09:00'), 400)
+  await staff.send(hours('23:00', ''), 400)
+  await staff.send(hours('09:00', '17:00'))
+  await guest.send(order, 409)
+  await staff.send(hours('23:00', '01:00'))
+  await guest.send({ ...order, scheduledFor: now + 90 * 60_000 }, 409)
+  const placed = await guest.send(order)
+  await guest.send({ ...order, key: randomUUID(), scheduledFor: now + 60 * 60_000 })
+  await staff.send({ action: 'settings', settings: { martPaused: true } })
+  assert.equal((await guest.send(order)).orderId, placed.orderId)
+  await guest.send({ ...order, key: randomUUID() }, 409)
+  await staff.send({
+    action: 'settings',
+    settings: { martPaused: false, martOpen: '', martClose: '' },
+  })
+  await guest.send({ ...order, key: randomUUID() })
+})
+
+test('guests can RSVP before room allocation and must wait for a room to order', async (t) => {
+  const { client, staff, order } = await setup(t)
+  const waiting = client()
+  const issued = await staff.send({ action: 'saveGuest', name: 'Guest before check-in', room: '' })
+  const { guest } = await waiting.login(issued.issuedCode)
+  const yes = await waiting.send({ action: 'rsvp', rsvp: 'yes' })
+  assert.equal(yes.guest.stay.rsvp, 'yes')
+  await waiting.send(order, 409)
+  await staff.send({ action: 'saveGuest', name: guest.name, id: guest.id, room: '405' })
+  const checkedIn = await waiting.send({ ...order, room: '405' })
+  assert.equal(checkedIn.orders[0].destination, 'Room 405')
+  assert.equal(checkedIn.guest.stay.rsvp, 'yes')
 })

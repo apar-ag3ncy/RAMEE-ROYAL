@@ -1,6 +1,6 @@
 # Room service product images
 
-OpenAI’s built-in image generator created the [20 catalog illustrations](../public/service/shop). Each 432 × 432 WebP is served locally. The twelve guest items total 144,284 bytes. The eight other menu images total 124,836 bytes.
+OpenAI’s built-in image generator created the [27 catalog illustrations](../public/service/shop). Each 432 × 432 WebP is served locally. The 21 MJ Mart item images total 228,676 bytes. The six other menu images total 111,392 bytes.
 
 Packaging, serving sizes, variants and availability may differ from the illustrations. Check the actual product label for ingredients and allergens.
 
@@ -23,9 +23,9 @@ Each prompt replaces SUBJECT and BACKGROUND with the values in its row.
 | [lipbalm.webp](../public/service/shop/lipbalm.webp) | a single cylindrical stick of rose lip balm, slightly twisted up with rounded pale pink tip visible, white and pink printed body clearly reading 'Lip Balm', matching pastel pink cap lying on the surface beside the upright tube. No extra names or print | very pale peach pink |
 | [bandaid.webp](../public/service/shop/bandaid.webp) | one small closed red and white BAND-AID branded retail carton of washproof bandages found in India, upright facing viewer with its authentic red uppercase 'BAND-AID' brand wordmark on white, small printed text 'Washproof' and realistic illustration of a beige perforated adhesive strip across the red lower section | pale lavender |
 
-## ORS and pharmacy enquiries
+## ORS and Crocin
 
-The [ORS image](../public/service/shop/ors.webp) shows a generic sachet. The [Crocin image](../public/service/shop/crocin.webp) uses a hotel bell to represent an enquiry at the service desk.
+The [ORS image](../public/service/shop/ors.webp) shows a generic sachet. The [Crocin image](../public/service/shop/crocin.webp) is an illustration of a generic, unbranded silver blister strip with white tablets.
 
 ### ORS prompt
 
@@ -33,9 +33,25 @@ The [ORS image](../public/service/shop/ors.webp) shows a generic sachet. The [Cr
 
 ### Crocin prompt
 
-> Square format. An elegant small studio still life as an icon for contacting a hotel concierge desk with a pharmacy enquiry. Center a pristine hotel service bell of polished brushed brass and a navy base, with a small rounded pastel mint-green 3D plus sign raised just behind the bell on the upper left to indicate a pharmacy. The green plus sign is clearly visible above bell. Premium tactile photorealistic 3D illustration with crisp material textures, soft diffuse daylight, subtle contact shadows, smooth unbroken very pale pastel mint background, ample whitespace, all objects fully visible with corners empty, arrangement takes 70 percent of the square. No text, no numbers, no pills, no drug packets, no medicine, no red crosses, no medical instructions, no logos, stickers, labels, people or watermark.
+> Square luxury hotel guest catalog photograph. One pristine, unbranded silver blister strip of plain white tablets, two straight rows of five identical smooth oval white tablets under clear transparent domes, one tablet in each blister and all blisters unopened. A single slim rectangular silver-foil pack with gently rounded corners and a fine light-catching embossed metal surface. Lay the pack at a slight diagonal on a seamless soft pastel mint background. Camera nearly overhead at a slight angle, diffused studio daylight from the upper left, soft natural contact shadow, crisp realistic material details. Center the whole item in frame occupying about 75 percent of the image, clear space at all edges and corners. No text, numbers, strength, dose, logos, branding, tablet imprints, markings, medical claims, additional objects, loose tablets, hands, labels, borders or watermarks.
 
-## Other menu images
+## MJ Mart essentials
+
+The catalog reuses the water and dental kit images from the original menu. The seven additional essentials use the following prompt with SUBJECT and BACKGROUND replaced by the values in each row.
+
+> Square high-end product shot for a luxury Indian hotel's mobile catalog. SUBJECT. Place the entire product centrally on a seamless BACKGROUND backdrop. Soft daylight from top left, gentle realistic contact shadow, natural material texture, high clarity, premium photorealistic studio photography. Fit product fully within the frame with empty space around all sides and corners, occupying about 72% of the longest edge. Avoid any brand names, overlaid text, stickers, watermarks, hands, extra objects, UI and frames. No text on the product except if specified.
+
+| File | Subject | Background |
+| --- | --- | --- |
+| [pads.webp](../public/service/shop/pads.webp) | A single unopened, compact soft rectangular packet of sanitary pads, its sealed wrapper is matte white with a small delicate blue floral motif and a teal lower panel. On the front is the only text in the image, 'Sanitary Pads', in simple large dark teal letters. Keep the package clean and discreet, no loose products | pale pastel lavender |
+| [hairties.webp](../public/service/shop/hairties.webp) | a neatly arranged set of five plain stretchy fabric-covered hair ties, each made of one round cord forming one complete closed elastic loop approximately 5cm across. Lay them in a compact overlapping fan, all loops visibly separate, from black to brown, tan and champagne beige. Subtle ribbed textile texture. No metal fittings. Viewed from slightly above | pale peach |
+| [pins.webp](../public/service/shop/pins.webp) | a tidy fan of four shiny silver stainless steel sewing safety pins, clean natural reflections, classic closed fasteners with a visible spring loop at one end and a small folded metal clasp securing the sharp tip at the other end. All four pins are closed, laid flat and fully visible, spaced apart, viewed directly overhead | pale powder blue |
+| [tape.webp](../public/service/shop/tape.webp) | a small round open container of double-sided fashion tape for clothing fixes, seen from a slightly elevated angle. Show a neat small roll of narrow white fashion tape, a very short end peeling just clear of the roll. The matching pastel pink circular lid lying alongside the roll is labeled 'Fashion Tape' in large clear dark navy lettering, the only text. Keep both pieces together near the centre | pale buttercream |
+| [sewing.webp](../public/service/shop/sewing.webp) | a pocket-sized hotel sewing repair kit in a small open navy rectangular case with rounded corners. Inside are five small spools of black, beige, white, burgundy and navy thread, a pair of miniature shiny silver sewing scissors, two mother-of-pearl buttons, and sewing needles secured in felt. Emphasize thread spools, crisp and tidy. Seen from slightly above, entire kit in view | pale pastel mint green |
+| [cable.webp](../public/service/shop/cable.webp) | one simple white braided mobile phone charging cable loosely coiled in a neat circle, bound at its middle by a small matching white strap. Two separate metal USB-C plug ends protrude from the loop and lie next to each other in the foreground. Clear fine braided texture and clean connectors. No wall adapter. Viewed from slightly above | pale lavender |
+| [powerbank.webp](../public/service/shop/powerbank.webp) | one slim rectangular portable power bank for a phone with soft rounded corners, matte navy body. The top face has a neat row of four tiny illuminated white indicator dots near its short edge plus a small discreet white lightning bolt icon. The short edge facing the viewer shows a USB-C port and one USB-A port. Three-quarter view, slight diagonal. No attached cables, no phone, no screen, no letters or numbers | pale sky blue |
+
+## Original menu images
 
 Each image used the following shared prompt with SUBJECT and BACKGROUND replaced by the values in its row.
 
