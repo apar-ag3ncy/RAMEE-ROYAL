@@ -32,6 +32,8 @@ const staples = [
   ['wipes', 'Wet Wipes', 'Essentials'],
   ['lipbalm', 'Lip Balm', 'Essentials'],
   ['bandaid', 'Band-Aid', 'Essentials'],
+  ['crocin', 'Crocin', 'Essentials'],
+  ['ors', 'ORS', 'Essentials'],
 ]
 
 async function request(handler, data, headers = {}, ip = '127.0.0.1') {
@@ -354,6 +356,38 @@ test('each approved item is free, editable, and seeded just once across restarts
   const after = await request(cold, undefined, { cookie: staff.cookie })
   assert.deepEqual(after.body.products, [edited, ...products.slice(1)])
   assert.deepEqual((await guest.send()).products, products.slice(1))
+})
+
+test('the ten-item menu upgrades once, preserves edits and keeps Crocin out of orders', async (t) => {
+  const { db, handler, adminSecret, guest, staff, order } = await setup(t)
+  await db.batch([
+    "DELETE FROM products WHERE id IN ('crocin', 'ors')",
+    "DELETE FROM serviceMigrations WHERE name='staples-v2'",
+    "UPDATE products SET available=0, description='Custom strip' WHERE id='bandaid'",
+  ])
+  const headers = { cookie: guest.cookie }
+  const before = await request(handler, undefined, headers)
+  const cold = createService({ db, adminSecret })
+  const after = await request(cold, undefined, { ...headers, 'if-none-match': before.etag })
+  assert.equal(after.status, 200)
+  assert.notEqual(before.etag, after.etag)
+  const products = (await staff.send()).products
+  assert.equal(products.filter((p) => p.name === 'Band-Aid').length, 1)
+  assert.equal(products.find((p) => p.id === 'bandaid').description, 'Custom strip')
+  assert.ok(!after.body.products.some((p) => p.id === 'bandaid'))
+  const crocin = after.body.products.find((p) => p.id === 'crocin')
+  assert.equal(crocin.deskOnly, true)
+  const ors = after.body.products.find((p) => p.id === 'ors')
+  const line = (p) => ({ id: p.id, name: p.name, price: 0, quantity: 1 })
+  await guest.send({ ...order, items: [line(ors), { ...line(crocin), deskOnly: false }] }, 409)
+  assert.equal((await staff.send()).orders.length, 0)
+  await guest.send({ ...order, items: [line(ors)] })
+  assert.equal((await staff.send()).orders[0].total, 0)
+  await staff.send({ action: 'saveProduct', product: { ...crocin, available: false } })
+  const restarted = createService({ db, adminSecret })
+  const refreshed = await request(restarted, undefined, headers)
+  assert.ok(!refreshed.body.products.some((p) => p.id === 'crocin'))
+  assert.equal(refreshed.body.products.filter((p) => p.id === 'ors').length, 1)
 })
 
 test('existing menus become free on startup without changing historical receipts', async (t) => {

@@ -110,6 +110,7 @@ async function weddingShop(page) {
     'Wet Wipes': 'Haldi happens.',
     'Lip Balm': 'Udaipur winters are no joke.',
     'Band-Aid': 'For when your juttis betray you.',
+    ORS: 'Thank us later.',
   }
   for (const [name, caption] of Object.entries(captions)) {
     const card = page.locator('.rs-item').filter({ has: button(page, 'View ' + name) })
@@ -135,9 +136,22 @@ async function weddingShop(page) {
   await visible(page, 'Your cart is empty')
   await tap(page, 'Add More Items')
   await tap(page, 'Essentials')
+  const crocin = page.locator('.rs-item').filter({ has: button(page, 'View Crocin') })
+  const caption = 'Takes care of them all, paracetamol.'
+  await visible(crocin, caption)
+  assert.equal(await button(page, 'Add Crocin').count(), 0)
+  await tap(crocin, 'View Crocin')
+  const medicine = page.getByRole('dialog', { name: 'Crocin', exact: true })
+  await visible(medicine, caption)
+  await medicine.getByRole('link', { name: 'Call hospitality' }).waitFor()
+  assert.equal(await button(medicine, 'Add to cart').count(), 0)
+  await shot(page, 'crocin')
+  await tap(medicine, 'Close')
+  await button(page, 'Add ORS').scrollIntoViewIfNeeded()
   await shot(page, 'essentials')
   await tap(page, 'Search')
   await field(page, 'Search food, drinks and essentials').fill('paracetamol')
+  await visible(page, 'Crocin')
   assert.equal(await page.locator('.rs-add').count(), 0)
   const help = page.getByRole('link', { name: 'Call hospitality' })
   assert.match(await help.getAttribute('href'), /^tel:\+91\d+/)
@@ -145,12 +159,13 @@ async function weddingShop(page) {
   await tap(page, 'Close search')
   await tap(page, 'Pharmacy')
   const desk = page.getByRole('dialog', { name: 'Hospitality desk', exact: true })
+  await visible(desk, caption)
   await desk.getByRole('link', { name: 'Call hospitality' }).waitFor()
   assert.equal(await desk.locator('.rs-add').count(), 0)
   await tap(desk, 'Close')
   await tap(page, 'All Items')
   console.log(
-    'All ten illustrated stickers, product details, free three-item cart and desk-only medicine contact passed.',
+    'All twelve stickers, product details, free three-item cart and desk-only Crocin contact passed.',
   )
 }
 
@@ -456,10 +471,11 @@ async function run() {
     'Wet Wipes',
     'Lip Balm',
     'Band-Aid',
+    'ORS',
   ]
   for (const name of names) await tap(phone, 'Add ' + name)
   await tap(phone, /View cart/)
-  await visible(phone, '10 items')
+  await visible(phone, '11 items')
   await confirmRoom(phone)
   const full = await placeFreeOrder(phone)
   assert.deepEqual(
@@ -484,7 +500,9 @@ async function run() {
   await button(phone, 'Add Coffee').waitFor()
   assert.equal(await phone.locator('.rs-item').count(), 2)
   await shot(phone, 'buy-again-drinks')
-  console.log('All ten wedding products reached the staff queue together for ₹0 from 320px WebKit.')
+  console.log(
+    'All eleven orderable products reached the staff queue together for ₹0 from 320px WebKit.',
+  )
   assert.deepEqual(errors, [])
   console.log(
     'Isolated guest history, room and suite delivery, cancellation, revocation, logout, map and meal shortcuts passed.',

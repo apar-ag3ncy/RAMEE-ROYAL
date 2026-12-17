@@ -116,7 +116,7 @@ test('the first free order and later menu edits survive a cold start of the encr
   const guest = client()
   const first = instance()
   const signedIn = await staff(first, { action: 'login', code: adminSecret })
-  assert.equal(signedIn.products.length, 10)
+  assert.equal(signedIn.products.length, 12)
   const { issuedCode } = await staff(first, {
     action: 'saveGuest',
     name: 'Test guest',
@@ -124,7 +124,14 @@ test('the first free order and later menu edits survive a cold start of the encr
   })
   const { products } = await guest(instance(), { action: 'login', code: issuedCode })
   assert.deepEqual(products, signedIn.products)
-  const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
+  assert.deepEqual(
+    products.filter((p) => p.deskOnly).map((p) => p.id),
+    ['crocin'],
+  )
+  const items = products
+    .filter((p) => !p.deskOnly)
+    .map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
+  assert.equal(items.length, 11)
   const { orderId } = await guest(first, {
     action: 'order',
     key: randomUUID(),

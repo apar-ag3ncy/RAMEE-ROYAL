@@ -270,6 +270,8 @@ const photoNames = {
   wipes: 'Wet Wipes',
   lipbalm: 'Lip Balm',
   bandaid: 'Band-Aid',
+  crocin: 'Crocin',
+  ors: 'ORS',
   chai: 'Chai',
   breakfast: 'Breakfast',
   tacos: 'Tacos',
@@ -360,7 +362,11 @@ function ProductForm({
             ))}
           </select>
         </label>
-        <small>All items and delivery are complimentary.</small>
+        <small>
+          {product?.deskOnly
+            ? 'Guests contact the hospitality desk for this item.'
+            : 'All items and delivery are complimentary.'}
+        </small>
         <label>
           Description
           <textarea
@@ -379,11 +385,13 @@ function ProductForm({
               value={photo}
               onChange={(e) => setPhoto(e.target.value as Product['photo'])}
             >
-              {photos.map((p) => (
-                <option key={p} value={p}>
-                  {photoNames[p]}
-                </option>
-              ))}
+              {photos
+                .filter((p) => p !== 'crocin' || product?.deskOnly)
+                .map((p) => (
+                  <option key={p} value={p}>
+                    {photoNames[p]}
+                  </option>
+                ))}
             </select>
           </span>
         </label>
@@ -442,7 +450,7 @@ function Products({ data, send, busy }: Props) {
               {p.name}
               <CaretRight size={13} aria-hidden />
               <small>
-                {p.category} · {priceLabel(p.price)}
+                {p.category} · {p.deskOnly ? 'Hospitality desk' : priceLabel(p.price)}
               </small>
             </span>
           </button>

@@ -11,6 +11,8 @@ export const photos = [
   'wipes',
   'lipbalm',
   'bandaid',
+  'crocin',
+  'ors',
   'chai',
   'breakfast',
   'tacos',
@@ -28,6 +30,7 @@ export type Product = {
   photo: (typeof photos)[number]
   price: number
   available: boolean
+  deskOnly?: boolean
 }
 export type Guest = { id: string; name: string; room: string; listed: boolean; active: boolean }
 export const stages = ['Placed', 'Preparing', 'On the way', 'Delivered'] as const

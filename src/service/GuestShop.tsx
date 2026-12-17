@@ -158,6 +158,8 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
       setAddress(undefined)
     }
   }
+  // A previously saved selection may have become a desk-only request.
+  const orderable = products.filter((p) => !p.deskOnly)
   const cart = { lines, count, update }
   async function place() {
     if (
@@ -165,7 +167,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
       busy ||
       !address ||
       roomChanged ||
-      lines.some((l) => !products.some((p) => l.id === p.id && l.name === p.name))
+      lines.some((l) => !orderable.some((p) => l.id === p.id && l.name === p.name))
     )
       return
     const result = await send({
@@ -292,7 +294,7 @@ export default function GuestShop({ data, send, busy, refresh, close, destinatio
       {tab === 'Cart' && (
         <Cart
           cart={cart}
-          products={products}
+          products={orderable}
           address={current}
           addressReady={!!address && !roomChanged}
           roomChanged={roomChanged}

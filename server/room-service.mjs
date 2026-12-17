@@ -21,11 +21,39 @@ const staples = [
   ['lipbalm', 'Lip Balm', '1 stick', 'Essentials'],
   ['bandaid', 'Band-Aid', '1 strip', 'Essentials'],
 ]
-const menuOrder = new Map(staples.map(([id], index) => [id, index]))
+const additions = [
+  ['crocin', 'Crocin', 'Paracetamol · Desk only', 'Essentials'],
+  ['ors', 'ORS', '1 sachet', 'Essentials'],
+]
+const menuOrder = new Map([...staples, ...additions].map(([id], index) => [id, index]))
 const rank = ({ id }) => menuOrder.get(id) ?? menuOrder.size
-// Pharmacy is a contact shortcut. Keep explicitly labelled medicine entries
-// out of the self-service catalogue, including entries from older menus.
-const deskOnly = (name) => /\b(?:paracetamol|acetaminophen|medicines?|medications?)\b/i.test(name)
+// Crocin is a contact listing, even if staff change its display name.
+const deskListing = ({ id, name }) => id === 'crocin' || /^crocin$/i.test(name.trim())
+const medicine = (name) =>
+  /\b(?:crocin|paracetamol|acetaminophen|medicines?|medications?)\b/i.test(name)
+
+// Apply only the new rows on existing installations. A later release must
+// never repopulate items that staff have renamed or made unavailable.
+function addMenuItems(version, items) {
+  return [
+    {
+      sql: `WITH menu(id,name,description,category) AS (
+        VALUES ${items.map(() => '(?,?,?,?)').join(',')}
+      )
+      INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)
+        SELECT id,name,description,category,id,0,1 FROM menu
+        WHERE NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name=?)
+          AND NOT EXISTS (SELECT 1 FROM products p WHERE trim(p.name)=menu.name COLLATE NOCASE)`,
+      args: [...items.flat(), version],
+    },
+    {
+      sql: `UPDATE serviceFeed SET revision=revision+1 WHERE id=1
+        AND NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name=?)`,
+      args: [version],
+    },
+    { sql: 'INSERT OR IGNORE INTO serviceMigrations VALUES (?)', args: [version] },
+  ]
+}
 
 const schema = [
   `CREATE TABLE IF NOT EXISTS guests (
@@ -63,19 +91,8 @@ const schema = [
   // Seed once, in the same transaction as the revision and migration marker.
   // Leave staff edits and previously added items with matching names intact.
   'CREATE TABLE IF NOT EXISTS serviceMigrations (name TEXT PRIMARY KEY)',
-  {
-    sql: `WITH menu(id,name,description,category) AS (
-      VALUES ${staples.map(() => '(?,?,?,?)').join(',')}
-    )
-    INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)
-      SELECT id,name,description,category,id,0,1 FROM menu
-      WHERE NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='staples-v1')
-        AND NOT EXISTS (SELECT 1 FROM products p WHERE p.name=menu.name COLLATE NOCASE)`,
-    args: staples.flat(),
-  },
-  `UPDATE serviceFeed SET revision=revision+1 WHERE id=1
-    AND NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='staples-v1')`,
-  "INSERT OR IGNORE INTO serviceMigrations VALUES ('staples-v1')",
+  ...addMenuItems('staples-v1', staples),
+  ...addMenuItems('staples-v2', additions),
 ]
 
 const categories = ['Snacks', 'Food', 'Drinks', 'Essentials']
@@ -201,8 +218,8 @@ export class RoomService {
     const common = {
       demo: !!this.demo,
       products: catalog.rows
-        .filter((p) => !actor.guestId || !deskOnly(p.name))
-        .map((p) => ({ ...p, available: !!p.available }))
+        .filter((p) => !actor.guestId || deskListing(p) || !medicine(p.name))
+        .map((p) => ({ ...p, available: !!p.available, ...(deskListing(p) && { deskOnly: true }) }))
         .sort((a, b) => rank(a) - rank(b)),
       orders: history.rows.map(({ scheduledFor, priority, ...o }) => ({
         ...o,
@@ -329,15 +346,15 @@ async function saveProduct(tx, p) {
   requireValue(p && categories.includes(p.category) && photos.includes(p.photo))
   requireValue(p.price === 0, 'All menu items are complimentary.')
   const name = text(p.name, 70)
-  requireValue(!p.available || !deskOnly(name), 'Medicine requests go through the hospitality desk.')
-  const values = [
-    name,
-    text(p.description, 140, false),
-    p.category,
-    p.photo,
-    0,
-    flag(p.available),
-  ]
+  requireValue(
+    !p.available || deskListing(p) || !medicine(name),
+    'Medicine requests go through the hospitality desk.',
+  )
+  requireValue(
+    p.photo !== 'crocin' || deskListing(p),
+    'This illustration is for the hospitality desk only.',
+  )
+  const values = [name, text(p.description, 140, false), p.category, p.photo, 0, flag(p.available)]
   if (p.id === undefined) {
     await tx.execute({
       sql: 'INSERT INTO products(name,description,category,photo,price,available,id) VALUES (?,?,?,?,?,?,?)',
@@ -467,7 +484,7 @@ async function placeOrder(tx, me, data) {
   const lines = cart.map(({ id, name, price, quantity }) => {
     const p = catalog.rows.find((product) => product.id === id)
     requireValue(
-      p && p.name === name && !deskOnly(p.name) && price === 0,
+      p && p.name === name && !deskListing(p) && !medicine(p.name) && price === 0,
       'An item changed. Review your cart and try again.',
       409,
     )

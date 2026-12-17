@@ -426,6 +426,15 @@
   padding: 0 8px;
   align-self: start;
 }
+.shop-desk > img {
+  width: 26%;
+  height: auto;
+  align-self: start;
+  border-radius: 10px;
+}
+.shop-desk .shop-sticker {
+  margin-block: 8px;
+}
 .shop-desk h3 {
   font-size: 15px;
 }
@@ -433,11 +442,16 @@
   font-size: 13px;
   margin-top: 3px;
 }
-.shop-desk a {
+.desk-call {
   color: #ba094d;
   min-height: 42px;
   font-size: 13px;
   font-weight: 620;
+}
+.rs-product-info .desk-call {
+  font-size: clamp(11px, 3cqw, 14px);
+  gap: 4px;
+  text-align: left;
 }
 .shop-dock {
   flex: none;

@@ -1,6 +1,6 @@
 # Room service product images
 
-OpenAI’s built-in image generator created the [18 catalog illustrations](../public/service/shop). Each 432 × 432 WebP is served locally. The ten guest items total 128,482 bytes. The eight other menu images total 124,836 bytes.
+OpenAI’s built-in image generator created the [20 catalog illustrations](../public/service/shop). Each 432 × 432 WebP is served locally. The twelve guest items total 144,284 bytes. The eight other menu images total 124,836 bytes.
 
 Packaging, serving sizes, variants and availability may differ from the illustrations. Check the actual product label for ingredients and allergens.
 
@@ -22,6 +22,18 @@ Each prompt replaces SUBJECT and BACKGROUND with the values in its row.
 | [wipes.webp](../public/service/shop/wipes.webp) | a sealed horizontal travel pack of wet wipes, a realistic white soft plastic pouch with turquoise ends and a centered white oval resealable flap, simple aqua water droplets printed and just 'Wet Wipes' in teal letters on the flap. Front label visible when viewed from slightly above | pale powder blue |
 | [lipbalm.webp](../public/service/shop/lipbalm.webp) | a single cylindrical stick of rose lip balm, slightly twisted up with rounded pale pink tip visible, white and pink printed body clearly reading 'Lip Balm', matching pastel pink cap lying on the surface beside the upright tube. No extra names or print | very pale peach pink |
 | [bandaid.webp](../public/service/shop/bandaid.webp) | one small closed red and white BAND-AID branded retail carton of washproof bandages found in India, upright facing viewer with its authentic red uppercase 'BAND-AID' brand wordmark on white, small printed text 'Washproof' and realistic illustration of a beige perforated adhesive strip across the red lower section | pale lavender |
+
+## ORS and pharmacy enquiries
+
+The [ORS image](../public/service/shop/ors.webp) shows a generic sachet. The [Crocin image](../public/service/shop/crocin.webp) uses a hotel bell to represent an enquiry at the service desk.
+
+### ORS prompt
+
+> Square format. Premium mobile catalog studio photograph of a single sealed sachet of oral rehydration salts powder. One small rectangular white foil sachet standing upright, finely ribbed heat-sealed edges and a single teal wave band below, with a blue water drop. On the front, the ONLY text should be the letters “ORS” in large, clear, bold uppercase navy sans serif type. No brand, doses, weights, usage directions, numbers, health claims, or other lettering of any kind. Center product against a seamless soft pastel cool powder blue background. Front view, detailed materials, soft diffused daylight and gentle realistic contact shadow. Whole item fully visible with clear empty space around the edges, fills around 70 percent of the square. Leave corners empty. No hands, frames, stickers, watermark or other objects.
+
+### Crocin prompt
+
+> Square format. An elegant small studio still life as an icon for contacting a hotel concierge desk with a pharmacy enquiry. Center a pristine hotel service bell of polished brushed brass and a navy base, with a small rounded pastel mint-green 3D plus sign raised just behind the bell on the upper left to indicate a pharmacy. The green plus sign is clearly visible above bell. Premium tactile photorealistic 3D illustration with crisp material textures, soft diffuse daylight, subtle contact shadows, smooth unbroken very pale pastel mint background, ample whitespace, all objects fully visible with corners empty, arrangement takes 70 percent of the square. No text, no numbers, no pills, no drug packets, no medicine, no red crosses, no medical instructions, no logos, stickers, labels, people or watermark.
 
 ## Other menu images
 
