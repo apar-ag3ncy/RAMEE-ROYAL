@@ -1,11 +1,34 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { frameRoute, line, perspective, rad } from '../src/flight/projection.ts'
+import { frameRoute, line, overview, perspective, rad } from '../src/flight/projection.ts'
 import { nodes, route } from '../src/geo.ts'
 import { world, groundHeight } from '../src/flight/registration.ts'
 
 const view = { w: 390, h: 844, fov: 57, top: 63, bottom: 210, offsetX: 0, offsetY: -73.5 }
+test('portrait opening keeps the cottages and guest wing clear of the phone controls', () => {
+  for (const [w, h, reserved] of [
+    [320, 568, 112],
+    [360, 680, 118],
+    [390, 844, 142],
+    [430, 932, 168],
+  ]) {
+    const phone = { ...view, w, h, offsetY: 0 }
+    const project = perspective(phone, overview(phone))
+    for (const point of [
+      [344, 1092],
+      [682, 1425],
+      [653, 1429],
+      [745, 529],
+      [839, 678],
+      [549, 1175],
+    ]) {
+      const { x, y } = project(...world(point))
+      assert.ok(x > 8 && x < w - 8 && y > 72 && y < h - reserved, point + ' clipped at ' + w)
+    }
+    assert.equal(overview(phone, true).yaw, 0)
+  }
+})
 test('pins, ground routes and live GPS agree with the Three.js camera through 360 degrees', () => {
   for (const pitch of [25, 39, 57, 84])
     for (const yaw of [0, 40, 90, 174, 214, 295, 359]) {

@@ -1,7 +1,19 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpRight, BookmarkSimple, CaretRight, MagnifyingGlass, Phone, Play, X } from './icons'
+import {
+  ArrowUpRight,
+  BookmarkSimple,
+  CaretRight,
+  ForkKnife,
+  landmarkIcons,
+  MagnifyingGlass,
+  Phone,
+  Play,
+  VenuePin,
+  X,
+} from './icons'
 import { categories, desk, places, type Place, type Category } from './places'
 import { VenueIcon } from './Wayfinding'
+import './discover.css'
 
 export function Sheet({
   title,
@@ -50,6 +62,7 @@ export function Sheet({
       <div className="sheet">
         <header
           onPointerDown={(e) => {
+            if ((e.target as Element).closest('button')) return
             y.current = e.clientY
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
@@ -68,26 +81,19 @@ export function Sheet({
         >
           {wedding?.reminders}
           <div className="panel-heading">
-            {wedding && <img src="/wedding/mj.svg" alt="Mahima and Jay" className="monogram" />}
             <h2 id="panel-title" tabIndex={-1}>
               {title}
             </h2>
-            {wedding && (
-              <small>
-                15–17 February 2027 <span>·</span> Udaipur, Rajasthan
-              </small>
-            )}
+            {wedding?.sections}
           </div>
           <button
             className="soft round"
-            onPointerDown={(e) => e.stopPropagation()}
             aria-label="Close"
             onClick={close}
           >
             <X />
           </button>
         </header>
-        {wedding?.sections}
         <div className="sheet-content">{children}</div>
         {toast && (
           <div className="toast" role="status">
@@ -118,6 +124,40 @@ const aliases: Record<string, string> = {
   pool: 'poolside',
   amritam: 'amritam restaurant first floor',
 }
+
+const categoryIcons = {
+  All: () => (
+    <svg className="guide-icon" viewBox="0 0 24 24" aria-hidden>
+      <rect x="3" y="3" width="7" height="7" rx="2" />
+      <rect x="14" y="3" width="7" height="7" rx="2" />
+      <rect x="3" y="14" width="7" height="7" rx="2" />
+      <rect x="14" y="14" width="7" height="7" rx="2" />
+    </svg>
+  ),
+  Saved: BookmarkSimple,
+  Dining: ForkKnife,
+  Halls: landmarkIcons.imperial,
+  Gardens: landmarkIcons.garden,
+  Leisure: landmarkIcons.pool,
+  Stay: landmarkIcons.rooms,
+  Essentials: landmarkIcons.reception,
+}
+
+// Default to the map stop. Alternate angles distinguish venues in the same building.
+const nearbyView: Record<string, string> = {
+  spa: 'pool',
+  tanatan: 'reception-side',
+  radda: 'reception-night',
+  amritam: 'entrance',
+  emerald: 'hall-front',
+  pearl: 'hall-night',
+  amangiri: 'garden-walk',
+  butterfly: 'courtyard',
+  necklace: 'cottage',
+  fitness: 'wing',
+  games: 'balcony',
+}
+
 export function Directory({
   select,
   saved,
@@ -129,6 +169,7 @@ export function Directory({
 }) {
   const [q, query] = useState('')
   const [category, setCategory] = useState<Category>('All')
+  const filters = useRef<HTMLDivElement>(null)
   const text = normalize(q)
   const list = places.filter((p) => {
     const matches =
@@ -140,13 +181,14 @@ export function Directory({
   })
   const emptySaved = category === 'Saved' && saved.length === 0
   return (
-    <>
+    <div className="directory">
       <div className="field">
-        <MagnifyingGlass size={20} />
+        <MagnifyingGlass size={20} aria-hidden />
         <input
           data-search-focus
           aria-label="Search places"
           placeholder="Search the resort"
+          enterKeyHint="search"
           value={q}
           onChange={(e) => query(e.target.value)}
         />
@@ -156,22 +198,42 @@ export function Directory({
           </button>
         )}
       </div>
-      <div className="categories">
-        {categories.map((c) => (
-          <button key={c} aria-pressed={category === c} onClick={() => setCategory(c)}>
-            {c}
-          </button>
-        ))}
+      <div className="categories" role="group" aria-label="Filter places" ref={filters}>
+        {categories.map((c) => {
+          const CategoryIcon = categoryIcons[c]
+          return (
+            <button
+              key={c}
+              aria-pressed={category === c}
+              onClick={(event) => {
+                setCategory(c)
+                event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+              }}
+            >
+              <span>
+                <CategoryIcon size={20} aria-hidden />
+              </span>
+              {c}
+            </button>
+          )
+        })}
       </div>
       {list.map((p) => (
         <div className="result" key={p.id}>
           <button className="item" onClick={() => select(p)}>
-            <span className="spot">
-              <VenueIcon place={p} size={22} />
-            </span>
+            <img
+              src={'/guide/' + (nearbyView[p.id] ?? p.stop) + '.webp'}
+              width="50"
+              height="50"
+              loading="lazy"
+              alt=""
+            />
             <span>
               {p.name}
-              <small>{p.area}</small>
+              <small>
+                <VenueIcon place={p} size={15} />
+                {p.area}
+              </small>
             </span>
           </button>
           <button
@@ -190,7 +252,7 @@ export function Directory({
             <>
               <BookmarkSimple size={36} />
               <h3>No saved places yet</h3>
-              <p>Tap the bookmark beside a place to save it on this phone.</p>
+              <p>Tap a bookmark to save a place here.</p>
             </>
           ) : (
             <h3>No matching places</h3>
@@ -200,6 +262,7 @@ export function Directory({
             onClick={() => {
               query('')
               setCategory('All')
+              filters.current?.scrollTo(0, 0)
             }}
           >
             {emptySaved ? 'Explore the resort' : 'Show all places'}
@@ -209,26 +272,25 @@ export function Directory({
       <a className="text-action" href={desk}>
         <Phone /> Call reception
       </a>
-    </>
+    </div>
   )
 }
+
+const films = [
+  { id: 'IY8sZW0ljGg', title: 'Architect’s tour', view: 'aerial' },
+  { id: 'TjjoulK-07I', title: 'Guest walkthrough', view: 'evening' },
+]
 
 export function Tour({ retry }: { retry?: () => void }) {
   const [film, setFilm] = useState('')
   return (
-    <>
+    <div className="resort-tour">
       {retry && (
-        <button className="tour-row" onClick={retry}>
+        <button className="text-action" onClick={retry}>
           Retry 3D map <CaretRight />
         </button>
       )}
-      {!film ? (
-        <button className="film" onClick={() => setFilm('IY8sZW0ljGg')}>
-          <span>
-            <Play weight="fill" /> Play resort film
-          </span>
-        </button>
-      ) : (
+      {film && (
         <div className="player">
           <iframe
             title="Resort tour"
@@ -241,28 +303,56 @@ export function Tour({ retry }: { retry?: () => void }) {
           <a href={'https://www.youtube.com/watch?v=' + film} target="_blank" rel="noreferrer">
             Open on YouTube <ArrowUpRight />
           </a>
+          <button aria-label="Close video" onClick={() => setFilm('')}>
+            <X size={18} />
+          </button>
         </div>
       )}
-      <button className="tour-row" onClick={() => setFilm('IY8sZW0ljGg')}>
-        <Play /> Architect’s tour <CaretRight />
-      </button>
-      <button className="tour-row" onClick={() => setFilm('TjjoulK-07I')}>
-        <Play /> Guest walkthrough <CaretRight />
-      </button>
+      <div className="film-choices">
+        {films.map(({ id, title, view }) => (
+          <button
+            key={id}
+            aria-label={id === films[0].id ? 'Play resort film · ' + title : title}
+            aria-pressed={film === id}
+            onClick={() => setFilm(id)}
+          >
+            <span>
+              <img
+                src={'/guide/' + view + '.webp'}
+                width="132"
+                height="132"
+                loading="lazy"
+                alt=""
+              />
+              <Play size={23} weight="fill" aria-hidden />
+            </span>
+            {title}
+          </button>
+        ))}
+      </div>
       <a
-        className="tour-row"
+        className="tour-gallery"
         href="https://www.rameehotels.com/ramee-royal-resort-spa-balicha-udaipur-hotels/gallery"
         target="_blank"
         rel="noreferrer"
       >
+        <svg className="guide-icon" viewBox="0 0 24 24" aria-hidden>
+          <rect x="2.5" y="4" width="19" height="16" rx="3" />
+          <path d="m3 17 4.5-4.5 4 4 5.5-6 4 4" />
+          <circle cx="10.5" cy="9" r="1.5" />
+        </svg>
         Official photo gallery <ArrowUpRight />
       </a>
-      <h3>Resort information</h3>
-      <p>Near IIM, Udaipur–Ahmedabad Highway, Balicha, Udaipur, Rajasthan 313002</p>
-      <a className="text-action" href={desk}>
-        <Phone /> +91 294 266 9001
-      </a>
-      <p className="note">Map locations are approximate. Videos play through YouTube.</p>
-    </>
+      <address aria-label="Resort information">
+        <p>
+          <VenuePin size={20} aria-hidden />
+          Near IIM, Udaipur–Ahmedabad Highway, Balicha, Udaipur, Rajasthan 313002
+        </p>
+        <a href={desk}>
+          <Phone size={20} aria-hidden /> +91 294 266 9001
+        </a>
+      </address>
+      <p className="note">Map pins are approximate. Films play on YouTube.</p>
+    </div>
   )
 }

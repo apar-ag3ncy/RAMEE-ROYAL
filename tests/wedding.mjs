@@ -79,6 +79,12 @@ async function check(width, height) {
     await page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
     await page.goto(url)
     await page.locator('.model.loaded').waitFor()
+    assert.doesNotMatch(await page.locator('main').innerText(), /Mahima\s*&\s*Jay/i)
+    const top = await page.locator('main').evaluate((app) => {
+      const { x, y, width } = app.getBoundingClientRect()
+      return document.elementFromPoint(x + width / 2, y + 5)?.closest('.terrain') != null
+    })
+    assert.ok(top, 'The top edge should accept map gestures')
     await capture('map')
     await press(button(nav, 'Events'))
     await verifyList('Fiesta de Haldi', 12)

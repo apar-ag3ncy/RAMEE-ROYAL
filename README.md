@@ -29,6 +29,7 @@ Run `node tests/udaipur.mjs` with the development server running to test these s
 - The map switches between day and night automatically at estimated sunrise and sunset in Udaipur. Your camera stays in place. Map motion is enabled and respects the phone’s reduced motion setting. The map has no ambient sound.
 - Tap the play icon at the right of the search field to open **Resort tour**. It includes two films, the official photo gallery and reception contact details. YouTube loads only when you select a film. If the illustrated map appears because 3D could not start, **Retry 3D map** is available here.
 - Open **Events** (`/#events`) for celebrations, breaks and checkout or **Meals** (`/#meals`) for dining. Tap a linked venue to see the general area on the map. Close the place to return to the same point in the schedule. Check exact gathering points with the hosts.
+- Use the date controls to jump to a day. Tap **Outfit ideas** or a photo with a hanger to see an optional suggestion. Swipe, tap another photo or use the middle button to browse looks. The back arrow returns to the same spot in the list. Food photos illustrate the occasion.
 - The shared schedule refreshes each minute. Guests save places and reminders in their browsers. Confirmed start times support reminders and calendar downloads. See [EVENTS.md](EVENTS.md) for schedule updates and alerts.
 
 ## Graphics and GPS
@@ -55,7 +56,9 @@ The current build is a working preview. No venue operator has approved the site 
 
 ## Checks
 
-Run `node tests/wedding.mjs` with the production preview running on port 4173 to check the itinerary in WebKit at four screen sizes.
+Run `node tests/wedding.mjs` and `node tests/outfits.mjs` with the production preview running on port 4173 to check the itinerary at four sizes and the outfit picker on two phone sizes in WebKit.
+
+Run `node tests/courtyard-phone.mjs` on the compiled preview to pan, twist and pinch to the adjoining cottage pools in daylight and at night. Set `RENDERER=webgl` to check the Chromium fallback. For fixed views of all buildings use `node tests/architecture.mjs` with the development server on port 5174. Set `NIGHT=1` to inspect the lighting. The inspection page exists only inside the test browser.
 
 Run `npm test` for GPS registration, perspective projection, label placement, gesture handling, route framing, event validation and calendar generation. With the website running, `node tests/interactions.mjs`, `node tests/phone-checks.mjs` and `node tests/mobile-preview.mjs` exercise the interface in Playwright. They default to Chrome on localhost port 5173. Set `PREVIEW_URL` for another origin, `CHROMIUM` for a browser executable and `WEBKIT` for an optional WebKit runner. Test coordinates and clocks are simulated. Screenshots go to the Mac's temporary folder.
 

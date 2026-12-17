@@ -721,8 +721,7 @@ dialog::backdrop {
   background: var(--accent);
   color: var(--paper);
 }
-.result,
-.tour-row {
+.result {
   border-bottom: 1px solid var(--line);
 }
 .item {
@@ -739,13 +738,6 @@ dialog::backdrop {
   font-size: 13px;
   letter-spacing: 0;
   margin-top: 2px;
-}
-.spot {
-  width: 32px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  color: var(--gold);
 }
 .like {
   color: var(--muted);
@@ -765,19 +757,6 @@ dialog::backdrop {
   font-size: 13px;
   line-height: 1.45;
   margin: 6px 0 10px;
-}
-.tour-row {
-  display: flex;
-  justify-content: flex-start;
-  gap: 10px;
-  width: 100%;
-  min-height: 58px;
-  margin-bottom: 10px;
-  font-weight: 600;
-  font-size: 15px;
-}
-.tour-row > :last-child {
-  margin-left: auto;
 }
 .message {
   display: flex;
@@ -809,31 +788,11 @@ dialog::backdrop {
     transform: rotate(1turn);
   }
 }
-.film,
 .player iframe {
   width: 100%;
   aspect-ratio: 16/9;
   border: 0;
   border-radius: 19px;
-}
-.film {
-  background:
-    linear-gradient(#0001, #0004),
-    var(--art) center 31% / cover;
-  display: flex;
-}
-.film span {
-  display: flex;
-  align-items: center;
-  background: #071b20de;
-  color: #fff8e9;
-  gap: 10px;
-  font-weight: 560;
-  padding: 12px 18px;
-  border-radius: 32px;
-}
-.film svg {
-  color: var(--gold);
 }
 .player a {
   font-size: 13px;

@@ -12,8 +12,14 @@ The original Google Maps aerial screenshot supplied with the project shows the c
 
 [Priyanka Arjun & Associates’ project photographs](https://priyankaarjun.com/projects/ramee-royal-resort/) show the cottage terrace from two useful angles. The [elevated view](https://priyankaarjun.com/wp-content/uploads/photo-gallery/IMG-20210412-WA0044.jpg) shows the curved white walls, blue gates, stone courtyards and terrace edge. The [poolside view](https://priyankaarjun.com/wp-content/uploads/photo-gallery/20.jpg) shows the retaining wall and recessed balconies above the pool. The Three.js model estimates the roof outlines and terrace height from these references. Building dimensions and ground levels still need on-site measurements.
 
+Ramee’s [private pool photograph](https://cdn.cinuniverse.com/RameeHotels/uploads/room_be2f3c1e-3239-4ce7-9ad6-d0ed8e3b086a.jpg) shows the blue mosaic, terracotta coping, paved path, seating and arched planter niches. The architect’s [entrance](https://priyankaarjun.com/wp-content/uploads/photo-gallery/11.jpg), [window](https://priyankaarjun.com/wp-content/uploads/photo-gallery/12_(1).jpg), [balcony](https://priyankaarjun.com/wp-content/uploads/photo-gallery/005-FACADE-3.jpg), [pool deck](https://priyankaarjun.com/wp-content/uploads/photo-gallery/005-FACADE-6.jpg), [guest wing](https://priyankaarjun.com/wp-content/uploads/photo-gallery/IMG-20210412-WA0046.jpg) and [garden](https://priyankaarjun.com/wp-content/uploads/photo-gallery/22.jpg) photographs informed the geometry and materials. The app generates these surface textures locally. The number and placement of individual patios, fixtures and furnishings are estimates.
+
 The terrain, skyline, lighting and moving objects are artistic interpretations. **Resort tour** links to the [architect’s film](https://www.youtube.com/watch?v=IY8sZW0ljGg), a guest walkthrough and the official property gallery.
 
 The [official property gallery](https://www.rameehotels.com/ramee-royal-resort-spa-balicha-udaipur-hotels/gallery) and [wedding gallery](https://udaipur.rameehotels.com/) provide resort references. Section 12 of [Ramee's terms](https://www.rameehotels.com/terms-conditions) reserves rights to the hotel's content. Obtain approved property photography and drone footage for the guest release.
 
 [HaroFaro’s video tour](https://www.youtube.com/watch?v=TjjoulK-07I) is an independent walkthrough with chapters for arrival, the grounds, amenities, rooms, dining, the conference hall and R-ADDA. It is hosted on YouTube.
+
+## Guest guide artwork
+
+The [schedule imagery and prompts](docs/itinerary-imagery.md) accompany optional outfit suggestions based on the event names. The [directory and tour thumbnails](public/guide/) show local renders of the resort model, including nearby exteriors for indoor venues.

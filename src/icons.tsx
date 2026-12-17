@@ -26,6 +26,26 @@ function line(path: string): Icon {
 }
 
 export const TourIcon = line('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM10 8l6 4-6 4Z')
+export const Hanger = line(
+  'M9.2 6a2.8 2.8 0 1 1 4.1 2.5q-1.3.65-1.3 2v.7L2.6 17a1.2 1.2 0 0 0 .65 2.2h17.5A1.2 1.2 0 0 0 21.4 17L12 11.2',
+)
+export const Rotate = line(
+  'M3 10a9.3 9.3 0 0 1 16.5-3.6L21 8M21 3v5h-5M21 14a9.3 9.3 0 0 1-16.5 3.6L3 16m0 5v-5h5',
+)
+export const VenuePin = line(
+  'M20 10c0 5-5.5 9.8-8 12-2.5-2.2-8-7-8-12a8 8 0 1 1 16 0ZM14.6 10a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z',
+)
+export const Clock = line('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6.8V12l3.8 2.2')
+export const Sunrise = line(
+  'M2 17h20M5 20h14M6 17a6 6 0 0 1 12 0M3 12l-1.5-1m19.5 1 1.5-1M12 8V2M9 5l3-3 3 3',
+)
+export const Sun = line(
+  'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1.5V4m0 16v2.5M1.5 12H4m16 0h2.5M4.5 4.5l1.8 1.8m11.4 11.4 1.8 1.8M4.5 19.5l1.8-1.8M17.7 6.3l1.8-1.8',
+)
+export const Moon = line('M21 14a9.2 9.2 0 1 1-11-11 8.5 8.5 0 0 0 11 11ZM17 2v6M14 5h6')
+export const Hourglass = line(
+  'M5 3h14M5 21h14M7 3v3a6 6 0 0 0 3 5l4 2a6 6 0 0 1 3 5v3M7 21v-3a6 6 0 0 1 3-5l4-2a6 6 0 0 0 3-5V3M7 7h10',
+)
 
 export const landmarkIcons = {
   reception: line('M2 20h20M3 16h18M4 16a8 8 0 0 1 16 0M12 8V4M10 4h4'),

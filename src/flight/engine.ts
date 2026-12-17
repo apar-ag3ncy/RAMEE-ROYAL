@@ -81,8 +81,10 @@ export async function createWorld(
     )
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
-    const sun = new T.DirectionalLight(night ? 0x94b6d6 : 0xffe3c5, night ? 0.97 : 2.97)
-    sun.position.set(-297, 226, 84)
+    // Low, warm side light, with a cooler sky in the shade. The sun direction
+    // is shared with the valley shadows, sky and specular streak in the pool.
+    const sun = new T.DirectionalLight(night ? 0x99b9eb : 0xffefd9, night ? 0.85 : 2.65)
+    sun.position.set(-300, 210, 82)
     sun.castShadow = true
     // The light's shadow settings apply to both WebGL and WebGPU.
     sun.shadow.autoUpdate = false
@@ -96,25 +98,26 @@ export async function createWorld(
       far: 670,
     })
     sun.shadow.camera.updateProjectionMatrix()
-    sun.shadow.bias = -0.00028
-    sun.shadow.normalBias = 0.09
+    sun.shadow.bias = -0.00046
+    sun.shadow.normalBias = 0.1
+    sun.shadow.radius = 1.06
     sun.shadow.mapSize.set(2048, 2048)
     const ambient = new T.HemisphereLight(
-      night ? 0x92aec9 : 0xd7ecff,
-      night ? 0x75695f : 0xdac8b6,
-      night ? 1.02 : 1.66,
+      night ? 0x92afd9 : 0xbdd7ff,
+      night ? 0x746868 : 0xbcae9c,
+      night ? 0.83 : 1.04,
     )
     scene.add(sun, ambient)
-    scene.fog = new T.Fog(night ? 0x233842 : 0xbac9cc, 160, night ? 1630 : 1780)
+    scene.fog = new T.Fog(night ? 0x1c2e46 : 0x9dacc2, 202, night ? 1650 : 1730)
 
-    const { updateValley, leaves, ready } = environment(scene, night, gpuSky)
+    const { updateValley, leaves, ready, undergrowth } = environment(scene, night, gpuSky)
     // Give pending taps a turn before each CPU-intensive step.
     await new Promise((resolve) => setTimeout(resolve, 0))
     if (disposed) return
     const buildings = makeBuildings(night)
     const base = await soil
     if (disposed) return
-    const grounds = makeGrounds(night, gpuWater, leaves, base)
+    const grounds = makeGrounds(night, gpuWater, leaves, base, undergrowth)
     scene.add(grounds.group, buildings)
     if (!(await ready)) throw new Error('Landscape textures unavailable')
     if (disposed) return
@@ -147,11 +150,18 @@ export async function createWorld(
         p.z + r * Math.cos(yaw),
       )
       camera.lookAt(p.x, 0, p.z)
+      // Keep the aerial exposure restrained, then open up the shadows
+      // smoothly as guests approach covered walkways and individual rooms.
+      if (!night) {
+        const wide = T.MathUtils.smoothstep(p.distance, 65, 270)
+        sun.intensity = 2.76 - 0.55 * wide
+        ambient.intensity = 1.12 - 0.22 * wide
+      }
       if (prevTime !== elapsed) {
         grounds.update(elapsed)
-        updateValley(elapsed)
         prevTime = elapsed
       }
+      updateValley(elapsed, p.distance)
     }
     function draw(fast = false, constrained = false) {
       if (disposed) return

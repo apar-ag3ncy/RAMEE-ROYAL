@@ -13,11 +13,21 @@ export type Viewport = {
 export const rad = Math.PI / 180
 export function overview(view: Viewport, northUp = false): MapPose {
   const portrait = view.h >= view.w
+  if (portrait && !northUp) {
+    // Frame the curved cottages and the full guest wing above the search bar.
+    // Taller phones need a greater distance to fit the same east-west span.
+    return {
+      x: -4,
+      z: 54 + Math.max(0, Math.min(19, (750 - view.h) * 0.11)),
+      yaw: -21,
+      pitch: 45,
+      distance: Math.max(300, (view.h / view.w) * 143),
+    }
+  }
   return {
     x: 0,
     z: portrait ? 52 : 31,
-    // Look across the pool towards the courtyard until the guest asks for north.
-    yaw: northUp || !portrait ? 0 : -29,
+    yaw: 0,
     pitch: portrait ? 35 : 38,
     distance: portrait ? Math.max(254, (view.h / view.w) * 115) : 350,
   }

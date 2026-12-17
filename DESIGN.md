@@ -1,18 +1,26 @@
 # Interactive 3D resort map
 
-The map opens across the resort pool with the guest wing to the right and the courtyard ahead. The invitation frames the top of the map. Events and Meals sit on either side of the gold MJ monogram at the bottom. Search, Resort tour and Locate me remain within thumb reach. Pan, zoom, tilt and rotate work directly on the scene. A compass tap restores north up.
+The map opens across the resort pool with the guest wing to the right and the courtyard ahead. The scene extends to the top edge with the compass in the upper left. Events and Meals sit on either side of the gold MJ monogram at the bottom. Search, Resort tour and Locate me remain within thumb reach. Pan, zoom, tilt and rotate work directly on the scene. A compass tap restores north up.
 
-The supplied [planner artwork](public/wedding/folio.jpg) provides the watercolor corners, flowers and leather texture. CSS frames these details without showing the cover lettering. Navy #08244C, ivory #F3EFEA and pale gold #F1D29D carry through the interface. The [monogram](public/wedding/mj.svg) uses the original logo PDF paths with a gold gradient. Blue #177BF1 identifies the guest’s live position. A fine leader connects each name to its landmark. The map shifts or hides secondary labels to keep the guest’s dot visible. A route preview clears the labels and keeps the name in the panel below the walk.
+The supplied [planner artwork](public/wedding/folio.jpg) provides the leather texture behind the map navigation. The sheets have no cover art or banner. Navy #08244C, ivory #F3EFEA and pale gold #F1D29D carry through the interface. The [monogram](public/wedding/mj.svg) uses the original logo PDF paths with a gold gradient. Blue #177BF1 identifies the guest’s live position. A fine leader connects each name to its landmark. The map shifts or hides secondary labels to keep the guest’s dot visible. A route preview clears the labels and keeps the name in the panel below the walk.
 
-Pinyon Script sets the couple’s names and itinerary title. Cormorant Garamond sets dates and event headings. Both fonts are served with the app. Controls and timing details use the device system font. The heading and controls stay outside the 3D scene so zooming does not scale their touch areas.
+Cormorant Garamond sets the map navigation and place titles. The schedule uses the device system font, a fixed time column, date shortcuts and circular photo buttons. Guests can tap a hanger to open an optional outfit idea, then swipe or rotate the five photos. Reduced motion disables the rotation animation. Controls stay outside the 3D scene so zooming does not scale their touch areas.
 
 The [day](public/flight/first-day.webp) and [night](public/flight/first-night.webp) loading images are stills captured from the Three.js scene. The first image and the live map follow estimated sunrise and sunset in Udaipur. The app checks the light every 15 seconds and when the page changes visibility. Camera transitions and ambient movement respect the device’s reduced motion preference. The map is silent. The play icon opens Resort tour, where selecting a film requests muted playback.
 
 Devices without a working WebGPU or WebGL 2 renderer use the [illustrated fallback](#cinematic-map-and-flight-revision). Extra paving lines, rooftop panels and tile details appear at close zoom. Satellite imagery serves only as a geographic reference.
 
+## Aerial lighting and materials
+
+The portrait view opens at a 45° elevation to keep the cottages and guest wing in frame. Warm side lighting and cooler skylight reveal the relief of the buildings. The camera brightens shaded areas as guests zoom in. Thin banks of mist drift over the [outer hills](src/flight/valley.ts) and fade out at close range. The camera projection for venue labels and GPS stays aligned with the terrain.
+
+The [pool floor](src/flight/pool.ts) follows the outline of the stone coping. Both renderers refract the tiled floor beneath moving ripples. At night each underwater light has a matching patch of illumination. The new roof, lawn, paving, mist and pool textures are generated locally. The app reuses one tree photograph across the hillside and gardens.
+
 ## Pool and cottage terrace
 
 The [building model](src/flight/buildings.ts) traces four separate cottage roof outlines around the pool. The curved white fronts include recessed balconies, blue window frames and stone courtyards with arched blue gates. A railing follows the top of the stone retaining wall. The [reference photographs](SOURCES.md#visual-references) show the cottages from above and from the pool deck.
+
+The [courtyard plan](src/flight/cottages.ts) places shared partitions between points sampled along the modeled facade and corners on the terrace. Each room’s pool and path follow its own boundaries. [Geometry tests](tests/cottages.test.mjs) check divider alignment and physical clearance. The [day](previews/architecture/courtyards.png) and [night](previews/architecture/courtyards-night.png) previews show the two adjoining pools on the third block.
 
 The terrace and the [map registration](src/flight/registration.ts) share one outline. The model estimates a rise of 4.3 metres above the surrounding ground. The projected position and route use a gradual height change near the edge to avoid a sudden jump as a guest approaches the steps. The height and footprint need on-site verification.
 

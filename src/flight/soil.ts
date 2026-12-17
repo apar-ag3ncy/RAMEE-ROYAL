@@ -23,7 +23,7 @@ export function paintSoil(c: Context) {
   const between = (a: number, b: number) => a + rand() * (b - a)
   const pick = <T>(items: T[]) => items[Math.floor(rand() * items.length)]
   // Ground cover uses large patches, fine grain and a separate emissive map.
-  c.fillStyle = '#73703b'
+  c.fillStyle = '#566041'
   c.fillRect(0, 0, W, H)
   for (let i = 0; i < 800; i++)
     radial(
@@ -31,13 +31,13 @@ export function paintSoil(c: Context) {
       rand() * W,
       rand() * H,
       between(13, 122),
-      pick(['#335329b4', '#a69a5396', '#b89863b7', '#485631bd']),
+      pick(['#243f34d0', '#798555a2', '#ae8f6692', '#3f5039cf']),
     )
   for (let i = 0; i < 12000; i++) {
     const x = rand() * W,
       y = rand() * H
-    c.fillStyle = pick(['#c0a05c58', '#5d6a373c', '#3a49225c', '#80633b66'])
-    c.fillRect(x, y, between(1, 8), between(1, 5))
+    c.fillStyle = pick(['#cfb77f3a', '#4357374f', '#1a302048', '#91653a45'])
+    c.fillRect(x, y, between(0.6, 3.5), between(0.6, 2.4))
   }
   return s
 }

@@ -10,7 +10,6 @@ import {
   X,
 } from './icons'
 import { WindRose, Locator } from './Wayfinding'
-import '@fontsource/pinyon-script/latin-400.css'
 import '@fontsource/cormorant-garamond/latin-600.css'
 import './style.css'
 import './wedding.css'
@@ -20,7 +19,7 @@ import { route } from './geo'
 import { desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
-import { Invitation, Sections, Planner, type Section, type Bookmark } from './Wedding'
+import { Sections, Planner, type Section, type Bookmark } from './Wedding'
 
 const panels = {
   directory: 'Explore',
@@ -210,7 +209,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         </button>
         {!active && (
           <>
-            <Invitation />
             <Sections open={openBook} />
             {gps.fix && (
               <button className="glass accuracy" onClick={() => setPanel('gps')}>

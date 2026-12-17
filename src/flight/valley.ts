@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { meterPerPixel } from '../geo'
 import type { SkyFactory } from './renderer'
 
 // Add relief outside the measured property. These ridges are scenic, not an elevation survey.
@@ -127,8 +128,8 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
         vec3 sky=texture2D(skyMap,uv).rgb;
         float warmth=max(0.,1.-abs(v.y)*4.);
         vec3 twilight=sky*vec3(.19,.23,.38)*(.26+.74*warmth)+vec3(.005,.014,.03);
-        float disk=distance(v,normalize(vec3(.223,.071,1.)));
-        sky=mix(sky,vec3(.59,.78,.92),.51);
+        float disk=distance(v,normalize(vec3(-300.,210.,82.)));
+        sky=mix(sky,vec3(.43,.63,.86),.36);
         sky+=vec3(.6,.27,.082)*exp(-disk*18.)+vec3(.6,.33,.1)*exp(-disk*41.);
         sky=mix(sky,vec3(1.,.976,.83),1.-smoothstep(.020,.022,disk));
         twilight+=vec3(.12,.022,.009)*exp(-disk*11.);
@@ -164,8 +165,8 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
       const i = row * stride + col
       p.setXYZ(i, x, altitude(x, z), z)
       uv.setXY(i, x / 248 + 0.074 * noise(x / 86, z / 97), z / 248 + 0.082 * noise(z / 79, x / 85))
-      const patch = noise(x / 126, z / 106) * 0.38 + noise(x / 34, z / 34) * 0.24
-      shades.setXYZ(i, 0.63 + patch, 0.69 + patch, 0.61 + patch)
+      const patch = noise(x / 126, z / 106) * 0.48 + noise(x / 34, z / 34) * 0.26
+      shades.setXYZ(i, 0.23 + patch, 0.36 + patch, 0.44 + patch)
       if (row === segments || col === segments) continue
       faces.array[k++] = i
       faces.array[k++] = i + stride
@@ -203,12 +204,17 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
   lanes.colorSpace = T.SRGBColorSpace
   scene.add(new T.Mesh(strip, new T.MeshLambertMaterial({ map: lanes })))
 
-  // Each hillside crown uses three bowed sections with independent bearings.
+  // Build a continuous curved crown for each hillside tree.
   // This keeps a fine, irregular silhouette from the road and directly overhead.
   leaves.colorSpace = T.SRGBColorSpace
   const count = 5250
   const crown = canopyGeometry()
-  const foliage = new T.MeshLambertMaterial({ map: leaves, alphaTest: 0.3, side: T.DoubleSide })
+  const foliage = new T.MeshLambertMaterial({
+    map: leaves,
+    alphaTest: 0.42,
+    alphaToCoverage: true,
+    side: T.DoubleSide,
+  })
   // Match roots to the rendered triangle, even on the coarse outer ridges.
   function cell(value: number) {
     let lo = 0,
@@ -234,7 +240,7 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
       : p.getY(k + 1 + stride) * (u + v - 1) + b * (1 - v) + c * (1 - u)
   }
   // Cull off-screen patches independently when guests zoom in.
-  type Tree = { x: number; z: number; a: number; j: number }
+  type Tree = { x: number; z: number; a: number; j: number; h: number }
   const patches: Tree[][] = Array.from({ length: 9 }, () => [])
   const t = new T.Object3D()
   const tint = new T.Color()
@@ -246,34 +252,49 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
     if ((Math.abs(x) < 103 && Math.abs(z) < 181) || Math.abs(x + 119 + z * 0.45) < 19) continue
     const col = x < -140 ? 0 : x < 140 ? 1 : 2
     const row = z < -190 ? 0 : z < 190 ? 1 : 2
-    patches[row * 3 + col].push({ x, z, a, j })
+    const h = (3.1 + hash(11, j) * 7.4) * (0.66 + noise(x / 68, z / 58) * 0.79)
+    patches[row * 3 + col].push({ x, z, a, j, h })
+    // Darken the uneven ground beneath each crown directly on the hill grid.
+    // This works well beyond the bounds of the resort shadow camera.
+    const sx = x + 0.72 * h,
+      sz = z - 0.2 * h
+    const ix = cell(sx),
+      iz = cell(sz)
+    for (let u = ix - 2; u <= ix + 3; ++u) {
+      for (let v = iz - 2; v <= iz + 3; ++v) {
+        const dx = (axis[u] - sx) / (1.22 * h),
+          dz = (axis[v] - sz) / (0.88 * h)
+        if (dx * dx + dz * dz >= 1) continue
+        const shade = 1 - 0.82 * (1 - dx * dx - dz * dz)
+        const k = u + v * stride
+        shades.setXYZ(
+          k,
+          Math.max(0.066, shades.getX(k) * shade),
+          Math.max(0.11, shades.getY(k) * shade),
+          Math.max(0.17, shades.getZ(k) * shade),
+        )
+      }
+    }
     i++
   }
   for (const patch of patches) {
-    const trees = new T.InstancedMesh(crown, foliage, patch.length * 3)
-    patch.forEach(({ x, z, a, j }, i) => {
-      const h = (2.1 + hash(11, j) * 6.4) * (0.62 + noise(x / 68, z / 58) * 0.87)
+    const trees = new T.InstancedMesh(crown, foliage, patch.length)
+    patch.forEach(({ x, z, a, j, h }, i) => {
       const warm = hash(71, j)
-      const light = 0.48 + hash(31, j) * 0.6
+      const light = 0.58 + hash(31, j) * 0.6
       tint.setRGB(
-        (0.75 + 0.56 * warm) * light,
-        (0.81 + 0.18 * warm) * light,
-        (1.06 - 0.37 * warm) * light,
+        (0.31 + 0.42 * warm) * light,
+        (0.66 + 0.16 * warm) * light,
+        (1.85 - 0.56 * warm) * light,
       )
       const base = surfaceHeight(x, z)
-      t.scale.set(h * 1.6, h * (1.08 + 0.32 * hash(j, 9)), h * 1.27)
-      for (let part = 0; part < 3; part++) {
-        t.position.set(x, base + h * (part === 2 ? 0.52 : 0.31), z)
-        t.rotation.set(
-          part === 2 ? -1.44 : -0.48,
-          a + 1.53 * part,
-          hash(j, 23) * 0.38 - 0.19,
-          'YXZ',
-        )
-        t.updateMatrix()
-        trees.setMatrixAt(i * 3 + part, t.matrix)
-        trees.setColorAt(i * 3 + part, tint)
-      }
+      const width = h * (1.24 + 0.52 * hash(j, 9))
+      t.scale.set(width, h * 1.08, width * (0.73 + 0.28 * hash(j, 12)))
+      t.position.set(x, base + h * 0.42, z)
+      t.rotation.set((hash(82, j) - 0.5) * 0.52, j * 2.4 + a, hash(j, 23) * 0.38 - 0.19, 'YXZ')
+      t.updateMatrix()
+      trees.setMatrixAt(i, t.matrix)
+      trees.setColorAt(i, tint)
     })
     scene.add(trees)
   }
@@ -299,7 +320,105 @@ export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory)
       ),
     )
   }
-  return { updateValley: soaringBirds(scene), leaves, ready }
+  // Within the seamless terrain atlas, stamp the same shadows under the
+  // vegetation before any driveways, lawns or buildings are laid over it.
+  function undergrowth(c: CanvasRenderingContext2D) {
+    const tile = document.createElement('canvas')
+    tile.width = tile.height = 64
+    const ctx = tile.getContext('2d')!
+    const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, '#070f1ce3')
+    grad.addColorStop(0.46, '#0d1822b5')
+    grad.addColorStop(1, '#0e192300')
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, 64, 64)
+    c.save()
+    c.translate(640, 830)
+    c.scale(1 / meterPerPixel, 1 / meterPerPixel)
+    for (const patch of patches)
+      for (const { x, z, h } of patch) {
+        if (Math.abs(x) > 196 || z < -247 || z > 350) continue
+        c.drawImage(tile, x - h * 0.85, z - h * 1.19, h * 2.97, h * 1.99)
+      }
+    c.restore()
+  }
+  const birds = soaringBirds(scene)
+  const mist = ridgeMist(scene, night)
+  function updateValley(seconds: number, distance: number) {
+    birds(seconds)
+    mist(seconds, distance)
+  }
+  return { updateValley, leaves, ready, undergrowth }
+}
+
+// Low banks of mist over the outer ridges. The same noise tile is layered at
+// different heights, so the wisps separate with perspective during a turn.
+function ridgeMist(scene: T.Scene, night: boolean) {
+  const size = 192
+  const pixels = new Uint8Array(size * size * 4)
+  for (let i = 0; i < size * size; i++) {
+    const x = ((i % size) + 0.5) / size,
+      y = (Math.floor(i / size) + 0.5) / size
+    const edge = smooth(1 - 4 * ((x - 0.5) ** 2 + (y - 0.5) ** 2))
+    const cloud =
+      noise(2 + x * 5, 9 + y * 5) * 0.47 +
+      noise(17 + x * 11, y * 12) * 0.28 +
+      noise(x * 28, y * 28) * 0.15 +
+      noise(x * 67, y * 58) * 0.1
+    const b = Math.round(156 + 90 * cloud)
+    pixels.set([b, b + 3, b + 8, Math.round(255 * edge * smooth((cloud - 0.3) * 2.8))], i * 4)
+  }
+  const map = new T.DataTexture(pixels, size, size)
+  map.colorSpace = T.SRGBColorSpace
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.magFilter = T.LinearFilter
+  map.generateMipmaps = map.needsUpdate = true
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    color: night ? 0x546681 : 0xf2f7ff,
+  })
+  // Leave the marked grounds and the approach to reception unobstructed.
+  const drifts = [
+    [79, -176, 58, 181, 154],
+    [162, -125, 84, 154, 172],
+    [33, -224, 72, 186, 181],
+    [220, 12, 78, 260, 153],
+    [46, 245, 56, 193, 110],
+    [-144, 142, 56, 159, 98],
+    [-180, 73, 82, 202, 105],
+    [-217, -137, 70, 252, 137],
+  ]
+  const banks = new T.InstancedMesh(new T.PlaneGeometry(), material, 2 * drifts.length)
+  banks.frustumCulled = false
+  banks.renderOrder = 3
+  scene.add(banks)
+  const o = new T.Object3D()
+  let last = -1
+  return (elapsed: number, distance: number) => {
+    material.opacity = (night ? 0.17 : 0.34) * smooth((distance - 125) / 137)
+    banks.visible = material.opacity > 0.008
+    if (!banks.visible || last === elapsed) return
+    last = elapsed
+    drifts.forEach(([x, z, h, w, d], i) => {
+      for (let j = 0; j < 2; j++) {
+        const phase = i * 4.2 + j * 0.6 + elapsed * 0.025
+        o.position.set(
+          x + Math.sin(phase) * 20 + 7 * j,
+          h + j * 12,
+          z + Math.cos(phase) * 6 - j * 9,
+        )
+        const angle = i * 0.8 - j * 2.9
+        o.rotation.set(-1.54 + Math.cos(angle) * (0.23 + j * 0.06), angle, 0, 'YXZ')
+        o.scale.set(w - j * 44, d + j * 11, 1)
+        o.updateMatrix()
+        banks.setMatrixAt(i * 2 + j, o.matrix)
+      }
+    })
+    banks.instanceMatrix.needsUpdate = true
+  }
 }
 
 // A few birds circle on a thermal, banking into the turn. One draw call for all wings.
@@ -353,11 +472,42 @@ function soaringBirds(scene: T.Scene) {
   }
 }
 
+// Separate, outward-facing sprays of leaves give the crown volume even at
+// low viewing angles. All five are a single instance and use one photograph.
 export function canopyGeometry() {
-  const surface = new T.PlaneGeometry(1, 1, 2, 2)
-  const p = surface.attributes.position
-  p.setZ(4, 0.19)
-  for (const i of [1, 3, 5, 7]) p.setZ(i, 0.067)
-  surface.computeVertexNormals()
+  const positions: number[] = [],
+    uv: number[] = [],
+    normals: number[] = [],
+    indices: number[] = []
+  const axis = new T.Vector3()
+  const normal = new T.Vector3()
+  const count = 7
+  for (let i = 0; i < 5; i++) {
+    const top = i === 4,
+      yaw = i * 1.58,
+      bend = top ? 1.41 : 0.51 + hash(i, 15) * 0.19
+    const scale = top ? 0.415 : 0.33 + hash(i, 23) * 0.06
+    const rotation = new T.Euler(-bend, yaw, (hash(i, 16) - 0.5) * 1.2, 'YXZ')
+    const base = positions.length / 3
+    for (let j = -1; j < count; j++) {
+      const a = (j * 2 * Math.PI) / count
+      const x = j < 0 ? 0 : Math.cos(a),
+        y = j < 0 ? 0 : Math.sin(a)
+      axis.set(x * scale, y * scale, j < 0 ? 0.09 : 0).applyEuler(rotation)
+      axis.x += (top ? 0.041 : 0.233) * Math.sin(yaw)
+      axis.y += top ? 0.29 : hash(i, 31) * 0.12 - 0.1
+      axis.z += (top ? 0.043 : 0.233) * Math.cos(yaw)
+      positions.push(axis.x, axis.y, axis.z)
+      normal.copy(axis).normalize()
+      normals.push(normal.x, normal.y, normal.z)
+      uv.push(0.5 + x * 0.565, 0.5 + y * 0.565)
+      if (j >= 0) indices.push(base, base + 1 + j, base + 1 + ((j + 1) % count))
+    }
+  }
+  const surface = new T.BufferGeometry()
+  surface.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  surface.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
+  surface.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  surface.setIndex(indices)
   return surface
 }

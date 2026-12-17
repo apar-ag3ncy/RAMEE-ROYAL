@@ -1,6 +1,21 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BellRinging, BellSimple, CalendarBlank, CalendarPlus, CaretRight } from './icons'
+import {
+  Clock,
+  Hourglass,
+  Hanger,
+  Moon,
+  Sun,
+  Sunrise,
+  VenuePin,
+  landmarkIcons,
+  BellRinging,
+  BellSimple,
+  CalendarBlank,
+  CalendarPlus,
+  CaretRight,
+} from './icons'
 import { findPlace, type Place } from './places'
+import { Outfits, pictures, type Look } from './Outfits'
 import { Sheet } from './Sheets'
 import { downloadCalendar, type ResortEvent, type useEvents } from './events'
 
@@ -11,18 +26,6 @@ export interface Bookmark {
   reminders: boolean
   offset: number
   itemId?: string
-}
-
-export function Invitation() {
-  return (
-    <div className="invitation">
-      <div className="watercolour" aria-hidden />
-      <h1>
-        Mahima <span>&amp;</span> Jay
-      </h1>
-      <div className="wedding-date">15–17 February 2027</div>
-    </div>
-  )
 }
 
 function Cloche() {
@@ -71,71 +74,199 @@ export function Sections({
   )
 }
 
-function Pin() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      aria-hidden
-    >
-      <path d="M20 10c0 5-5.5 9.8-8 12-2.5-2.2-8-7-8-12a8 8 0 1 1 16 0Z" />
-      <circle cx="12" cy="10" r="2.6" />
-    </svg>
-  )
-}
 const days = [
-  { date: '2027-02-15', name: 'Haldi & Sangeet' },
-  { date: '2027-02-16', name: 'The Wedding Day' },
-  { date: '2027-02-17', name: 'Farewell & Checkout' },
-]
+  { date: '2027-02-15', weekday: 'Mon', name: 'Haldi & Sangeet', look: 'haldi' },
+  { date: '2027-02-16', weekday: 'Tue', name: 'The wedding day', look: 'wedding' },
+  { date: '2027-02-17', weekday: 'Wed', name: 'Farewell', look: 'linen' },
+] as const
+
+function timeIcon(label: string) {
+  if (label === 'To be confirmed') return Hourglass
+  if (/morning/i.test(label)) return Sunrise
+  if (/afternoon|haldi/i.test(label)) return Sun
+  if (/evening|night|sangeet|post /i.test(label)) return Moon
+  return Clock
+}
 
 function Entry({
   item,
   data,
   select,
+  suggest,
 }: {
   item: ResortEvent
   data: Schedule
   select: (place: Place) => void
+  suggest: (look: Look) => void
 }) {
   const venue = findPlace(item.placeId)
   const saved = data.reminders.includes(item.id)
   const timed = item.start !== undefined && item.start > Date.now()
-  const pending = item.timeLabel === 'To be confirmed'
+  const picture = pictures[item.id]
+  const look = picture?.look
+  const thumbnail = picture && (
+    <img
+      width="60"
+      height="60"
+      alt=""
+      loading="lazy"
+      src={'/looks/' + (picture.photo ?? look) + '.webp'}
+    />
+  )
+  const Time = timeIcon(item.timeLabel)
+  const Room = landmarkIcons.rooms
   return (
     <article className="event">
-      <div className={'event-time' + (pending ? ' tbc' : '')}>{item.timeLabel}</div>
-      <span className="bloom" aria-hidden />
+      <div className="event-time">
+        <Time size={19} aria-hidden />
+        <span>{item.timeLabel}</span>
+      </div>
       <div className="event-body">
-        <h3>{item.title}</h3>
-        {item.description && <p>{item.description}</p>}
-        {venue ? (
-          <button className="venue" onClick={() => select(venue)}>
-            <Pin />
-            <span>{item.venue}</span>
-            <CaretRight size={13} />
+        <div className="event-copy">
+          <h3>{item.title}</h3>
+          {item.description && <p>{item.description}</p>}
+          {venue ? (
+            <button className="venue" onClick={() => select(venue)}>
+              <VenuePin size={16} aria-hidden />
+              <span>
+                {item.venue
+                  .replace(' — Starting Point', ' · Start')
+                  .replace('Amritam Restaurant, First Floor', 'Amritam · 1st floor')}
+              </span>
+              <CaretRight size={13} aria-hidden />
+            </button>
+          ) : (
+            <span className="unmapped">
+              {item.venue === 'Respective Rooms' ? (
+                <>
+                  <Room size={17} aria-hidden />
+                  Your room
+                </>
+              ) : (
+                item.venue
+              )}
+            </span>
+          )}
+        </div>
+        {look ? (
+          <button
+            className="look-photo"
+            aria-label={'Outfit ideas for ' + item.title}
+            onClick={() => suggest(look)}
+          >
+            {thumbnail}
+            <span>
+              <Hanger size={15} aria-hidden />
+            </span>
           </button>
         ) : (
-          <span className="unmapped">{item.venue}</span>
+          thumbnail && <div className="look-photo">{thumbnail}</div>
         )}
         {timed && (
           <div className="event-tools">
-            <button aria-pressed={saved} onClick={() => data.toggleReminder(item)}>
-              {saved ? <BellRinging size={16} weight="fill" /> : <BellSimple size={16} />}
+            <button
+              aria-pressed={saved}
+              aria-label={saved ? 'Reminder on' : 'Remind me'}
+              onClick={() => data.toggleReminder(item)}
+            >
+              {saved ? <BellRinging size={19} weight="fill" /> : <BellSimple size={19} />}
               {saved ? 'Reminder on' : 'Remind me'}
             </button>
             <button onClick={() => downloadCalendar(item)}>
-              <CalendarPlus size={16} />
+              <CalendarPlus size={19} />
               Calendar
             </button>
           </div>
         )}
       </div>
     </article>
+  )
+}
+
+function DateBar({ openLook }: { openLook: (look: Look) => void }) {
+  const dates = useRef<HTMLDivElement>(null)
+  const [current, setCurrent] = useState(0)
+  const target = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const bar = dates.current!
+    const scroller = bar.closest('.sheet-content')!
+    const regions = scroller.querySelectorAll<HTMLElement>('.celebration-day')
+    const update = () => {
+      // A child's layout effect can run before the parent opens the dialog.
+      if (!scroller.clientHeight) return
+      if (scroller.scrollTop <= 1) {
+        setCurrent(0)
+        return
+      }
+      // Keep a short last day selectable even when several days fit on screen.
+      const atEnd =
+        Math.ceil(scroller.scrollTop + scroller.clientHeight) >= scroller.scrollHeight - 1
+      if (atEnd && target.current !== null) {
+        setCurrent(target.current)
+        return
+      }
+      const top = bar.getBoundingClientRect().bottom + scroller.clientHeight * 0.2
+      let index = 0
+      regions.forEach((region, i) => {
+        if (region.getBoundingClientRect().top <= top + 5 || atEnd) index = i
+      })
+      setCurrent(index)
+    }
+    const manual = () => {
+      target.current = null
+    }
+    scroller.addEventListener('scroll', update, { passive: true })
+    scroller.addEventListener('wheel', manual, { passive: true })
+    scroller.addEventListener('touchmove', manual, { passive: true })
+    update()
+    return () => {
+      scroller.removeEventListener('scroll', update)
+      scroller.removeEventListener('wheel', manual)
+      scroller.removeEventListener('touchmove', manual)
+    }
+  }, [])
+  function jump(index: number) {
+    const bar = dates.current!
+    const scroller = bar.closest('.sheet-content')!
+    const day = scroller.querySelectorAll('.celebration-day')[index]
+    if (!day) return
+    target.current = index
+    setCurrent(index)
+    scroller.scrollTo({
+      top:
+        index === 0
+          ? 0
+          : scroller.scrollTop +
+            day.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top -
+            bar.offsetHeight,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+  return (
+    <>
+      <div className="programme-title">
+        <h3>
+          February <span>2027</span>
+        </h3>
+        <button className="looks-link" onClick={() => openLook(days[current].look)}>
+          <Hanger size={21} aria-hidden /> Outfit ideas
+        </button>
+      </div>
+      <div className="dates" role="group" aria-label="Jump to date" ref={dates}>
+        {days.map(({ date, weekday }, index) => (
+          <button
+            key={date}
+            aria-label={date.slice(-2) + ' February'}
+            aria-pressed={index === current}
+            onClick={() => jump(index)}
+          >
+            <span>{weekday}</span>
+            <time dateTime={date}>{date.slice(-2)}</time>
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -153,7 +284,11 @@ export function Planner({
   toast: string
 }) {
   const [page, setPage] = useState(from)
-  useLayoutEffect(() => setPage(from), [from])
+  const [outfit, setOutfit] = useState<Look>()
+  useLayoutEffect(() => {
+    setPage(from)
+    setOutfit(undefined)
+  }, [from])
   const { section, reminders } = page
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -168,7 +303,6 @@ export function Planner({
       className="round reminder-filter"
       aria-label="My reminders"
       aria-pressed={reminders}
-      onPointerDown={(e) => e.stopPropagation()}
       onClick={() => setPage({ section, reminders: !reminders, offset: 0 })}
     >
       {reminders ? <BellRinging weight="fill" /> : <BellSimple />}
@@ -183,78 +317,87 @@ export function Planner({
     />
   )
   return (
-    <Sheet
-      title="Wedding itinerary"
-      close={close}
-      toast={toast}
-      wedding={{ reminders: bell, sections: tabs }}
-    >
-      <div className="programme" ref={content} key={reminders ? 'saved' : section}>
-        <div className="watercolour" aria-hidden />
-        {reminders && (
-          <div className="reminder-heading">
-            <h3>My reminders</h3>
-            <p>
-              {!list.length
-                ? 'Tap Remind me on an event with a confirmed time.'
-                : 'Keep this guide open for alerts 10 minutes before each event.'}
-            </p>
-            {data.notificationStatus === 'denied' && (
-              <p>Device notifications are off. Alerts will appear here.</p>
-            )}
-          </div>
-        )}
-        {data.error && <p role="status">Couldn’t refresh the itinerary. Check your connection.</p>}
-        {data.loading && <p role="status">Opening the itinerary…</p>}
-        {days.map(({ date, name }) => {
-          const entries = list.filter((item) => item.date === date)
-          if (!entries.length) return null
-          return (
-            <section
-              key={date}
-              className="celebration-day"
-              aria-label={date.slice(-2) + ' February'}
-            >
-              <div className="day-heading">
-                <time dateTime={date}>{date.slice(-2)} February</time>
-                <div>{name}</div>
-              </div>
-              {entries.map((item) => (
-                <Entry
-                  key={item.id}
-                  item={item}
-                  data={data}
-                  select={(p) =>
-                    visit(p, {
-                      section,
-                      reminders,
-                      itemId: item.id,
-                      offset: content.current!.parentElement!.scrollTop,
-                    })
-                  }
-                />
-              ))}
-            </section>
-          )
-        })}
-        {!reminders && !data.loading && (
-          <>
-            {data.pending.length > 0 && (
-              <details className="pending">
-                <summary>
-                  Pending confirmations <CaretRight size={16} />
-                </summary>
-                <ul>
-                  {data.pending.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            <p className="programme-foot">All times are local to Udaipur (IST).</p>
-          </>
-        )}
-      </div>
-    </Sheet>
+    <>
+      <Sheet
+        title="Wedding itinerary"
+        close={close}
+        toast={toast}
+        wedding={{ reminders: bell, sections: tabs }}
+      >
+        <div className="programme" ref={content} key={reminders ? 'saved' : section}>
+          {reminders ? (
+            <div className="reminder-heading">
+              <h3>My reminders</h3>
+              <p>
+                {!list.length
+                  ? 'Tap the bell on an event with a confirmed time.'
+                  : 'Keep the guide open for alerts 10 minutes before each event.'}
+              </p>
+              {data.notificationStatus === 'denied' && (
+                <p>Device notifications are off. Alerts will appear here.</p>
+              )}
+            </div>
+          ) : (
+            list.length > 0 && <DateBar openLook={setOutfit} />
+          )}
+          {data.error && (
+            <p role="status">Couldn’t refresh the itinerary. Check your connection.</p>
+          )}
+          {data.loading && <p role="status">Opening the itinerary…</p>}
+          {days.map(({ date, name }) => {
+            const entries = list.filter((item) => item.date === date)
+            if (!entries.length) return null
+            return (
+              <section
+                key={date}
+                className="celebration-day"
+                aria-label={date.slice(-2) + ' February'}
+              >
+                <div className="day-heading">
+                  <time dateTime={date}>{date.slice(-2)} Feb</time>
+                  <h3>{name}</h3>
+                </div>
+                {entries.map((item) => (
+                  <Entry
+                    key={item.id}
+                    item={item}
+                    data={data}
+                    suggest={setOutfit}
+                    select={(p) =>
+                      visit(p, {
+                        section,
+                        reminders,
+                        itemId: item.id,
+                        offset: content.current!.parentElement!.scrollTop,
+                      })
+                    }
+                  />
+                ))}
+              </section>
+            )
+          })}
+          {!reminders && !data.loading && (
+            <>
+              {data.pending.length > 0 && (
+                <details className="pending">
+                  <summary>
+                    Pending confirmations <CaretRight size={16} />
+                  </summary>
+                  <ul>
+                    {data.pending.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              <p className="programme-foot">
+                Udaipur · IST{section === 'meal' && ' · Food photos are for inspiration only.'}
+              </p>
+            </>
+          )}
+        </div>
+      </Sheet>
+      {outfit && <Outfits initial={outfit} back={() => setOutfit(undefined)} />}
+    </>
   )
 }
