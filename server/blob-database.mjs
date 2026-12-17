@@ -37,11 +37,15 @@ export function createBlobDatabase({ get, put, key, path }) {
     const result = await get(path, {
       access: 'private',
       useCache: false,
+      // The transfer layer can compress larger responses and replace the
+      // storage ETag with a weak one. ifMatch requires the original version.
+      headers: { 'accept-encoding': 'identity' },
       ifNoneMatch: previous?.etag,
     })
     if (result === null && !previous) return {}
     if (result?.statusCode === 304 && previous) return previous
-    if (result?.statusCode !== 200 || !result.blob.etag) throw new Error('Missing database version')
+    if (result?.statusCode !== 200 || !result.blob.etag || result.blob.etag.startsWith('W/'))
+      throw new Error('Missing strong database version')
     const data = Buffer.from(await new Response(result.stream).arrayBuffer())
     const snapshot = { bytes: unseal(data), etag: result.blob.etag }
     cached = snapshot

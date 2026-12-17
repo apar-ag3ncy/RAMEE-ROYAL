@@ -17,7 +17,8 @@ function fixture() {
     assert.equal(options.access, 'private')
     assert.equal(options.useCache, false)
     if (!store.bytes) return null
-    const blob = { etag: store.etag }
+    const identity = options.headers?.['accept-encoding'] === 'identity'
+    const blob = { etag: identity && !store.weak ? store.etag : 'W/' + store.etag }
     if (options.ifNoneMatch === blob.etag) {
       store.unchanged++
       return { statusCode: 304, blob, stream: null }
@@ -43,7 +44,7 @@ function fixture() {
       }
     }
     store.bytes = Buffer.from(data)
-    store.etag = randomUUID()
+    store.etag = '"' + randomUUID() + '"'
     store.writes++
     return { etag: store.etag }
   }
@@ -165,6 +166,25 @@ test('concurrent guest orders survive a version conflict and stay private across
   await staff(cold, { action: 'resetCode', id: one.guest.id })
   assert.deepEqual(await a.send(first), { role: null })
   await a.send(second, a.order, 401)
+})
+
+test('cold writes use the original storage ETag and reject a weak transfer ETag', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { instance, adminSecret, store } = fixture()
+  const staff = client()
+  await staff(instance(), { action: 'login', code: adminSecret })
+  const previous = store.etag
+  await staff(instance(), { action: 'saveGuest', name: 'Guest', room: '101' })
+  assert.notEqual(store.etag, previous)
+  const writes = store.writes
+  store.weak = true
+  await staff(instance(), { action: 'saveGuest', name: 'Other guest', room: '102' }, 503)
+  assert.equal(store.writes, writes)
+  store.weak = false
+  assert.deepEqual(
+    (await staff(instance())).guests.map((g) => g.room),
+    ['101'],
+  )
 })
 
 test('a wrong encryption key or modified ciphertext fails closed without replacing the database', async (t) => {
