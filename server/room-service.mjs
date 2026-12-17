@@ -9,6 +9,24 @@ export class ServiceError extends Error {
   }
 }
 
+const staples = [
+  ['kurkure', 'Kurkure', '1 pack', 'Snacks'],
+  ['dairymilk', 'Dairy Milk', '1 bar', 'Snacks'],
+  ['bhujia', 'Bhujia', '1 pack', 'Snacks'],
+  ['aampanna', 'Aam Panna', '1 serving', 'Drinks'],
+  ['goodday', 'Good Day', '1 pack', 'Snacks'],
+  ['coffee', 'Coffee', '1 serving', 'Drinks'],
+  ['tictac', 'Tic Tac', '1 pack', 'Snacks'],
+  ['wipes', 'Wet Wipes', '1 pack', 'Essentials'],
+  ['lipbalm', 'Lip Balm', '1 stick', 'Essentials'],
+  ['bandaid', 'Band-Aid', '1 strip', 'Essentials'],
+]
+const menuOrder = new Map(staples.map(([id], index) => [id, index]))
+const rank = ({ id }) => menuOrder.get(id) ?? menuOrder.size
+// Pharmacy is a contact shortcut. Keep explicitly labelled medicine entries
+// out of the self-service catalogue, including entries from older menus.
+const deskOnly = (name) => /\b(?:paracetamol|acetaminophen|medicines?|medications?)\b/i.test(name)
+
 const schema = [
   `CREATE TABLE IF NOT EXISTS guests (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL,
@@ -19,7 +37,7 @@ const schema = [
     category TEXT NOT NULL, photo TEXT NOT NULL, price INTEGER NOT NULL,
     available INTEGER NOT NULL
   )`,
-  // Store both the delivery details and line items at the time of purchase.
+  // Keep the original order details even after the guest or menu changes.
   `CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY, guestId TEXT NOT NULL REFERENCES guests(id),
     name TEXT NOT NULL, room TEXT NOT NULL, destination TEXT NOT NULL, note TEXT NOT NULL,
@@ -28,6 +46,10 @@ const schema = [
   )`,
   'CREATE INDEX IF NOT EXISTS ordersGuest ON orders(guestId, createdAt DESC)',
   'CREATE INDEX IF NOT EXISTS ordersTime ON orders(createdAt DESC)',
+  // Existing databases can add optional delivery preferences without rebuilding orders.
+  `CREATE TABLE IF NOT EXISTS deliveryRequests (
+    orderId TEXT PRIMARY KEY REFERENCES orders(id), scheduledFor INTEGER, priority INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS sessions (
     tokenHash TEXT PRIMARY KEY, guestId TEXT REFERENCES guests(id), expires INTEGER NOT NULL
   )`,
@@ -35,10 +57,39 @@ const schema = [
   'CREATE TABLE IF NOT EXISTS staffPhones (invite TEXT PRIMARY KEY, verifier TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS serviceFeed (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)',
   'INSERT OR IGNORE INTO serviceFeed VALUES (1,1)',
+  // Convert old menus only. Historical receipts remain as originally placed.
+  'UPDATE serviceFeed SET revision=revision+1 WHERE id=1 AND EXISTS (SELECT 1 FROM products WHERE price<>0)',
+  'UPDATE products SET price=0 WHERE price<>0',
+  // Seed once, in the same transaction as the revision and migration marker.
+  // Leave staff edits and previously added items with matching names intact.
+  'CREATE TABLE IF NOT EXISTS serviceMigrations (name TEXT PRIMARY KEY)',
+  {
+    sql: `WITH menu(id,name,description,category) AS (
+      VALUES ${staples.map(() => '(?,?,?,?)').join(',')}
+    )
+    INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)
+      SELECT id,name,description,category,id,0,1 FROM menu
+      WHERE NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='staples-v1')
+        AND NOT EXISTS (SELECT 1 FROM products p WHERE p.name=menu.name COLLATE NOCASE)`,
+    args: staples.flat(),
+  },
+  `UPDATE serviceFeed SET revision=revision+1 WHERE id=1
+    AND NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='staples-v1')`,
+  "INSERT OR IGNORE INTO serviceMigrations VALUES ('staples-v1')",
 ]
 
-const categories = ['Food', 'Drinks', 'Essentials']
-const photos = ['chai', 'breakfast', 'tacos', 'lunch', 'water', 'towels', 'dental', 'none']
+const categories = ['Snacks', 'Food', 'Drinks', 'Essentials']
+const photos = [
+  ...menuOrder.keys(),
+  'chai',
+  'breakfast',
+  'tacos',
+  'lunch',
+  'water',
+  'towels',
+  'dental',
+  'none',
+]
 const stages = ['Placed', 'Preparing', 'On the way', 'Delivered']
 const digest = (value) => createHash('sha256').update(value).digest()
 export const codeHash = (code) => digest(code.replace(/[ -]/g, '').toUpperCase()).toString('hex')
@@ -88,6 +139,8 @@ const sessionQuery = `SELECT s.guestId, g.name, g.room, g.listed, g.active,
   FROM sessions s LEFT JOIN guests g ON g.id=s.guestId
   WHERE s.tokenHash=? AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
 const orderFields = 'id,guestId,name,room,destination,note,items,total,status,createdAt'
+const orderHistory = `SELECT ${orderFields},scheduledFor,priority FROM orders
+  LEFT JOIN deliveryRequests ON orderId=orders.id`
 
 export class RoomService {
   constructor(db, adminSecret, demo) {
@@ -135,8 +188,8 @@ export class RoomService {
         query(`SELECT g.id,g.name,g.room,g.listed,g.active FROM me CROSS JOIN guests g
         WHERE me.guestId IS NULL OR (g.listed=1 AND g.active=1)
         ORDER BY g.name COLLATE NOCASE`),
-        query(`SELECT ${orderFields} FROM orders WHERE guestId = (SELECT guestId FROM me)
-        UNION ALL SELECT ${orderFields} FROM orders WHERE EXISTS (SELECT 1 FROM me WHERE guestId IS NULL)
+        query(`${orderHistory} WHERE guestId = (SELECT guestId FROM me)
+        UNION ALL ${orderHistory} WHERE EXISTS (SELECT 1 FROM me WHERE guestId IS NULL)
         ORDER BY createdAt DESC`),
       ],
       'read',
@@ -147,8 +200,16 @@ export class RoomService {
     if (actor.revision === revision) return { etag }
     const common = {
       demo: !!this.demo,
-      products: catalog.rows.map((p) => ({ ...p, available: !!p.available })),
-      orders: history.rows.map((o) => ({ ...o, items: JSON.parse(o.items) })),
+      products: catalog.rows
+        .filter((p) => !actor.guestId || !deskOnly(p.name))
+        .map((p) => ({ ...p, available: !!p.available }))
+        .sort((a, b) => rank(a) - rank(b)),
+      orders: history.rows.map(({ scheduledFor, priority, ...o }) => ({
+        ...o,
+        items: JSON.parse(o.items),
+        scheduledFor: scheduledFor ?? undefined,
+        priority: !!priority,
+      })),
     }
     const body = !actor.guestId
       ? { ...common, role: 'admin', guests: directory.rows.map(guestData) }
@@ -266,13 +327,15 @@ export class RoomService {
 
 async function saveProduct(tx, p) {
   requireValue(p && categories.includes(p.category) && photos.includes(p.photo))
-  requireValue(Number.isInteger(p.price) && p.price >= 0 && p.price <= 100000)
+  requireValue(p.price === 0, 'All menu items are complimentary.')
+  const name = text(p.name, 70)
+  requireValue(!p.available || !deskOnly(name), 'Medicine requests go through the hospitality desk.')
   const values = [
-    text(p.name, 70),
+    name,
     text(p.description, 140, false),
     p.category,
     p.photo,
-    p.price,
+    0,
     flag(p.available),
   ]
   if (p.id === undefined) {
@@ -332,7 +395,9 @@ async function saveGuest(tx, data) {
 }
 
 async function placeOrder(tx, me, data) {
-  const { key, items } = data
+  const { key, items, scheduledFor, priority = false } = data
+  requireValue(typeof priority === 'boolean')
+  requireValue(scheduledFor === undefined || Number.isSafeInteger(scheduledFor))
   requireValue(typeof key === 'string' && /^[\w-]{8,80}$/.test(key))
   requireValue(Array.isArray(items) && items.length > 0 && items.length <= 25)
   const room = text(data.room, 32)
@@ -361,14 +426,24 @@ async function placeOrder(tx, me, data) {
   requireValue(
     new Set(ids).size === ids.length && cart.reduce((n, line) => n + line.quantity, 0) <= 25,
   )
-  const requestHash = digest(JSON.stringify({ room, destination, note, cart })).toString('hex')
+  // Preserve retry keys for ordinary orders placed before scheduling was available.
+  const requestHash = digest(
+    JSON.stringify({
+      room,
+      destination,
+      note,
+      cart,
+      scheduledFor,
+      priority: priority || undefined,
+    }),
+  ).toString('hex')
   const [history, catalog] = await tx.batch([
     {
       sql: 'SELECT id,requestHash FROM orders WHERE guestId=? AND retryKey=?',
       args: [me.guestId, key],
     },
     {
-      sql: `SELECT id,name,price FROM products WHERE available=1 AND id IN (${ids.map(() => '?').join(',')})`,
+      sql: `SELECT id,name FROM products WHERE available=1 AND id IN (${ids.map(() => '?').join(',')})`,
       args: ids,
     },
   ])
@@ -381,17 +456,23 @@ async function placeOrder(tx, me, data) {
     )
     return { orderId: previous.id }
   }
+  const now = Date.now()
+  // A retry of a committed request must still succeed after the selected time passes.
+  if (scheduledFor !== undefined)
+    requireValue(
+      scheduledFor > now && scheduledFor <= now + 86_400_000,
+      'Choose a delivery time within the next 24 hours.',
+    )
   requireValue(room === me.room, 'Your assigned room changed. Please review your delivery.', 409)
   const lines = cart.map(({ id, name, price, quantity }) => {
     const p = catalog.rows.find((product) => product.id === id)
     requireValue(
-      p && p.name === name && p.price === price,
-      'A price or item changed. Review your basket and try again.',
+      p && p.name === name && !deskOnly(p.name) && price === 0,
+      'An item changed. Review your cart and try again.',
       409,
     )
-    return { ...p, quantity }
+    return { ...p, price: 0, quantity }
   })
-  const total = lines.reduce((sum, line) => sum + line.price * line.quantity, 0)
   const assigned = /^(room|suite|cottage|villa)\b/i.test(me.room) ? me.room : 'Room ' + me.room
   const orderId = randomUUID()
   await tx.execute({
@@ -404,12 +485,18 @@ async function placeOrder(tx, me, data) {
       destination === 'room' ? assigned : destination,
       note,
       JSON.stringify(lines),
-      total,
-      Date.now(),
+      0,
+      now,
       key,
       requestHash,
     ],
   })
+  if (scheduledFor !== undefined || priority) {
+    await tx.execute({
+      sql: 'INSERT INTO deliveryRequests(orderId,scheduledFor,priority) VALUES (?,?,?)',
+      args: [orderId, scheduledFor ?? null, Number(priority)],
+    })
+  }
   return { orderId }
 }
 

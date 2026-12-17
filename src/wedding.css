@@ -1,33 +1,11 @@
-/* Use the unprinted 2× grain. Match the cover's lighting without any lettering. */
 :root {
   --navy: #153258;
-  --leather: var(--navy) url('/wedding/navy-leather.webp') center top / 147px 32px repeat;
-  --cover-shade: linear-gradient(
-    #001a4200 5%,
-    #001a4259 30%,
-    #001a4299 59%,
-    #001a429e 75%,
-    #001a42cc
-  );
-  --binding: linear-gradient(
-    to right,
-    #00153463,
-    #85b2df36 4px,
-    #0013314d 8px,
-    transparent 14px,
-    transparent calc(100% - 5px),
-    #09204940 calc(100% - 2px),
-    #83add32e
-  );
-  --cover:
-    linear-gradient(#afd9ff4d, transparent 3px), var(--binding), var(--cover-shade), var(--leather);
   --royal: #194a86;
   --gold: #f1d29d;
   --ink: #102d55;
-  --serif: 'Cormorant Garamond', Baskerville, Georgia, serif;
 }
 .scene {
-  background: var(--cover-shade), var(--leather);
+  background: var(--navy);
 }
 .app {
   --text: var(--ink);
@@ -105,7 +83,7 @@
   box-shadow:
     inset 0 0 0 3px #122e53,
     0 4px 15px #08142557;
-  background: var(--leather);
+  background: var(--navy);
 }
 .locate.tracking {
   background: white;
@@ -117,7 +95,7 @@
 .map-loading {
   bottom: calc(var(--search-edge) + 66px);
 }
-/* The monogram separates the two leather buttons and lets map gestures through. */
+/* The monogram separates the two buttons and lets map gestures through. */
 .guide-nav {
   position: absolute;
   z-index: 2;
@@ -146,23 +124,12 @@
   border-radius: 999px;
   border: 1px solid #dcbc83;
   color: white;
-  background: linear-gradient(169deg, #5482b528 1%, transparent 52%, #02143336 90%), var(--leather);
-  box-shadow:
-    0 4px 10px #010c1c5c,
-    inset 0 1px 3px #fff6cc78,
-    inset 0 -3px 5px #0013319c;
-  font: 600 clamp(20px, 5.6cqw, 24px)/1 var(--serif);
-  letter-spacing: 0.005em;
-  text-shadow: 0 1px 2px #010c2c;
+  background: var(--navy);
+  box-shadow: 0 4px 10px #010c1c47;
+  font-size: clamp(14px, 4cqw, 18px);
+  letter-spacing: 0.04em;
   position: relative;
   transition: transform 0.21s var(--ease);
-}
-.guide-nav button::after {
-  position: absolute;
-  content: '';
-  inset: 3px;
-  border: 1px solid #ebd4a454;
-  border-radius: inherit;
 }
 .guide-nav button svg {
   color: #f6d9a3;
@@ -171,9 +138,7 @@
 .guide-nav button:active {
   transform: translateY(1px) scale(0.97);
   transition-duration: 0.07s;
-  box-shadow:
-    inset 0 2px 5px #020e27cc,
-    0 1px 4px #02163359;
+  box-shadow: 0 1px 4px #02163359;
 }
 .guide-nav button:focus-visible {
   outline-color: var(--gold);
@@ -233,7 +198,7 @@
     background: #031837ac;
   }
   .guide-nav button {
-    font-size: 18px;
+    font-size: 14px;
     height: 46px;
     gap: 6px;
   }
@@ -270,7 +235,7 @@
     inset 0 -1px 3px #264e7a0c;
 }
 .detail h2 {
-  font: 600 clamp(23px, 6.4cqw, 29px)/1.1 var(--serif);
+  font-size: clamp(16px, 4.8cqw, 21px);
 }
 .detail .eyebrow {
   letter-spacing: 0.16em;
@@ -284,6 +249,7 @@
 }
 .venue-note strong {
   display: block;
+  font-size: 14px;
   color: var(--ink);
   margin-bottom: 2px;
 }
@@ -294,7 +260,7 @@
 }
 .primary,
 .sheet .toast {
-  background: var(--leather);
+  background: var(--navy);
   color: white;
 }
 .primary svg {
@@ -319,7 +285,7 @@ dialog.planner {
   --mist: #eaf0f8;
   --accent: var(--gold);
   color: white;
-  background: var(--cover);
+  background: var(--navy);
   backdrop-filter: none;
   box-shadow: 0 10px 48px #061c38a6;
 }
@@ -430,17 +396,15 @@ dialog.planner {
 }
 .programme-title h3,
 .reminder-heading h3 {
-  font-size: clamp(24px, 7.55cqw, 34px);
-  font-weight: 580;
-  line-height: 1.2;
-  letter-spacing: -0.047em;
+  font-size: clamp(15px, 5cqw, 23px);
   margin: 0;
 }
 .programme-title h3 span {
   color: #d3e3f6;
-  font-weight: 420;
+  font-weight: inherit;
 }
 .looks-link {
+  flex-shrink: 0;
   font-size: 13px;
   font-weight: 560;
   border-radius: 24px;
@@ -459,11 +423,7 @@ dialog.planner {
   gap: var(--date-gap);
   margin-inline: calc(-1 * var(--gutter));
   padding: 8px var(--gutter);
-  /* Sample the cover at the midpoint of the date row's travel as it sticks. */
-  background:
-    var(--binding),
-    var(--cover-shade) center -105px / 100% 100dvh,
-    var(--leather);
+  background: var(--navy);
   box-shadow: 0 8px 12px -9px #04142e24;
 }
 .dates::before {
@@ -509,6 +469,7 @@ dialog.planner {
   padding: 21px 0 14px;
 }
 .day-heading time {
+  flex: none;
   color: var(--gold);
   text-transform: uppercase;
   font-size: 11px;
@@ -516,10 +477,8 @@ dialog.planner {
   letter-spacing: 0.1em;
 }
 .day-heading h3 {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.26;
+  font-size: clamp(13px, 3.8cqw, 17px);
+  text-align: center;
   margin: 0;
 }
 .day-heading::before,
@@ -568,13 +527,8 @@ dialog.planner {
   flex: none;
 }
 .event-copy h3 {
-  font-size: clamp(17px, 4.8cqw, 20px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.22;
+  font-size: clamp(14px, 3.95cqw, 17px);
   margin: 0;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
 }
 .event-copy p {
   font-size: 14px;
@@ -734,10 +688,6 @@ dialog.planner {
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
     --navy: #08244c;
-    --cover: var(--navy);
-    --leather: var(--navy);
-    --cover-shade: none;
-    --binding: none;
   }
 }
 

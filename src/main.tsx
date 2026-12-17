@@ -11,7 +11,6 @@ import {
   X,
 } from './icons'
 import { WindRose, Locator } from './Wayfinding'
-import '@fontsource/cormorant-garamond/latin-600.css'
 import './style.css'
 import './wedding.css'
 import { ResortMap, type MapControls } from './Map'

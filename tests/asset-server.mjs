@@ -16,6 +16,7 @@ export async function serveBuild(directory, delay) {
     '.jpeg': 'image/jpeg',
     '.png': 'image/png',
     '.svg': 'image/svg+xml',
+    '.ttf': 'font/ttf',
     '.woff': 'font/woff',
     '.woff2': 'font/woff2',
     '.webmanifest': 'application/manifest+json',

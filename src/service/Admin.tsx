@@ -133,6 +133,16 @@ function Ticket({ order, send, busy }: Pick<Props, 'send' | 'busy'> & { order: O
         {order.name}
         {order.destination !== roomLabel(order.room) && ' · ' + roomLabel(order.room)}
       </p>
+      {(order.scheduledFor || order.priority) && (
+        <div className="desk-request">
+          {order.priority && <strong>Priority requested</strong>}
+          {order.scheduledFor && (
+            <time dateTime={new Date(order.scheduledFor).toISOString()}>
+              Requested for {time.format(order.scheduledFor)} IST
+            </time>
+          )}
+        </div>
+      )}
       <ul>
         {order.items.map((item) => (
           <li className="desk-row" key={item.id}>
@@ -190,9 +200,16 @@ function Orders({ data, send, busy }: Props) {
   const [history, setHistory] = useState(false)
   const [query, setQuery] = useState('')
   const show = data.orders.filter((o) => active(o) !== history)
+  const now = Date.now()
+  const urgent = (order: Order) => Number(!!order.priority && (order.scheduledFor ?? 0) <= now)
   const tickets = show
     .filter((o) => matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination))
-    .sort((a, b) => (history ? b.createdAt - a.createdAt : a.createdAt - b.createdAt))
+    .sort((a, b) =>
+      history
+        ? b.createdAt - a.createdAt
+        : urgent(b) - urgent(a) ||
+          (a.scheduledFor ?? a.createdAt) - (b.scheduledFor ?? b.createdAt),
+    )
   return (
     <>
       <div className="desk-bar">
@@ -243,6 +260,16 @@ function FormTitle({ title, close, busy }: { title: string; close: () => void; b
 }
 
 const photoNames = {
+  kurkure: 'Kurkure',
+  dairymilk: 'Dairy Milk',
+  bhujia: 'Bhujia',
+  aampanna: 'Aam Panna',
+  goodday: 'Good Day',
+  coffee: 'Coffee',
+  tictac: 'Tic Tac',
+  wipes: 'Wet Wipes',
+  lipbalm: 'Lip Balm',
+  bandaid: 'Band-Aid',
   chai: 'Chai',
   breakfast: 'Breakfast',
   tacos: 'Tacos',
@@ -310,7 +337,7 @@ function ProductForm({
           category: fields.get('category') as Product['category'],
           photo,
           available,
-          price: Number(fields.get('price')),
+          price: 0,
           description: String(fields.get('description')).trim(),
         },
       })
@@ -325,30 +352,15 @@ function ProductForm({
           Product name
           <input name="name" required maxLength={70} defaultValue={product?.name} />
         </label>
-        <div className="desk-pair">
-          <label>
-            Category
-            <select name="category" aria-label="Category" defaultValue={product?.category}>
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Price (₹)
-            <input
-              name="price"
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max="100000"
-              step="1"
-              required
-              defaultValue={product?.price}
-            />
-          </label>
-        </div>
-        <small>Enter 0 for complimentary items.</small>
+        <label>
+          Category
+          <select name="category" aria-label="Category" defaultValue={product?.category}>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <small>All items and delivery are complimentary.</small>
         <label>
           Description
           <textarea

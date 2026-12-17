@@ -1,6 +1,16 @@
 // All monetary amounts are whole INR. Timestamps are Unix milliseconds.
-export const categories = ['Food', 'Drinks', 'Essentials'] as const
+export const categories = ['Snacks', 'Drinks', 'Essentials', 'Food'] as const
 export const photos = [
+  'kurkure',
+  'dairymilk',
+  'bhujia',
+  'aampanna',
+  'goodday',
+  'coffee',
+  'tictac',
+  'wipes',
+  'lipbalm',
+  'bandaid',
   'chai',
   'breakfast',
   'tacos',
@@ -32,6 +42,8 @@ export type Order = {
   items: { id: string; name: string; price: number; quantity: number }[]
   total: number
   status: Status
+  scheduledFor?: number
+  priority?: boolean
   createdAt: number
 }
 type Shared = { products: Product[]; orders: Order[] }
@@ -61,6 +73,8 @@ export type Command =
       room: string
       destination: string
       note: string
+      scheduledFor?: number
+      priority?: boolean
       items: Order['items']
     }
 export type Send = (command: Command) => Promise<Snapshot | null>
@@ -69,8 +83,4 @@ export const priceLabel = (price: number) =>
 export const roomLabel = (room: string) =>
   /^(room|suite|cottage|villa)\b/i.test(room) ? room : 'Room ' + room
 export const photoUrl = (photo: Product['photo']) =>
-  photo === 'none'
-    ? ''
-    : ['water', 'towels', 'dental'].includes(photo)
-      ? '/service/' + photo + '.svg'
-      : '/looks/' + photo + '.webp'
+  photo === 'none' ? '' : '/service/shop/' + photo + '.webp'

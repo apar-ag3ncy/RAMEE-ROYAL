@@ -16,16 +16,16 @@ const fixtures = [
     args: [id, name, room, codeHash(code), listed],
   })),
   ...[
-    ['chai', 'Masala chai', 'Cardamom & ginger · 1 cup', 'Drinks', 90],
-    ['breakfast', 'Dosa breakfast', 'Sambar & chutneys · Serves 1', 'Food', 240],
-    ['tacos', 'Garden tacos', 'Vegetables & salsa · 2 pieces', 'Food', 280],
-    ['lunch', 'Rajasthani thali', 'Dal, roti & rice · Serves 1', 'Food', 480],
-    ['water', 'Drinking water', 'Sealed bottle · 1 litre', 'Drinks', 0],
-    ['towels', 'Fresh towels', 'Set of 2 bath towels', 'Essentials', 0],
-    ['dental', 'Dental kit', 'Toothbrush & toothpaste', 'Essentials', 0],
-  ].map(([photo, name, description, category, price]) => ({
-    sql: 'INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available) VALUES(?,?,?,?,?,?,1)',
-    args: [photo, name, description, category, photo, price],
+    ['chai', 'Masala chai', 'Cardamom & ginger · 1 cup', 'Drinks'],
+    ['breakfast', 'Dosa breakfast', 'Sambar & chutneys · Serves 1', 'Food'],
+    ['tacos', 'Garden tacos', 'Vegetables & salsa · 2 pieces', 'Food'],
+    ['lunch', 'Rajasthani thali', 'Dal, roti & rice · Serves 1', 'Food'],
+    ['water', 'Drinking water', 'Sealed bottle · 1 litre', 'Drinks'],
+    ['towels', 'Fresh towels', 'Set of 2 bath towels', 'Essentials'],
+    ['dental', 'Dental kit', 'Toothbrush & toothpaste', 'Essentials'],
+  ].map(([photo, name, description, category]) => ({
+    sql: 'INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available) VALUES(?,?,?,?,?,0,1)',
+    args: [photo, name, description, category, photo],
   })),
 ]
 

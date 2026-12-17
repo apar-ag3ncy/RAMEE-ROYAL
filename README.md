@@ -8,9 +8,15 @@ Use Node 24.16 or newer with SQLite serialization support. Run `npm ci` to insta
 
 The production files in `dist/` are designed for the root of an HTTPS origin. The app, manifest, service worker and event feed use root-relative URLs. A localhost preview works on this computer. Opening the files directly or using an ordinary HTTP address over Wi-Fi will not provide reliable access to [browser location](https://developer.mozilla.org/en-US/docs/Web/API/Geolocation/watchPosition).
 
+## Typography
+
+Titles use Blair Medium. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Only include a file with web embedding rights in a published build. Without a supplied file, the site uses locally installed Blair or the bundled Syncopate fallback.
+
+Body text and form controls prefer SF UI Display, then SF Pro Display and the device system font.
+
 ## Room service
 
-Use the map’s **Room service** button or open it from **Meals**. **Order here** on a venue preselects that location. Guests use a private code and can opt into the guest directory. Staff manage room assignments, menu availability and delivery status in the service desk.
+Use the map’s **Room service** button or open it from **Meals**. **Order here** on a venue preselects that location. Guests use a private code, can save favourites or order again, and can opt into the guest directory. All new orders, delivery and priority requests are free. **Pharmacy** connects guests with the hospitality desk. Staff manage room assignments, menu availability and delivery status in the service desk.
 
 [Guest and staff setup](docs/room-service.md) covers local testing, sign-in and hosting. The local demo uses fictional records in SQLite. Production ordering uses a Vercel function and an encrypted SQLite database in private Vercel Blob storage.
 

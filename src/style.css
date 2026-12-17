@@ -1,6 +1,18 @@
+@font-face {
+  font-family: 'Wedding Titles';
+  src:
+    local('BlairMdITC TT Medium'),
+    local('BlairMdITCTTMedium'),
+    local('ITC Blair Pro Medium'),
+    url('@title-font');
+  font-weight: 500;
+  font-display: swap;
+}
 :root {
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', sans-serif;
+  --title: 'Wedding Titles', 'BlairMdITC TT', sans-serif;
+  --body: 'SF UI Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui,
+    'Helvetica Neue', sans-serif;
+  font-family: var(--body);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   font-optical-sizing: auto;
@@ -39,6 +51,7 @@ body,
 }
 button,
 input,
+textarea,
 select,
 a {
   font: inherit;
@@ -91,17 +104,24 @@ h3,
 p {
   margin: 0;
 }
+h1,
 h2,
-h3 {
-  letter-spacing: -0.04em;
-  font-weight: 570;
-  line-height: 1.1;
+h3,
+h4,
+.guide-nav button,
+.venue-note strong {
+  font-family: var(--title);
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: 0.015em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 h2 {
-  font-size: 27px;
+  font-size: clamp(17px, 5vw, 21px);
 }
 h3 {
-  font-size: 21px;
+  font-size: 17px;
   margin: 16px 0 8px;
 }
 p {
@@ -897,10 +917,6 @@ dialog {
     width: min(51dvh - 16px, 464px);
     min-width: 344px;
   }
-}
-.sheet h2,
-.detail h2 {
-  font-weight: 590;
 }
 .sheet-content {
   padding-bottom: max(18px, var(--safe-b));

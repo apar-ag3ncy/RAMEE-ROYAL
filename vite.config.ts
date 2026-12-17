@@ -1,5 +1,13 @@
 import { defineConfig, type Connect } from 'vite'
 import react from '@vitejs/plugin-react'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+// Prefer the webfont supplied for the site. A local desktop file can also
+// be used to preview the typography without committing it to source control.
+const titleFont = ['blair-medium.woff2', 'blair-medium.ttf']
+  .map((name) => fileURLToPath(new URL('./src/fonts/' + name, import.meta.url)))
+  .find((path) => existsSync(path))
 
 // Never serve the local database as a static file. The development handler
 // also checks that the client and Host header are both loopback addresses.
@@ -16,6 +24,11 @@ function attachService({ middlewares }: { middlewares: Connect.Server }) {
 }
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@title-font': titleFont ?? '@fontsource/syncopate/files/syncopate-latin-700-normal.woff2',
+    },
+  },
   plugins: [
     react(),
     {

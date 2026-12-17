@@ -73,11 +73,9 @@
   font-weight: 650;
 }
 .directory .categories [aria-pressed='true'] span {
-  background: var(--leather);
+  background: var(--navy);
   border-color: transparent;
-  box-shadow:
-    inset 0 2px 4px #ffffff30,
-    0 4px 9px #13386529;
+  box-shadow: 0 4px 9px #13386529;
   color: white;
 }
 
@@ -168,7 +166,7 @@
 }
 .resort-tour .player + .film-choices [aria-pressed='true'] {
   color: white;
-  background: var(--leather);
+  background: var(--navy);
 }
 .resort-tour .tour-gallery {
   width: 100%;

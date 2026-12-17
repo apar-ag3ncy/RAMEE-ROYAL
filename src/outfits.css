@@ -4,7 +4,7 @@ dialog.lookbook {
   width: 100%;
   color: var(--navy);
   overflow: hidden;
-  background: var(--cover);
+  background: var(--navy);
   animation: rise 0.31s var(--spring);
 }
 .lookbook::backdrop {
@@ -42,9 +42,7 @@ dialog.lookbook {
 }
 .look-top h2 {
   outline: none;
-  font-size: 19px;
-  font-weight: 560;
-  letter-spacing: -0.03em;
+  font-size: clamp(15px, 4.8cqw, 19px);
 }
 .look-top > span {
   font-size: 13px;
@@ -154,10 +152,8 @@ dialog.lookbook {
   color: #445d7b;
 }
 .look-note h3 {
-  font-size: clamp(26px, 8.7cqw, 34px);
-  font-weight: 550;
+  font-size: clamp(18px, 5.7cqw, 24px);
   margin: 7px 0 17px;
-  letter-spacing: -0.045em;
 }
 .swatches,
 .swatches span,

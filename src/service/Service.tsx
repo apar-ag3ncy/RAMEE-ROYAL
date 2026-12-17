@@ -210,6 +210,7 @@ export default function Service({
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [])
+  const shopping = !staff && data?.role === 'guest'
   const title = staff || data?.role === 'admin' ? 'Service desk' : 'Room service'
   return (
     <dialog
@@ -217,27 +218,30 @@ export default function Service({
       className="rs"
       aria-labelledby="rs-title"
       onCancel={(e) => {
+        if (e.defaultPrevented || e.target !== e.currentTarget) return
         e.preventDefault()
         if (!busy) close()
       }}
     >
-      <header className="rs-head">
-        <ServiceBell aria-hidden size={25} />
-        <div>
-          <h2 tabIndex={-1} id="rs-title">
-            {title}
-          </h2>
-          {data?.role && data.demo && <small>Local preview</small>}
-        </div>
-        {data?.role && !showLogin && (
-          <button disabled={busy} onClick={() => sync({ action: 'logout' })}>
-            Sign out
+      {!shopping && (
+        <header className="rs-head">
+          <ServiceBell aria-hidden size={25} />
+          <div>
+            <h2 tabIndex={-1} id="rs-title">
+              {title}
+            </h2>
+            {data?.role && data.demo && <small>Local preview</small>}
+          </div>
+          {data?.role && !showLogin && (
+            <button disabled={busy} onClick={() => sync({ action: 'logout' })}>
+              Sign out
+            </button>
+          )}
+          <button className="round" aria-label="Close room service" disabled={busy} onClick={close}>
+            <X aria-hidden />
           </button>
-        )}
-        <button className="round" aria-label="Close room service" disabled={busy} onClick={close}>
-          <X aria-hidden />
-        </button>
-      </header>
+        </header>
+      )}
       {error && (
         <div className="rs-alert" role="alert">
           <span>{error}</span>
@@ -277,6 +281,7 @@ export default function Service({
       {showLogin && <Login data={data} busy={busy} send={sync} />}
       {!staff && data?.role === 'guest' && (
         <GuestShop
+          close={close}
           key={data.guest.id}
           data={data}
           busy={busy}

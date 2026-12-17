@@ -110,6 +110,43 @@ test('simultaneous cold starts initialize one store and retain both logins', asy
   assert.equal(store.writes, writes, 'Reading an initialized database must not rewrite it')
 })
 
+test('the first free order and later menu edits survive a cold start of the encrypted store', async () => {
+  const { instance, adminSecret, store } = fixture()
+  const staff = client()
+  const guest = client()
+  const first = instance()
+  const signedIn = await staff(first, { action: 'login', code: adminSecret })
+  assert.equal(signedIn.products.length, 10)
+  const { issuedCode } = await staff(first, {
+    action: 'saveGuest',
+    name: 'Test guest',
+    room: '101',
+  })
+  const { products } = await guest(instance(), { action: 'login', code: issuedCode })
+  assert.deepEqual(products, signedIn.products)
+  const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
+  const { orderId } = await guest(first, {
+    action: 'order',
+    key: randomUUID(),
+    room: '101',
+    destination: 'room',
+    note: '',
+    items,
+  })
+  const after = await staff(instance())
+  assert.equal(after.orders[0].id, orderId)
+  assert.deepEqual(after.orders[0].items, items)
+  assert.equal(after.orders[0].total, 0)
+  const hidden = { ...products[0], name: 'Alternate snack', available: false }
+  await staff(first, { action: 'saveProduct', product: hidden })
+  const { writes } = store
+  const cold = instance()
+  assert.deepEqual((await guest(cold)).products, products.slice(1))
+  assert.deepEqual((await staff(cold)).products, [hidden, ...products.slice(1)])
+  assert.deepEqual((await staff(cold)).orders, after.orders)
+  assert.equal(store.writes, writes)
+})
+
 test('concurrent guest orders survive a version conflict and stay private across instances', async () => {
   const { instance, adminSecret, store } = fixture()
   const first = instance()
@@ -119,14 +156,13 @@ test('concurrent guest orders survive a version conflict and stay private across
   const product = {
     name: 'Tea',
     category: 'Drinks',
-    price: 90,
+    price: 0,
     description: 'One pot',
     photo: 'chai',
     available: true,
   }
-  const {
-    products: [{ id }],
-  } = await staff(second, { action: 'saveProduct', product })
+  const { products } = await staff(second, { action: 'saveProduct', product })
+  const { id } = products.find((p) => p.name === product.name)
   async function guest(handler, name, room) {
     const send = client()
     const { issuedCode } = await staff(handler, { action: 'saveGuest', name, room })
@@ -143,6 +179,8 @@ test('concurrent guest orders survive a version conflict and stay private across
   }
   const a = await guest(first, 'Guest Alpha', '101')
   const b = await guest(second, 'Guest Beta', '102')
+  a.order.scheduledFor = Date.now() + 600_000
+  a.order.priority = true
 
   raceNextWrites(store)
   const [one, two] = await Promise.all([a.send(second, a.order), b.send(first, b.order)])
@@ -151,7 +189,15 @@ test('concurrent guest orders survive a version conflict and stay private across
   assert.equal((await a.send(first, a.order)).orderId, one.orderId)
   const cold = instance()
   const ids = (snapshot) => snapshot.orders.map((order) => order.id).sort()
-  assert.deepEqual(ids(await staff(cold)), [one.orderId, two.orderId].sort())
+  const queue = await staff(cold)
+  assert.deepEqual(ids(queue), [one.orderId, two.orderId].sort())
+  assert.ok(queue.orders.every((o) => o.total === 0 && o.items[0].price === 0))
+  const scheduled = queue.orders.find((o) => o.id === one.orderId)
+  assert.equal(scheduled.scheduledFor, a.order.scheduledFor)
+  assert.equal(scheduled.priority, true)
+  const immediate = queue.orders.find((o) => o.id === two.orderId)
+  assert.equal(immediate.scheduledFor, undefined)
+  assert.equal(immediate.priority, false)
   assert.deepEqual(ids(await a.send(first)), [one.orderId])
   assert.deepEqual(ids(await b.send(second)), [two.orderId])
   const { writes, unchanged } = store

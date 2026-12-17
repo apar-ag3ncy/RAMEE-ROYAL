@@ -4,7 +4,7 @@
 
 The main thread handles touch, labels, GPS and controls. On supported browsers a module worker owns the Three.js scene and renders onto the map’s transferred canvas. It decodes the landscape in parallel with the renderer download. The app sends one camera update at a time and keeps the latest pending pose, so a slow frame cannot create a long queue of stale turns. The worker stops when the scene is replaced. If canvas transfer, worker startup or the GPU fails, the app retries on a fresh canvas in the document and retains the illustrated fallback.
 
-The initial document prioritizes the correct day or night opening image and the small leather texture. Lighthouse identified the Events button background as the local largest contentful paint (LCP) element. The texture now passes the LCP discovery check. The landscape photos previously competed for bandwidth with the controls. They now load when the render worker starts.
+The initial document prioritizes the day or night opening image. The navy controls use a solid CSS color and need no background image. The landscape photos load when the render worker starts.
 
 Opening `/#service`, `/#admin`, `/#events` or `/#meals` directly skips the opening photo, 3D scripts and textures until the map is shown. Opening the map directly skips the checkout, staff tools and order API. The worker and fallback have separate bundles in the build. A successful startup downloads one renderer. The map uses the same scene geometry, textures and zoom detail as before.
 

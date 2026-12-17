@@ -17,7 +17,7 @@
   overflow-wrap: anywhere;
 }
 .desk h3 {
-  font-size: 21px;
+  font-size: clamp(16px, 4.6cqw, 20px);
   margin: 0;
   line-height: 1.2;
 }
@@ -49,7 +49,7 @@
 .desk-tabs button[aria-pressed='true'],
 .desk .desk-primary {
   color: white;
-  background: var(--leather);
+  background: var(--navy);
   box-shadow: 0 2px 7px #06244e2b;
 }
 .desk-tabs span {
@@ -154,6 +154,16 @@
 }
 .desk-ticket h3 {
   margin: 10px 0 2px;
+}
+.desk-request {
+  display: grid;
+  gap: 3px;
+  margin-top: 10px;
+  background: var(--soft);
+  color: var(--royal);
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 14px;
 }
 .desk-ticket ul {
   padding: 12px 0;
@@ -285,8 +295,7 @@
   transform: translateX(19px);
 }
 .desk fieldset,
-.desk fieldset label,
-.desk-pair {
+.desk fieldset label {
   min-width: 0;
   display: grid;
 }
@@ -303,10 +312,6 @@
 }
 .desk fieldset textarea {
   resize: vertical;
-}
-.desk-pair {
-  grid-template-columns: 1.4fr 1fr;
-  gap: 10px;
 }
 .desk fieldset small {
   margin-top: -9px;
@@ -335,7 +340,9 @@
 }
 .desk-issued code {
   display: block;
-  background: var(--cover);
+  font-family: var(--body);
+  font-weight: 600;
+  background: var(--navy);
   color: white;
   padding: 24px 12px;
   margin: 20px 0;

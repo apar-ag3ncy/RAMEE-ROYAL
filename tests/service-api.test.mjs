@@ -15,12 +15,24 @@ const host = 'wedding.example'
 const origin = 'https://' + host
 const tea = {
   name: 'Tea',
-  price: 90,
+  price: 0,
   category: 'Drinks',
   description: 'One pot',
   photo: 'chai',
   available: true,
 }
+const staples = [
+  ['kurkure', 'Kurkure', 'Snacks'],
+  ['dairymilk', 'Dairy Milk', 'Snacks'],
+  ['bhujia', 'Bhujia', 'Snacks'],
+  ['aampanna', 'Aam Panna', 'Drinks'],
+  ['goodday', 'Good Day', 'Snacks'],
+  ['coffee', 'Coffee', 'Drinks'],
+  ['tictac', 'Tic Tac', 'Snacks'],
+  ['wipes', 'Wet Wipes', 'Essentials'],
+  ['lipbalm', 'Lip Balm', 'Essentials'],
+  ['bandaid', 'Band-Aid', 'Essentials'],
+]
 
 async function request(handler, data, headers = {}, ip = '127.0.0.1') {
   const req = Readable.from(data ? [Buffer.from(JSON.stringify(data))] : [])
@@ -87,13 +99,12 @@ async function setup(t) {
   const guest = f.client()
   const admin = await staff.login()
   assert.equal(admin.role, 'admin')
-  assert.deepEqual(admin.products, [])
   assert.deepEqual(admin.guests, [])
   const added = await staff.send({ action: 'saveGuest', name: 'Guest one', room: 'Suite 42' })
   const info = await guest.login(added.issuedCode.toLowerCase().replaceAll('-', ' '))
   const id = info.guest.id
   const saved = await staff.send({ action: 'saveProduct', product: tea })
-  const product = saved.products[0]
+  const product = saved.products.find((p) => p.name === tea.name)
   const order = {
     action: 'order',
     key: randomUUID(),
@@ -256,16 +267,19 @@ test('guest opt-in, reassignment, session invalidation and staff-only administra
   assert.deepEqual(await staff.send(), { role: null })
 })
 
-test('room delivery is server priced, idempotent and visible only to the placing guest and staff', async (t) => {
+test('room delivery is free, idempotent and visible only to the placing guest and staff', async (t) => {
   const { staff, guest, client, order, id, product } = await setup(t)
   const invite = await staff.send({ action: 'saveGuest', name: 'Roommate', room: 'Suite 42' })
   const roommate = client()
   await roommate.login(invite.issuedCode)
-  const placed = await guest.send({ ...order, guestId: 'someone-else', total: 0 })
+  const placed = await guest.send({ ...order, guestId: 'someone-else', total: 180, fee: 100 })
   const saved = placed.orders[0]
   assert.equal(saved.id, placed.orderId)
   assert.equal(saved.guestId, id)
-  assert.equal(saved.total, 180)
+  assert.equal(saved.total, 0)
+  assert.equal(saved.items[0].price, 0)
+  assert.equal(saved.priority, false)
+  assert.equal(saved.scheduledFor, undefined)
   assert.equal(saved.destination, 'Suite 42')
   assert.equal(saved.status, 'Placed')
   assert.equal((await guest.send(order)).orderId, saved.id)
@@ -274,8 +288,8 @@ test('room delivery is server priced, idempotent and visible only to the placing
   const status = (status) => ({ action: 'status', id: saved.id, status })
   await roommate.send(status('Cancelled'), 404)
   await staff.send({ action: 'saveGuest', id, room: '99', name: 'Guest one' }, 409)
-  await staff.send({ action: 'saveProduct', product: { ...product, price: 700, available: false } })
-  assert.equal((await guest.send()).products.length, 0)
+  await staff.send({ action: 'saveProduct', product: { ...product, available: false } })
+  assert.ok(!(await guest.send()).products.some((p) => p.id === product.id))
   assert.equal((await guest.send(order)).orderId, saved.id)
   assert.deepEqual((await staff.send()).orders, [saved])
   await guest.send(status('Preparing'), 409)
@@ -303,14 +317,116 @@ test('rejects invalid quantities, unassigned rooms, unavailable items and stale 
     await guest.send({ ...order, items }, 400)
   await guest.send({ ...order, room: '99' }, 409)
   await guest.send({ ...order, destination: 'Room 99' }, 400)
-  await guest.send({ ...order, items: [{ ...item, price: 0 }] }, 409)
+  await guest.send({ ...order, items: [{ ...item, price: 90 }] }, 409)
   await guest.send({ ...order, items: [{ ...item, name: 'Changed item' }] }, 409)
   await staff.send({ action: 'saveProduct', product: { ...product, price: -1 } }, 400)
-  await staff.send({ action: 'saveProduct', product: { ...product, price: 100 } })
-  await guest.send(order, 409)
+  await staff.send({ action: 'saveProduct', product: { ...product, price: 100 } }, 400)
+  await staff.send({ action: 'saveProduct', product: { ...tea, price: 100 } }, 400)
+  await staff.send(
+    { action: 'saveProduct', product: { ...product, name: 'Paracetamol', available: true } },
+    400,
+  )
+  assert.deepEqual(
+    (await guest.send()).products.find((p) => p.id === product.id),
+    product,
+  )
   await staff.send({ action: 'saveProduct', product: { ...product, available: false } })
   await guest.send(order, 409)
   assert.equal((await staff.send()).orders.length, 0)
+})
+
+test('each approved item is free, editable, and seeded just once across restarts', async (t) => {
+  const { db, adminSecret, guest, staff } = await setup(t)
+  const products = (await guest.send()).products
+  assert.deepEqual(
+    products.slice(0, -1).map(({ id, name, category }) => [id, name, category]),
+    staples,
+  )
+  for (const p of products.slice(0, -1)) {
+    assert.equal(p.id, p.photo)
+    assert.equal(p.available, true)
+    assert.equal(p.price, 0)
+    await staff.send({ action: 'saveProduct', product: p })
+  }
+  const edited = { ...products[0], name: 'Evening snack', available: false }
+  await staff.send({ action: 'saveProduct', product: edited })
+  const cold = createService({ db, adminSecret })
+  const after = await request(cold, undefined, { cookie: staff.cookie })
+  assert.deepEqual(after.body.products, [edited, ...products.slice(1)])
+  assert.deepEqual((await guest.send()).products, products.slice(1))
+})
+
+test('existing menus become free on startup without changing historical receipts', async (t) => {
+  const { db, handler, adminSecret, guest, staff, order, id, product } = await setup(t)
+  const { orderId } = await guest.send(order)
+  const receipt = order.items.map((item) => ({ ...item, price: 90 }))
+  await db.batch([
+    'DROP TABLE serviceMigrations',
+    { sql: 'DELETE FROM products WHERE id<>?', args: [product.id] },
+    'UPDATE products SET price=90',
+    `INSERT INTO products VALUES ('custom','COFFEE','House blend','Drinks','none',0,0)`,
+    {
+      sql: 'UPDATE orders SET items=?, total=180 WHERE id=?',
+      args: [JSON.stringify(receipt), orderId],
+    },
+  ])
+  const headers = { cookie: guest.cookie, 'x-service-actor': id }
+  const before = await request(handler, undefined, headers)
+  await db.execute('DROP TABLE deliveryRequests')
+  const cold = createService({ db, adminSecret })
+  const migrated = await request(cold, undefined, { ...headers, 'if-none-match': before.etag })
+  assert.equal(migrated.status, 200)
+  assert.notEqual(migrated.etag, before.etag)
+  assert.deepEqual(
+    migrated.body.products.map((p) => p.id),
+    [...staples.map(([key]) => key).filter((key) => key !== 'coffee'), product.id],
+  )
+  assert.equal((await db.execute('SELECT MAX(price) AS price FROM products')).rows[0].price, 0)
+  const admin = await staff.send()
+  assert.equal(admin.products.length, staples.length + 1)
+  assert.equal(admin.products.find((p) => p.id === 'custom').description, 'House blend')
+  assert.equal(migrated.body.orders[0].total, 180)
+  assert.deepEqual(migrated.body.orders[0].items, receipt)
+  const placed = await request(cold, { ...order, key: randomUUID() }, headers)
+  assert.equal(placed.status, 200)
+  const current = (await staff.send()).orders.find((o) => o.id === placed.body.orderId)
+  assert.equal(current.total, 0)
+  assert.deepEqual(current.items, order.items)
+})
+
+test('priority and scheduled requests reach the desk for free and retry exactly once', async (t) => {
+  const { guest, staff, order } = await setup(t)
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  for (const scheduledFor of [null, 'later', now - 1, now, now + 0.5, now + 86_400_001]) {
+    await guest.send({ ...order, scheduledFor }, 400)
+  }
+  await guest.send({ ...order, priority: 'true' }, 400)
+  assert.equal((await staff.send()).orders.length, 0)
+  const scheduled = { ...order, priority: true, scheduledFor: now + 60_000 }
+  const { orderId, orders } = await guest.send(scheduled)
+  assert.equal(orders[0].priority, true)
+  assert.equal(orders[0].scheduledFor, scheduled.scheduledFor)
+  assert.equal(orders[0].total, 0)
+  assert.deepEqual((await staff.send()).orders, orders)
+  await guest.send({ ...scheduled, priority: false }, 409)
+  await guest.send({ ...scheduled, scheduledFor: now + 120_000 }, 409)
+  Date.now.mock.mockImplementation(() => now + 120_000)
+  assert.equal((await guest.send(scheduled)).orderId, orderId)
+  await guest.send({ ...scheduled, key: randomUUID() }, 400)
+  const asap = await guest.send({ ...order, key: randomUUID(), priority: true })
+  assert.equal(asap.orders[0].priority, true)
+  assert.equal(asap.orders[0].scheduledFor, undefined)
+  assert.equal(asap.orders[0].total, 0)
+  const nextDay = await guest.send({
+    ...order,
+    key: randomUUID(),
+    scheduledFor: Date.now() + 86_400_000,
+  })
+  const next = nextDay.orders.find((o) => o.id === nextDay.orderId)
+  assert.equal(next.priority, false)
+  assert.equal(next.scheduledFor, Date.now() + 86_400_000)
+  assert.equal((await staff.send()).orders.length, 3)
 })
 
 test('simultaneous retries create one venue order and cancellation closes it', async (t) => {
@@ -354,7 +470,7 @@ test('conditional polling only skips unchanged responses for a still-authorized 
   assert.equal(progress.body.orders[0].status, 'Preparing')
   await staff.send({ action: 'saveProduct', product: { ...product, available: false } })
   const catalog = await read(guest, progress.etag)
-  assert.deepEqual(catalog.body.products, [])
+  assert.ok(!catalog.body.products.some((p) => p.id === product.id))
   await staff.send({ action: 'revoke', id })
   assert.deepEqual((await read(guest, catalog.etag)).body, { role: null })
   const latest = await read(staff)
