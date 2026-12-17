@@ -1,11 +1,11 @@
 {
-  "name":"Resort Map · Udaipur",
-  "short_name":"Resort Map",
+  "name":"Mahima & Jay · Wedding in Udaipur",
+  "short_name":"Mahima & Jay",
   "start_url":"/",
   "display":"standalone",
   "orientation":"portrait",
-  "background_color":"#13181e",
-  "theme_color":"#13181e",
+  "background_color":"#092649",
+  "theme_color":"#092649",
   "icons":[
     {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
     {"src":"/icon-512.png","sizes":"512x512","type":"image/png"}

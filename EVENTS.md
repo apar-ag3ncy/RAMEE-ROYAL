@@ -1,18 +1,26 @@
-# Guest events
+# Mahima & Jay’s wedding itinerary
 
-The five entries in [public/events.json](public/events.json) are **examples**. Replace them with the hotel's approved schedule before sharing the guide with guests. Set `sample` to `false` after replacing the examples. Changing that flag also removes the sample label from device alerts and calendar exports.
+[The schedule](public/events.json) covers 15–17 February 2027 at Ramee Royal Resort & Spa, Udaipur. The guide keeps all 12 events and six meals in the hosts’ order across the three days. The programme remains available after the wedding.
 
-## Updating the schedule
+## Details awaiting confirmation
 
-1. Edit the JSON file. Give each event a stable `id` made of letters, numbers, hyphens or underscores. Keep it the same for time or description changes so saved reminders follow the update.
-2. Use a map entry's `placeId` and its guest-facing name for `venue`. These fields control the map target and the calendar location.
-3. Set `time` as a 24-hour local Udaipur time in `HH:MM` format. Set `minutes` to the duration, from 1 to 1440. Add `"date": "2027-03-14"` to a one-off entry. An omitted date repeats the event daily. The guide includes upcoming dated entries, today's and tomorrow's daily entries, and any event still running from yesterday.
-4. Run `npm test` and publish the updated `/events.json` alongside the guide. Open pages check for updates every minute and when a guest returns to the page. If the update fails, a page retains its last valid schedule until reloaded. Use an empty `events` array when nothing is scheduled.
+- Confirm the lunch venue for 16 February. The options are Imperial Hall, Grand Ballroom and Banquet.
+- Confirm the exact times of Jay’s Baraat, the wedding welcome, Sangeet, the after-party and checkout.
+- Confirm the order and times of lunch, Varmala and the wedding ceremony. The listed sequence is provisional.
 
-## How guests get reminders
+## Updating the programme
 
-The guide stores selected event IDs and delivery times in that browser. With storage disabled, selections last for the current page visit. No guest location is used or sent by this feature.
+1. Edit [public/events.json](public/events.json). Keep `sample` set to `false`. Use one entry per activity with an explicit `date` in `YYYY-MM-DD` format. Set `kind` to `event` or `meal`. Each `id` must be unique and stable so reminders follow time changes.
+2. Put the name in `title` and any subtitle in `description`. Use an empty string for an absent subtitle.
+3. Use `timeLabel` for the guest-facing time. An exact Udaipur time such as `9:00 AM sharp`, `11:00 AM onwards` or `8:15 PM` enables reminders and calendar downloads. For a flexible time, enter a phrase such as `During Haldi`, `Afternoon` or `To be confirmed`. No clock time or duration will be inferred.
+4. Put the location and arrival details in `venue`. Set `placeId` to an existing [map directory ID](src/places.ts) for a corresponding venue. Leave it empty for an undecided venue or guests’ individual rooms. The map links for the two Baraats and the wedding welcome show the general venue area. Confirm the exact assembly points with the hosts.
+5. Revise the `pending` list in the same JSON file as details are confirmed. An empty list removes the pending confirmations panel from both sections.
+6. Update the relevant schedule checks in [tests/events.test.mjs](tests/events.test.mjs) and run `npm test`. Publish the revised schedule with the guide. Open pages refresh every minute and when guests return. A failed refresh retains the last valid itinerary until the page reloads.
 
-A reminder appears ten minutes before the event, or immediately if the guest opts in less than ten minutes before it begins. A browser with permission can also show a [device notification](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/showNotification). This needs HTTPS or localhost and a browser that supports service worker notifications.
+## Reminders
 
-The page must be running to schedule alerts. Phones can pause background tabs. Guests who may close the page can import the downloaded calendar entry with its ten-minute alert. The phone's calendar settings determine delivery. Imported entries are snapshots and will not automatically update when the schedule changes.
+Fiesta de Haldi and Mahima’s Baraat are the two events with confirmed clock times. Reminders use Indian Standard Time, regardless of the guest’s phone time zone. Guests’ selections stay in their own browsers. If storage is unavailable, selections last for the current visit.
+
+The guide alerts guests ten minutes before a selected event, or immediately if they opt in during the last ten minutes. Compatible browsers with permission can also show device notifications over HTTPS or localhost. The guide must remain open to schedule alerts. A phone may suspend background tabs.
+
+The calendar download contains the confirmed start, venue and a ten-minute alert. It leaves the end time unspecified. The guest’s calendar controls delivery. After a time change, guests must update any previously imported calendar entry.

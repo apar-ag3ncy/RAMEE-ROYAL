@@ -20,6 +20,11 @@
   width: calc(var(--phone-width) - 16px);
   min-width: 0;
 }
+@media (min-width: 621px) and (min-height: 601px) {
+  .scene:has(.walk-test) dialog.planner {
+    width: var(--phone-width);
+  }
+}
 .walk-test {
   width: 100%;
   max-height: 94dvh;

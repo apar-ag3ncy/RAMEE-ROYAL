@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookmarkSimple,
-  CalendarBlank,
   Crosshair,
   MagnifyingGlass,
   PersonSimpleWalk,
@@ -11,17 +10,21 @@ import {
   X,
 } from './icons'
 import { WindRose, Locator } from './Wayfinding'
+import '@fontsource/pinyon-script/latin-400.css'
+import '@fontsource/cormorant-garamond/latin-600.css'
 import './style.css'
+import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
 import { route } from './geo'
 import { desk, places, type Place } from './places'
 import { useEvents } from './events'
-import { Directory, Events, Sheet, Tour } from './Sheets'
+import { Directory, Sheet, Tour } from './Sheets'
+import { Invitation, Sections, Planner, type Section, type Bookmark } from './Wedding'
 
 const panels = {
   directory: 'Explore',
-  events: 'Events',
+  events: 'Wedding itinerary',
   tour: 'Resort tour',
   gps: 'My location',
 }
@@ -56,13 +59,25 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const map = useRef<MapControls>(null)
   const [fallback, setFallback] = useState(false)
   const [night, setNight] = useState(() => afterDark(Date.now()))
-  const [panel, setPanel] = useState<Panel | null>(location.hash === '#events' ? 'events' : null)
+  const [panel, setPanel] = useState<Panel | null>(
+    ['#events', '#meals'].includes(location.hash) ? 'events' : null,
+  )
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
   const [toast, setToast] = useState('')
-  const [seen, setSeen] = useState(read('royal.seen') || '')
+  const [book, setBook] = useState<Bookmark>({
+    section: location.hash === '#meals' ? 'meal' : 'event',
+    reminders: false,
+    offset: 0,
+  })
+  const [returnToBook, setReturnToBook] = useState(false)
+  const openBook = useCallback((section: Section) => {
+    setReturnToBook(false)
+    setBook({ section, reminders: false, offset: 0 })
+    setPanel('events')
+  }, [])
   const timer = useRef(0)
   const notify = useCallback((value: string) => {
     clearTimeout(timer.current)
@@ -71,7 +86,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }, [])
   const events = useEvents(notify)
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
-  const key = events.events[0]?.id
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
   const originKey = origin === 'live' && !gps.fix ? defaultStart : origin
@@ -80,18 +94,19 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const reset = useCallback(() => {
     setActive(undefined)
     setOrigin('')
-    setPanel(null)
+    setPanel(returnToBook ? 'events' : null)
+    setReturnToBook(false)
     // Closing a place already reframes the map. Only the compass resets north.
     if (!active) map.current?.home()
-  }, [active])
+  }, [active, returnToBook])
   useEffect(() => {
-    if (key && panel === 'events') {
-      setSeen(key)
-      save('royal.seen', key)
+    const openEvents = () => openBook('event')
+    const fromHash = () => {
+      if (location.hash === '#events') openBook('event')
+      else if (location.hash === '#meals') openBook('meal')
+      else if (!location.hash) setPanel((panel) => (panel === 'events' ? null : panel))
     }
-  }, [key, panel])
-  useEffect(() => {
-    const openEvents = () => setPanel('events')
+    window.addEventListener('hashchange', fromHash)
     window.addEventListener('open-events', openEvents)
     const refreshLight = () => setNight(afterDark(Date.now()))
     document.addEventListener('visibilitychange', refreshLight)
@@ -101,8 +116,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       document.removeEventListener('visibilitychange', refreshLight)
       clearTimeout(timer.current)
       window.removeEventListener('open-events', openEvents)
+      window.removeEventListener('hashchange', fromHash)
     }
-  }, [])
+  }, [openBook])
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (
@@ -155,6 +171,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     save('royal.saved', JSON.stringify(items))
     notify(items.includes(place.id) ? 'Saved to this phone' : 'Removed from saved places')
   }
+  const scheduled = returnToBook
+    ? events.events.find((e) => e.id === book.itemId && e.placeId === activeKey)
+    : undefined
   const opened = activeKey && saved.includes(activeKey)
   const locate = () => {
     if (gps.fix) map.current?.locate()
@@ -191,10 +210,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         </button>
         {!active && (
           <>
-            <button className="agenda glass" aria-label="Events" onClick={() => setPanel('events')}>
-              <CalendarBlank size={18} /> Events
-              {key && key !== seen && <i />}
-            </button>
+            <Invitation />
+            <Sections open={openBook} />
             {gps.fix && (
               <button className="glass accuracy" onClick={() => setPanel('gps')}>
                 <i />
@@ -233,9 +250,15 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
           <section className="detail" aria-label="Place details">
             <div className="detail-top">
               <div>
-                <small className="eyebrow">{directions ? 'Route preview' : active.category}</small>
+                <small className="eyebrow">
+                  {directions
+                    ? 'Route preview'
+                    : scheduled
+                      ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
+                      : active.category}
+                </small>
                 <h2>{active.name}</h2>
-                {!directions && <small>{active.area}</small>}
+                {!directions && !scheduled && <small>{active.area}</small>}
               </div>
               {!directions && (
                 <button
@@ -306,7 +329,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               </>
             ) : (
               <>
-                <p>{active.about}</p>
+                {scheduled ? (
+                  <p className="venue-note">
+                    <strong>{scheduled.title}</strong>
+                    {scheduled.venue}
+                  </p>
+                ) : (
+                  <p>{active.about}</p>
+                )}
                 <div className="row">
                   <button
                     className="primary"
@@ -318,15 +348,31 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     <PersonSimpleWalk /> View route
                   </button>
                 </div>
-                <small className="disclaimer">Approximate map location</small>
+                <small className="disclaimer">
+                  {scheduled
+                    ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
+                    : 'Approximate map location'}
+                </small>
               </>
             )}
           </section>
         )}
-        {panel && (
+        {panel === 'events' && (
+          <Planner
+            from={book}
+            data={events}
+            close={closePanel}
+            toast={toast}
+            visit={(place, page) => {
+              setBook(page)
+              setReturnToBook(true)
+              select(place)
+            }}
+          />
+        )}
+        {panel && panel !== 'events' && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
             {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
-            {panel === 'events' && <Events data={events} select={select} />}
             {panel === 'tour' && (
               <Tour
                 retry={

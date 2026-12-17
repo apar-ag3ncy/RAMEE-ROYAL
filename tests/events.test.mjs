@@ -3,69 +3,93 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { occurrences, calendarText } from '../src/events.ts'
 
-const sample = JSON.parse(readFileSync(new URL('../public/events.json', import.meta.url), 'utf8'))
-const base = {
-  id: 'music',
-  title: 'Music',
-  description: 'Live set',
-  placeId: 'lawn',
-  venue: 'Aravali Lawn',
-  time: '23:30',
-  minutes: 60,
-}
-const now = Date.parse('2026-12-31T18:45:00Z') // Jan 1 at 00:15 IST
+const feed = JSON.parse(readFileSync(new URL('../public/events.json', import.meta.url), 'utf8'))
+const entries = occurrences(feed)
+const base = feed.events[0]
 
-test('editable schedule validates under the same rules as the app', () => {
-  assert.ok(Array.isArray(occurrences(sample, now)))
-})
-
-test('daily events follow Udaipur dates and include the previous night until the end', () => {
-  const feed = { sample: true, events: [base] }
-  const events = occurrences(feed, now)
-  assert.deepEqual(
-    events.map((e) => e.id),
-    ['sample-music-2026-12-31', 'sample-music-2027-01-01', 'sample-music-2027-01-02'],
-  )
-  assert.equal(events[0].start, Date.parse('2026-12-31T18:00:00Z'))
-  assert.equal(occurrences(feed, events[0].end).length, 2)
-})
-
-test('dated entries appear only once, in chronological order, separate from the sample', () => {
-  const feed = {
-    sample: false,
-    events: [
-      { ...base, date: '2027-03-01' },
-      { ...base, date: '2026-12-31' },
+test('the complete itinerary stays in host order for 15–17 February only', () => {
+  const expected = {
+    '2027-02-15': ['haldi', 'mexican-lunch', 'getting-ready', 'sangeet', 'dinner', 'retire'],
+    '2027-02-16': [
+      'breakfast',
+      'mahima-baraat',
+      'jay-baraat',
+      'lunch',
+      'welcome',
+      'varmala',
+      'pheras',
+      'wedding-dinner',
+      'after-party',
+      'after-after-party',
     ],
+    '2027-02-17': ['farewell-breakfast', 'checkout'],
   }
   assert.deepEqual(
-    occurrences(feed, now).map((e) => e.id),
-    ['live-music-2026-12-31', 'live-music-2027-03-01'],
+    entries.map((e) => [e.date, e.id]),
+    Object.entries(expected).flatMap(([day, ids]) => ids.map((id) => [day, id])),
+  )
+  assert.equal(entries.filter((e) => e.kind === 'event').length, 12)
+  assert.deepEqual(
+    entries.filter((e) => e.kind === 'meal').map((e) => e.id),
+    ['mexican-lunch', 'dinner', 'breakfast', 'lunch', 'wedding-dinner', 'farewell-breakfast'],
   )
 })
 
-test('malformed schedules are rejected before replacing the last good feed', () => {
+test('only Haldi and Mahima’s Baraat have confirmed clock times, interpreted in IST', () => {
+  assert.deepEqual(
+    entries.filter((e) => e.start !== undefined).map((e) => [e.id, e.start, e.timeLabel]),
+    [
+      ['haldi', Date.parse('2027-02-15T05:30:00Z'), '11:00 AM onwards'],
+      ['mahima-baraat', Date.parse('2027-02-16T03:30:00Z'), '9:00 AM sharp'],
+    ],
+  )
+  for (const e of entries.filter((e) => e.start === undefined)) {
+    assert.throws(() => calendarText(e), /confirmed time/)
+  }
+  const lunch = entries.find((e) => e.id === 'lunch')
+  assert.equal(lunch.placeId, '')
+  assert.equal(lunch.venue, 'Imperial Hall / Grand Ballroom / Banquet — To be confirmed')
+  assert.equal(entries.find((e) => e.id === 'jay-baraat').timeLabel, 'To be confirmed')
+  assert.equal(entries.find((e) => e.id === 'mexican-lunch').timeLabel, 'During Haldi')
+})
+
+test('newly confirmed times handle midnight, noon and evening in Udaipur', () => {
+  for (const [timeLabel, utc] of [
+    ['12:00 AM', '2027-02-14T18:30:00Z'],
+    ['12:00 PM', '2027-02-15T06:30:00Z'],
+    ['8:15 PM', '2027-02-15T14:45:00Z'],
+  ]) {
+    const [event] = occurrences({ sample: false, events: [{ ...base, timeLabel }] })
+    assert.equal(event.start, Date.parse(utc))
+  }
+})
+
+test('invalid times, dates, duplicate IDs and sample schedules are rejected', () => {
   for (const bad of [
-    { time: '24:00' },
+    { timeLabel: '24:00' },
+    { timeLabel: '13:00 PM' },
+    { timeLabel: '9:60 AM' },
+    { timeLabel: '' },
     { date: '2027-02-29' },
-    { minutes: 0 },
+    { date: undefined },
+    { kind: 'other' },
     { id: 'bad\nname' },
   ]) {
-    assert.throws(() => occurrences({ sample: true, events: [{ ...base, ...bad }] }, now))
+    assert.throws(() => occurrences({ sample: false, events: [{ ...base, ...bad }] }))
   }
-  assert.throws(() => occurrences({ sample: false, events: [base, base] }, now))
-  assert.throws(() => occurrences({ events: [base] }, now))
+  assert.throws(() => occurrences({ sample: false, events: [base, base] }))
+  assert.throws(() => occurrences({ sample: true, events: [base] }))
 })
 
-test('calendar entry uses UTC, a 10-minute alarm, escaped fields and folded UTF-8', () => {
-  const event = occurrences({ sample: true, events: [base] }, now)[0]
-  event.description = 'Folk, dance; live\n' + 'संगीत'.repeat(10)
-  const ics = calendarText(event)
+test('calendar exports escape UTF-8, include a ten-minute alarm and leave duration open', () => {
+  const description = 'Folk, dance; live\n' + 'संगीत'.repeat(10)
+  const ics = calendarText({ ...entries[0], description })
   for (const line of ics.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75)
   assert.ok(
     ics.replace(/\r\n /g, '').includes('DESCRIPTION:Folk\\, dance\\; live\\n' + 'संगीत'.repeat(10)),
   )
-  assert.ok(ics.includes('SUMMARY:[Sample] Music\r\n'))
-  assert.ok(ics.includes('DTSTART:20261231T180000Z\r\nDTEND:20261231T190000Z'))
+  assert.ok(ics.includes('SUMMARY:Fiesta de Haldi\r\n'))
+  assert.ok(ics.includes('DTSTART:20270215T053000Z\r\n'))
+  assert.doesNotMatch(ics, /DTEND|DURATION/)
   assert.ok(ics.includes('BEGIN:VALARM\r\nTRIGGER:-PT10M'))
 })

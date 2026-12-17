@@ -14,8 +14,12 @@ const types = {
   '.json': 'application/json',
   '.html': 'text/html',
   '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
 }
 let requests = []
@@ -24,7 +28,7 @@ const server = createServer((req, res) => {
   const file = resolve(root, path === '/' ? 'index.html' : '.' + path)
   const ext = extname(file)
   if (!file.startsWith(root + sep) || !types[ext]) return res.writeHead(404).end()
-  const zipped = !types[ext].startsWith('image/')
+  const zipped = !/^(image|font)\//.test(types[ext])
   if (!files.has(file)) {
     try {
       const bytes = readFileSync(file)

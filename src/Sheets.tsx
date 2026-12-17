@@ -1,18 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ArrowUpRight,
-  BellRinging,
-  BellSimple,
-  BookmarkSimple,
-  CalendarPlus,
-  CaretRight,
-  MagnifyingGlass,
-  Phone,
-  Play,
-  X,
-} from './icons'
-import { categories, desk, findPlace, places, type Place, type Category } from './places'
-import { downloadCalendar, type useEvents } from './events'
+import { ArrowUpRight, BookmarkSimple, CaretRight, MagnifyingGlass, Phone, Play, X } from './icons'
+import { categories, desk, places, type Place, type Category } from './places'
 import { VenueIcon } from './Wayfinding'
 
 export function Sheet({
@@ -20,11 +8,13 @@ export function Sheet({
   children,
   close,
   toast,
+  wedding,
 }: {
   title: string
   children: ReactNode
   close: () => void
   toast: string
+  wedding?: { reminders: ReactNode; sections: ReactNode }
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const y = useRef<number | null>(null)
@@ -38,12 +28,16 @@ export function Sheet({
   useLayoutEffect(() => {
     const el = ref.current!
     el.showModal()
-    el.querySelector<HTMLInputElement>('[data-search-focus]')?.focus()
+    const focus =
+      el.querySelector<HTMLElement>('[data-search-focus]') ??
+      el.querySelector<HTMLElement>('#panel-title')
+    focus?.focus({ preventScroll: true })
     return () => el.close()
   }, [])
   return (
     <dialog
       ref={ref}
+      className={wedding ? 'planner' : undefined}
       aria-labelledby="panel-title"
       onCancel={(e) => {
         e.preventDefault()
@@ -72,7 +66,18 @@ export function Sheet({
             y.current = null
           }}
         >
-          <h2 id="panel-title">{title}</h2>
+          {wedding?.reminders}
+          <div className="panel-heading">
+            {wedding && <img src="/wedding/mj.svg" alt="Mahima and Jay" className="monogram" />}
+            <h2 id="panel-title" tabIndex={-1}>
+              {title}
+            </h2>
+            {wedding && (
+              <small>
+                15–17 February 2027 <span>·</span> Udaipur, Rajasthan
+              </small>
+            )}
+          </div>
           <button
             className="soft round"
             onPointerDown={(e) => e.stopPropagation()}
@@ -82,6 +87,7 @@ export function Sheet({
             <X />
           </button>
         </header>
+        {wedding?.sections}
         <div className="sheet-content">{children}</div>
         {toast && (
           <div className="toast" role="status">
@@ -105,7 +111,12 @@ const aliases: Record<string, string> = {
   reception: 'lobby front desk',
   imperial: 'banquet wedding hall',
   games: 'kids',
-  lawn: 'aravalli lawn',
+  lawn: 'aravalli lawn aravali lawns',
+  garden: 'santorini gardens',
+  amangiri: 'upper amangiri garden',
+  radda: 'aradda club',
+  pool: 'poolside',
+  amritam: 'amritam restaurant first floor',
 }
 export function Directory({
   select,
@@ -198,101 +209,6 @@ export function Directory({
       <a className="text-action" href={desk}>
         <Phone /> Call reception
       </a>
-    </>
-  )
-}
-
-export const localTime = (n: number) =>
-  new Date(n).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  })
-const dateKey = (n: number) => new Date(n + 19800000).toISOString().slice(0, 10)
-function dateLabel(t: number) {
-  if (dateKey(t) === dateKey(Date.now())) return 'Today'
-  if (dateKey(t) === dateKey(Date.now() + 86400000)) return 'Tomorrow'
-  return new Date(t).toLocaleDateString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-export function Events({
-  data,
-  select,
-}: {
-  data: ReturnType<typeof useEvents>
-  select: (p: Place) => void
-}) {
-  const [only, setOnly] = useState(false)
-  const list = data.events.filter((e) => !only || data.reminders.includes(e.id))
-  return (
-    <>
-      <p className="note">
-        {data.sample && <strong>Sample schedule · </strong>}Udaipur time (IST). Set a reminder 10
-        minutes before an event. Keep the guide open for alerts, or add the event to your calendar.
-      </p>
-      {data.notificationStatus === 'denied' && (
-        <p className="note">Device notifications are off. You can still get alerts here.</p>
-      )}
-      <div className="categories">
-        <button aria-pressed={!only} onClick={() => setOnly(false)}>
-          All events
-        </button>
-        <button aria-pressed={only} onClick={() => setOnly(true)}>
-          My reminders ({data.reminders.length})
-        </button>
-      </div>
-      {data.error && <p>Couldn’t refresh the programme. Check your connection.</p>}
-      {data.loading ? (
-        <p>Checking the schedule…</p>
-      ) : (
-        !list.length && (
-          <p>
-            {only ? 'No reminders set. Choose an event to get an alert.' : 'No upcoming events.'}
-          </p>
-        )
-      )}
-      {list.map((e) => {
-        const p = findPlace(e.placeId),
-          active = e.start <= Date.now(),
-          subscribed = data.reminders.includes(e.id)
-        return (
-          <article className="event" key={e.id}>
-            <span className="eyebrow">
-              {active ? 'Happening now' : dateLabel(e.start)} · {localTime(e.start)} –{' '}
-              {localTime(e.end)}
-            </span>
-            <h3>{e.title}</h3>
-            {p ? (
-              <button className="venue" onClick={() => select(p)}>
-                <VenueIcon place={p} size={17} />
-                {p.name}
-                <CaretRight size={13} />
-              </button>
-            ) : (
-              <p>{e.venue}</p>
-            )}
-            <p>{e.description}</p>
-            {!active && (
-              <div className="row">
-                <button
-                  className={subscribed ? 'primary' : 'soft'}
-                  aria-pressed={subscribed}
-                  onClick={() => data.toggleReminder(e)}
-                >
-                  {subscribed ? <BellRinging weight="fill" /> : <BellSimple />}
-                  {subscribed ? 'Reminder on' : 'Remind me'}
-                </button>
-                <button className="soft" onClick={() => downloadCalendar(e)}>
-                  <CalendarPlus /> Calendar
-                </button>
-              </div>
-            )}
-          </article>
-        )
-      })}
     </>
   )
 }

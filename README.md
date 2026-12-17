@@ -1,6 +1,6 @@
-# Ramee Royal Udaipur guest map
+# Mahima & Jay · Udaipur wedding guide
 
-A portrait web guide for the resort at 24.4941136° N, 73.654232° E. Larger screens present the phone view. The app uses React, TypeScript and Vite. The main map is a touch-controlled Three.js scene with real-time position, search, pins and routes.
+A mobile guide to Mahima and Jay’s wedding at Ramee Royal Resort & Spa, Udaipur, on 15–17 February 2027. The Events and Meals sections link to a touch-controlled Three.js map of the resort at 24.4941136° N, 73.654232° E. The map supports live location, search, pins and routes. Larger screens present the phone view. The app uses React, TypeScript and Vite.
 
 ## Preview
 
@@ -28,7 +28,8 @@ Run `node tests/udaipur.mjs` with the development server running to test these s
 - Tap a marker or search the directory for any of the 23 entries. Additional labels appear as you zoom in. Bookmark a place in the list or its details, then open **Search the resort** and choose **Saved** to find it again. **View route** shows a suggested outdoor walk in the same 3D scene. Set a starting point or use your live position. The crosshair fits the route above the directions card. Walking times assume roughly 70 metres per minute. The route line starts at the nearest path. A visible gap from the dot means the walk begins away from your current fix.
 - The map switches between day and night automatically at estimated sunrise and sunset in Udaipur. Your camera stays in place. Map motion is enabled and respects the phone’s reduced motion setting. The map has no ambient sound.
 - Tap the play icon at the right of the search field to open **Resort tour**. It includes two films, the official photo gallery and reception contact details. YouTube loads only when you select a film. If the illustrated map appears because 3D could not start, **Retry 3D map** is available here.
-- Use **Events** for the schedule and reminders. The shared JSON feed refreshes each minute. Guests save their own places and reminders in their browser. See [EVENTS.md](EVENTS.md) for publishing and calendar alerts.
+- Open **Events** (`/#events`) for celebrations, breaks and checkout or **Meals** (`/#meals`) for dining. Tap a linked venue to see the general area on the map. Close the place to return to the same point in the schedule. Check exact gathering points with the hosts.
+- The shared schedule refreshes each minute. Guests save places and reminders in their browsers. Confirmed start times support reminders and calendar downloads. See [EVENTS.md](EVENTS.md) for schedule updates and alerts.
 
 ## Graphics and GPS
 
@@ -49,10 +50,12 @@ The current build is a working preview. No venue operator has approved the site 
 1. Walk the main gate, parking, reception, banquet block, lawns, cottages, pool and guest wings with a GPS-enabled phone. Check the marker and route at the top and bottom of the terrace steps. Confirm room assignments, event entrances, accessible walks and any private or closed paths. The placements of the spa, smaller gardens and indoor facilities are estimates. Do not use these paths for emergency routing.
 2. Compare the main buildings and paths with the [reference images](SOURCES.md#visual-references) and on-site measurements. The illustrated fallback exaggerates some features. See [DESIGN.md](DESIGN.md) for the 3D model and the original illustration prompts. Esri World Imagery serves as a reference only. The guest map does not load a satellite layer.
 3. Adjust ground anchors, the coverage polygon and outdoor graph in [src/geo.ts](src/geo.ts). Ground coordinates are pixels in the fixed 1280 × 2048 north-up image. Use `grid(latitude, longitude)` to convert measured locations. Each landmark contains the ground x and y followed by illustrated x and y. The artwork uses 992 × 1586 coordinates. Check matching path bends in `walkTies` after edits. Each [place](src/places.ts) specifies a landmark and the nearest outdoor stop.
-4. Review the links to the resort gallery and films, confirm the guest desk number and replace the sample [events](public/events.json). See [SOURCES.md](SOURCES.md) for property and visual references. Rebuild after source edits.
+4. Review the links to the resort gallery and films, confirm the guest desk number and fill in the remaining [schedule details](public/events.json) with the hosts. See [SOURCES.md](SOURCES.md) for property and visual references. Rebuild after source edits.
 5. Test location and alert permissions on physical iPhones and Android phones at the HTTPS address. Device notifications depend on permission and browser support. The guide needs to remain active for timers. Calendar imports provide a separate reminder if the site closes.
 
 ## Checks
+
+Run `node tests/wedding.mjs` with the production preview running on port 4173 to check the itinerary in WebKit at four screen sizes.
 
 Run `npm test` for GPS registration, perspective projection, label placement, gesture handling, route framing, event validation and calendar generation. With the website running, `node tests/interactions.mjs`, `node tests/phone-checks.mjs` and `node tests/mobile-preview.mjs` exercise the interface in Playwright. They default to Chrome on localhost port 5173. Set `PREVIEW_URL` for another origin, `CHROMIUM` for a browser executable and `WEBKIT` for an optional WebKit runner. Test coordinates and clocks are simulated. Screenshots go to the Mac's temporary folder.
 

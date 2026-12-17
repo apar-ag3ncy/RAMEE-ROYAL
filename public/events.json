@@ -1,50 +1,192 @@
 {
-  "sample": true,
+  "sample": false,
   "events": [
     {
-      "id": "garden-yoga",
-      "title": "Morning yoga",
-      "description": "Start the day with gentle stretches and a guided breathing session on the grass.",
-      "placeId": "garden",
-      "venue": "Santorini Garden",
-      "time": "07:00",
-      "minutes": 45
+      "id": "haldi",
+      "date": "2027-02-15",
+      "kind": "event",
+      "title": "Fiesta de Haldi",
+      "description": "Mexican Haldi",
+      "timeLabel": "11:00 AM onwards",
+      "venue": "Santorini Gardens",
+      "placeId": "garden"
     },
     {
-      "id": "poolside",
-      "title": "Poolside sessions",
-      "description": "Spend a slow afternoon by the water with a live acoustic set.",
-      "placeId": "pool",
-      "venue": "Infinity Pool",
-      "time": "15:30",
-      "minutes": 90
+      "id": "mexican-lunch",
+      "date": "2027-02-15",
+      "kind": "meal",
+      "title": "Mexican Lunch",
+      "description": "",
+      "timeLabel": "During Haldi",
+      "venue": "Santorini Gardens",
+      "placeId": "garden"
     },
     {
-      "id": "folk",
-      "title": "Folk at sunset",
-      "description": "Hear Rajasthani folk songs and watch a Ghoomar performance as the sun sets over the hills.",
-      "placeId": "lawn",
-      "venue": "Aravali Lawn",
-      "time": "17:30",
-      "minutes": 60
+      "id": "getting-ready",
+      "date": "2027-02-15",
+      "kind": "event",
+      "title": "Leisure & Getting Ready",
+      "description": "",
+      "timeLabel": "Afternoon",
+      "venue": "Respective Rooms",
+      "placeId": ""
+    },
+    {
+      "id": "sangeet",
+      "date": "2027-02-15",
+      "kind": "event",
+      "title": "Aina-e-Ishq",
+      "description": "The Shimmer Soirée (Sangeet)",
+      "timeLabel": "Evening",
+      "venue": "Aravali Lawns",
+      "placeId": "lawn"
     },
     {
       "id": "dinner",
-      "title": "A taste of Mewar",
-      "description": "Sample a vegetarian thali with seasonal curries, dal baati churma and local sweets.",
-      "placeId": "tanatan",
-      "venue": "Tanatan",
-      "time": "19:30",
-      "minutes": 120
+      "date": "2027-02-15",
+      "kind": "meal",
+      "title": "Dinner",
+      "description": "",
+      "timeLabel": "Following Sangeet",
+      "venue": "Aravali Lawns",
+      "placeId": "lawn"
     },
     {
-      "id": "dj",
-      "title": "After dark",
-      "description": "Join the DJ on the dance floor for a mix of Bollywood classics and house.",
-      "placeId": "radda",
-      "venue": "R-ADDA",
-      "time": "22:00",
-      "minutes": 105
+      "id": "retire",
+      "date": "2027-02-15",
+      "kind": "event",
+      "title": "Retire for the Night",
+      "description": "",
+      "timeLabel": "Post Dinner",
+      "venue": "Respective Rooms",
+      "placeId": ""
+    },
+    {
+      "id": "breakfast",
+      "date": "2027-02-16",
+      "kind": "meal",
+      "title": "Breakfast",
+      "description": "",
+      "timeLabel": "Early Morning",
+      "venue": "Amritam Restaurant, First Floor",
+      "placeId": "amritam"
+    },
+    {
+      "id": "mahima-baraat",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "Mahima’s Baraat",
+      "description": "",
+      "timeLabel": "9:00 AM sharp",
+      "venue": "Poolside — Starting Point",
+      "placeId": "pool"
+    },
+    {
+      "id": "jay-baraat",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "Jay’s Baraat",
+      "description": "",
+      "timeLabel": "To be confirmed",
+      "venue": "Upper Amangiri Garden — Starting Point",
+      "placeId": "amangiri"
+    },
+    {
+      "id": "lunch",
+      "date": "2027-02-16",
+      "kind": "meal",
+      "title": "Lunch",
+      "description": "",
+      "timeLabel": "Afternoon",
+      "venue": "Imperial Hall / Grand Ballroom / Banquet — To be confirmed",
+      "placeId": ""
+    },
+    {
+      "id": "welcome",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "Wedding Procession & Welcome",
+      "description": "",
+      "timeLabel": "To be confirmed",
+      "venue": "Aravali Lawns Entrance",
+      "placeId": "lawn"
+    },
+    {
+      "id": "varmala",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "Varmala Ceremony",
+      "description": "",
+      "timeLabel": "To be confirmed",
+      "venue": "Aravali Lawns",
+      "placeId": "lawn"
+    },
+    {
+      "id": "pheras",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "Wedding Ceremony, Pheras & Rituals",
+      "description": "",
+      "timeLabel": "To be confirmed",
+      "venue": "Aravali Lawns",
+      "placeId": "lawn"
+    },
+    {
+      "id": "wedding-dinner",
+      "date": "2027-02-16",
+      "kind": "meal",
+      "title": "Wedding Dinner",
+      "description": "",
+      "timeLabel": "Evening",
+      "venue": "Aravali Lawns",
+      "placeId": "lawn"
+    },
+    {
+      "id": "after-party",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "After-Party",
+      "description": "Denim & Bling",
+      "timeLabel": "Late Night",
+      "venue": "Aradda Club",
+      "placeId": "radda"
+    },
+    {
+      "id": "after-after-party",
+      "date": "2027-02-16",
+      "kind": "event",
+      "title": "After-After-Party",
+      "description": "Pajamas & Sleep",
+      "timeLabel": "Post After-Party",
+      "venue": "Respective Rooms",
+      "placeId": ""
+    },
+    {
+      "id": "farewell-breakfast",
+      "date": "2027-02-17",
+      "kind": "meal",
+      "title": "Farewell Breakfast",
+      "description": "",
+      "timeLabel": "Morning",
+      "venue": "Amritam Restaurant, First Floor",
+      "placeId": "amritam"
+    },
+    {
+      "id": "checkout",
+      "date": "2027-02-17",
+      "kind": "event",
+      "title": "Checkout & Departures",
+      "description": "",
+      "timeLabel": "To be confirmed",
+      "venue": "Hotel Reception",
+      "placeId": "reception"
     }
+  ],
+  "pending": [
+    "Exact times for the Sangeet and after-party.",
+    "Jay’s Baraat start time.",
+    "Lunch venue on 16 February.",
+    "Timing and order of lunch, Varmala and the wedding ceremony.",
+    "Checkout time."
   ]
 }

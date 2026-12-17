@@ -56,7 +56,12 @@ try {
       .locator('.north')
       .evaluate((el) => Math.round(new DOMMatrix(getComputedStyle(el).transform).b * 100))
   assert.notEqual(await heading(), 0)
-  assert.equal(await p.locator('.app > button:visible, .controls button:visible').count(), 5)
+  for (const name of ['Reset map, north up', 'Search the resort', 'Resort tour', 'Locate me']) {
+    await p.getByRole('button', { name, exact: true }).waitFor()
+  }
+  for (const name of ['Events', 'Meals']) {
+    await p.locator('.guide-nav').getByRole('button', { name, exact: true }).waitFor()
+  }
   await p.getByRole('button', { name: 'Imperial Hall', exact: true }).waitFor()
   const pinPositions = () =>
     p.locator('.pin').evaluateAll((pins) => pins.map((pin) => pin.style.transform))

@@ -1,61 +1,67 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export interface ResortEvent {
   id: string
+  date: string
+  kind: 'event' | 'meal'
   title: string
   description: string
   placeId: string
   venue: string
-  start: number
-  end: number
-  sample: boolean
-}
-
-interface Entry extends Omit<ResortEvent, 'start' | 'end' | 'sample'> {
-  date?: string
-  time: string
-  minutes: number
+  timeLabel: string
+  start?: number
 }
 
 interface Schedule {
-  sample: boolean
-  events: Entry[]
+  sample: false
+  events: Omit<ResortEvent, 'start'>[]
+  pending?: string[]
 }
 
 const minute = 60_000
-const day = 1440 * minute
 const lead = 10 * minute
-const localDate = (time: number) => new Date(time + 330 * minute).toISOString().slice(0, 10)
 
-// Udaipur uses UTC+05:30 all year. Never interpret a guest's phone timezone as IST.
-export function occurrences(feed: Schedule, now: number): ResortEvent[] {
-  if (typeof feed.sample !== 'boolean' || !Array.isArray(feed.events)) throw Error('Bad schedule')
-  const result: ResortEvent[] = []
+// The hosts’ itinerary is the single source for times. Only exact clock
+// times can trigger reminders. Never assign an hour to a daypart or a TBC.
+function startTime(date: string, label: string) {
+  const midnight = Date.parse(date + 'T00:00:00Z')
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date)
+    throw Error('Bad event date')
+  const clock = /^(0?[1-9]|1[0-2]):([0-5]\d) (AM|PM)(?: sharp| onwards)?$/.exec(label)
+  if (!clock) {
+    if (/[\d:]/.test(label)) throw Error('Bad event time')
+    return undefined
+  }
+  const hour = (Number(clock[1]) % 12) + (clock[3] === 'PM' ? 12 : 0)
+  // Udaipur is UTC+05:30, regardless of the guest's device time zone.
+  return midnight + (hour * 60 + Number(clock[2]) - 330) * minute
+}
+
+// Keep all three days in the hosts' order, even after an event has begun.
+export function occurrences(feed: Schedule): ResortEvent[] {
+  if (feed.sample !== false || !Array.isArray(feed.events)) throw Error('Bad schedule')
+  if (
+    feed.pending !== undefined &&
+    (!Array.isArray(feed.pending) ||
+      !feed.pending.every((item) => typeof item === 'string' && item.trim()))
+  )
+    throw Error('Bad pending details')
   const ids = new Set<string>()
-  const daily = [localDate(now - day), localDate(now), localDate(now + day)]
-  for (const e of feed.events) {
+  return feed.events.map((e) => {
     if (
-      ![e.id, e.title, e.placeId, e.venue, e.description].every(
+      ![e.id, e.date, e.title, e.venue, e.timeLabel].every(
         (s) => typeof s === 'string' && s.trim(),
       ) ||
-      !/^[a-z0-9_-]+$/i.test(e.id) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time) ||
-      !Number.isInteger(e.minutes) ||
-      e.minutes <= 0 ||
-      e.minutes > 1440
+      typeof e.description !== 'string' ||
+      typeof e.placeId !== 'string' ||
+      !/^[a-z0-9][a-z0-9_-]*$/i.test(e.id) ||
+      ids.has(e.id) ||
+      (e.kind !== 'event' && e.kind !== 'meal')
     )
       throw Error('Bad event')
-    for (const date of e.date === undefined ? daily : [e.date]) {
-      const start = Date.parse(`${date}T${e.time}:00+05:30`)
-      const id = `${feed.sample ? 'sample' : 'live'}-${e.id}-${date}`
-      if (!Number.isFinite(start) || localDate(start) !== date || ids.has(id))
-        throw Error('Bad event date or duplicate ID')
-      ids.add(id)
-      const end = start + e.minutes * minute
-      if (end > now) result.push({ ...e, id, start, end, sample: feed.sample })
-    }
-  }
-  return result.sort((a, b) => a.start - b.start)
+    ids.add(e.id)
+    return { ...e, start: startTime(e.date, e.timeLabel) }
+  })
 }
 
 const dateStamp = (time: number) =>
@@ -64,7 +70,6 @@ const dateStamp = (time: number) =>
     .replace(/[-:]/g, '')
     .replace(/\.\d{3}Z$/, 'Z')
 const escapeText = (s: string) => s.replace(/[\\,;]/g, '\\$&').replace(/\r\n?|\n/g, '\\n')
-const titleFor = (event: ResortEvent) => (event.sample ? '[Sample] ' : '') + event.title
 
 // RFC 5545 folds lines at 75 octets, without splitting a UTF-8 code point.
 function fold(line: string) {
@@ -84,18 +89,18 @@ function fold(line: string) {
 }
 
 export function calendarText(event: ResortEvent) {
-  const title = escapeText(titleFor(event))
+  if (event.start === undefined) throw Error('A calendar entry needs a confirmed time')
+  const title = escapeText(event.title)
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Ramee Royal//Guest Guide//EN',
+    'PRODID:-//Mahima and Jay//Wedding Itinerary//EN',
     'BEGIN:VEVENT',
     `UID:${event.id}@ramee-royal.local`,
     `DTSTAMP:${dateStamp(Date.now())}`,
     `DTSTART:${dateStamp(event.start)}`,
-    `DTEND:${dateStamp(event.end)}`,
     `SUMMARY:${title}`,
-    `DESCRIPTION:${escapeText(event.description)}`,
+    `DESCRIPTION:${escapeText([event.description, event.timeLabel + ' IST'].filter(Boolean).join('\n'))}`,
     `LOCATION:${escapeText(event.venue + ', Ramee Royal Resort & Spa, Udaipur')}`,
     'BEGIN:VALARM',
     'TRIGGER:-PT10M',
@@ -111,6 +116,7 @@ export function calendarText(event: ResortEvent) {
 }
 
 export function downloadCalendar(event: ResortEvent) {
+  if (event.start === undefined) return
   const link = document.createElement('a')
   link.href = URL.createObjectURL(
     new Blob([calendarText(event)], { type: 'text/calendar;charset=utf-8' }),
@@ -148,11 +154,11 @@ function permission() {
 }
 
 async function notify(event: ResortEvent, body: string) {
-  if (permission() !== 'granted') return
+  if (event.start === undefined || permission() !== 'granted') return
   try {
     const registration = await navigator.serviceWorker.ready
     if (Date.now() < event.start) {
-      await registration.showNotification(titleFor(event), {
+      await registration.showNotification(event.title, {
         body,
         tag: event.id,
         icon: '/icon-192.png',
@@ -164,7 +170,8 @@ async function notify(event: ResortEvent, body: string) {
 }
 
 export function useEvents(onAlert: (message: string) => void) {
-  const [feed, setFeed] = useState<Schedule>()
+  const [events, setEvents] = useState<ResortEvent[]>()
+  const [pending, setPending] = useState<string[]>([])
   const [error, setError] = useState(false)
   const [now, setNow] = useState(Date.now)
   const [selected, setSelected] = useState(readSelections)
@@ -187,10 +194,11 @@ export function useEvents(onAlert: (message: string) => void) {
           signal: controller.signal,
         })
         if (!response.ok) throw Error()
-        const schedule = await response.json()
-        occurrences(schedule, Date.now()) // Validate before replacing the last good feed.
+        const feed: Schedule = await response.json()
+        const schedule = occurrences(feed)
         if (controller === request) {
-          setFeed(schedule)
+          setEvents(schedule)
+          setPending(feed.pending ?? [])
           setError(false)
         }
       } catch {
@@ -239,7 +247,6 @@ export function useEvents(onAlert: (message: string) => void) {
     }
   }, [])
 
-  const events = useMemo(() => (feed ? occurrences(feed, now) : []), [feed, now])
   function save(next: Selections) {
     setSelected(next)
     try {
@@ -250,18 +257,18 @@ export function useEvents(onAlert: (message: string) => void) {
   }
 
   useEffect(() => {
-    if (!feed) return
+    if (!events) return
     const time = Date.now()
     let wakeAt = time + minute
     const next = { ...selected }
     for (const id of Object.keys(next)) {
-      if (!events.some((event) => event.id === id)) delete next[id]
+      if (!events.some((e) => e.id === id && e.start !== undefined && e.start > time))
+        delete next[id]
     }
     for (const event of events) {
-      if (event.end > time) wakeAt = Math.min(wakeAt, event.end)
-      if (event.start <= time) continue
+      if (event.start === undefined || event.start <= time) continue
       wakeAt = Math.min(wakeAt, event.start)
-      if (!(event.id in next) || next[event.id] === event.start) continue
+      if (!Object.hasOwn(next, event.id) || next[event.id] === event.start) continue
       if (event.start - lead > time) {
         wakeAt = Math.min(wakeAt, event.start - lead)
         continue
@@ -269,20 +276,24 @@ export function useEvents(onAlert: (message: string) => void) {
       next[event.id] = event.start
       const remaining = Math.ceil((event.start - time) / minute)
       const body = `${event.venue} · Starts in ${remaining} min`
-      alert.current(`${titleFor(event)} · ${body}`)
+      alert.current(`${event.title} · ${body}`)
       void notify(event, body)
     }
     if (JSON.stringify(next) !== JSON.stringify(selected)) save(next)
     const timer = window.setTimeout(() => setNow(Date.now()), wakeAt - time)
     return () => clearTimeout(timer)
-  }, [events, selected, feed])
+  }, [events, selected, now])
 
   function toggleReminder(event: ResortEvent) {
     const next = { ...selected }
-    if (event.id in next) {
+    if (Object.hasOwn(next, event.id)) {
       delete next[event.id]
       save(next)
       alert.current('Reminder removed')
+      return
+    }
+    if (event.start === undefined) {
+      alert.current('Reminders will be available when the time is confirmed.')
       return
     }
     if (event.start <= Date.now()) {
@@ -300,9 +311,9 @@ export function useEvents(onAlert: (message: string) => void) {
   }
 
   return {
-    events,
-    sample: feed?.sample ?? false,
-    loading: !feed && !error,
+    events: events ?? [],
+    pending,
+    loading: !events && !error,
     error,
     reminders: Object.keys(selected),
     toggleReminder,
