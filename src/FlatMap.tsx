@@ -10,18 +10,10 @@ import {
   forwardRef,
   type PointerEvent,
 } from 'react'
-import {
-  distance,
-  height,
-  imagery,
-  meterPerPixel,
-  position,
-  project,
-  width,
-  type Point,
-} from './geo'
+import { distance, height, meterPerPixel, position, project, width, type Point } from './geo'
 import { places, type Place } from './places'
-import type { Fix } from './gps'
+import { glide, type Fix } from './walk'
+import { LocationMarker } from './LocationMarker'
 import { MapLife } from './MapLife'
 
 export type MapControls = {
@@ -32,20 +24,14 @@ export type MapControls = {
   tilt?: () => void
 }
 export type MapProps = {
-  motion: boolean
   paused: boolean
   night: boolean
-  aerial: boolean
-  labels: boolean
-  requestSatellite: boolean
-  onReady: () => void
   origin: string
   fitVersion: number
   active?: Place
   track?: Point[]
   fix?: Fix
   select: (place: Place) => void
-  onError: () => void
   onGPS: () => void
 }
 type View = { x: number; y: number; s: number }
@@ -58,28 +44,12 @@ function center(w: number, h: number, p: Point, scale: number, y = h / 2) {
   const s = clamp(scale, Math.max(w / width, h / height), 2.5)
   return bound({ x: w / 2 - p[0] * s, y: y - p[1] * s, s }, w, h)
 }
-function fit(w: number, h: number, aerial: boolean) {
-  return center(w, h, aerial ? [490, 678] : [484, 686], Math.min(w / 632, h / 1460), h * 0.5)
+function fit(w: number, h: number) {
+  return center(w, h, [484, 686], Math.min(w / 632, h / 1460), h * 0.5)
 }
 
 export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
-  {
-    motion,
-    paused,
-    night,
-    aerial,
-    requestSatellite,
-    onReady,
-    labels,
-    active,
-    track,
-    fix,
-    select,
-    onGPS,
-    onError,
-    origin,
-    fitVersion,
-  },
+  { paused, night, active, track, fix, select, onGPS, origin, fitVersion },
   ref,
 ) {
   const frame = useRef<HTMLDivElement>(null)
@@ -104,7 +74,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
   function fly(target: View, duration = 440) {
     cancelAnimationFrame(animation.current)
     const start = camera.current
-    if (!motion || matchMedia('(prefers-reduced-motion: reduce)').matches) return update(target)
+    if (!duration || matchMedia('(prefers-reduced-motion: reduce)').matches) return update(target)
     const time = performance.now()
     const tick = (t: number) => {
       const k = clamp((t - time) / duration, 0, 1)
@@ -131,19 +101,20 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
   }
   function home() {
     follow.current = false
-    fly(fit(w, h, aerial))
+    fly(fit(w, h))
   }
-  function locate() {
+  function locate(duration = 440) {
     if (!fix) return
     follow.current = true
     fly(
       center(
         w,
         h,
-        project(fix.point, aerial),
+        project(fix.point),
         Math.max(0.94, camera.current.s),
         track ? h * 0.38 : h * 0.47,
       ),
+      duration,
     )
   }
   useImperativeHandle(ref, () => ({ home, zoom, locate }))
@@ -163,10 +134,10 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
   useLayoutEffect(() => {
     if (!w) return
     cancelAnimationFrame(animation.current)
-    if (motion && opening.current && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (opening.current && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       update(center(w, h, [498, 585], (1.03 * h) / 844))
-    else update(fit(w, h, aerial))
-  }, [w, h, aerial])
+    else update(fit(w, h))
+  }, [w, h])
   // Reframe on request, keeping a live route steady as the guest moves.
   const routeKey = track ? origin : ''
   useEffect(() => {
@@ -175,18 +146,18 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       if (follow.current && fix) locate()
       else if (opening.current) {
         opening.current = false
-        fly(fit(w, h, aerial), 1240)
+        fly(fit(w, h), 1240)
       } else home()
       return
     }
     follow.current = false
-    const destination = project(position(active.location), aerial)
+    const destination = project(position(active.location))
     if (!track) {
       fly(center(w, h, destination, Math.max(0.95, h / 905), Math.max(136, (h - 275) / 2 + 30)))
       return
     }
-    const points = track.map((p) => project(p, aerial)).concat([destination])
-    if (fix && origin === 'live') points.push(project(fix.point, aerial))
+    const points = track.map((p) => project(p)).concat([destination])
+    if (fix && origin === 'live') points.push(project(fix.point))
     const xs = points.map((p) => p[0]),
       ys = points.map((p) => p[1])
     const left = Math.min(...xs),
@@ -207,12 +178,30 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
         usableHeight / 2 + 12,
       ),
     )
-  }, [w, h, aerial, active?.id, routeKey, fitVersion])
-  useEffect(() => {
-    if (fix && !active && (!lastFix.current || follow.current)) locate()
+  }, [w, h, active?.id, routeKey, fitVersion])
+  useLayoutEffect(() => {
+    if (fix && !active && (!lastFix.current || follow.current))
+      locate(lastFix.current ? fix.duration : 440)
     if (!fix) follow.current = false
     lastFix.current = !!fix
-  }, [fix])
+  }, [fix?.point])
+
+  const [here, setHere] = useState(fix?.point)
+  useLayoutEffect(() => {
+    const from = here
+    if (!from || !fix?.duration || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setHere(fix?.point)
+      return
+    }
+    const start = performance.now()
+    const tick = (t: number) => {
+      const k = (t - start) / fix.duration
+      setHere(glide(from, fix.point, k))
+      if (k < 1) id = requestAnimationFrame(tick)
+    }
+    let id = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(id)
+  }, [fix?.point])
 
   useEffect(() => {
     const el = frame.current!
@@ -287,7 +276,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       const v = inertia.current
       if (pointer.current.size || e.timeStamp - v.at > 66 || Math.hypot(v.x, v.y) < 0.09) return
       const c = camera.current
-      if (motion && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
         fly(bound({ s: c.s, x: c.x + v.x * 133, y: c.y + v.y * 133 }, w, usableHeight), 400)
       return
     }
@@ -301,12 +290,12 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
   }
   const { x, y, s } = view
   const screen = (point: Point): Point => {
-    const [u, v] = project(point, aerial)
+    const [u, v] = project(point)
     return [x + u * s, y + v * s]
   }
-  const user = fix && screen(fix.point)
+  const user = fix && here && screen(here)
   const taken: VisibleLabel[] = []
-  const markers = track ? [] : active ? [active] : labels ? places : []
+  const markers = track ? [] : active ? [active] : places
   const layer = night ? 'night' : 'day'
   // Round only the immediate corner of each bend, preserving the path endpoints.
   const routeLine = track
@@ -348,19 +337,8 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
           fetchPriority="high"
           draggable={false}
         />
-        {!aerial && s > 0.85 && <MapSurface />}
-        {!aerial && <MapLife night={night} paused={paused} />}
-        {requestSatellite && (
-          <img
-            src={imagery}
-            referrerPolicy="no-referrer"
-            className={aerial ? 'sat loaded' : 'sat'}
-            onLoad={onReady}
-            onError={onError}
-            alt=""
-            draggable={false}
-          />
-        )}
+        {s > 0.85 && <MapSurface />}
+        <MapLife night={night} paused={paused} />
       </div>
       {track && (
         <svg className="path" width="100%" height="100%" aria-hidden>
@@ -416,16 +394,12 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
             </button>
           )
         })}
-      {user && fix && (
-        <button
-          className="you"
-          style={{ left: user[0], top: user[1] }}
-          onClick={onGPS}
-          aria-label="Your live location"
-        >
-          <span style={{ width: Math.max(42, (2 * fix.accuracy * s * 0.775) / meterPerPixel) }} />
-          <i />
-        </button>
+      {here && fix && (
+        <LocationMarker
+          fix={fix}
+          onGPS={onGPS}
+          flat={{ here, screen, diameter: (2 * fix.accuracy * s * 0.775) / meterPerPixel }}
+        />
       )}
     </div>
   )

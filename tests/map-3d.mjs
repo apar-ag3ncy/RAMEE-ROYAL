@@ -25,6 +25,10 @@ try {
     if (['error', 'warning'].includes(e.type())) console.log(e.text().slice(0, 250))
   })
   await p.clock.setFixedTime(new Date('2026-12-16T06:45:00Z'))
+  await p.addInitScript(() => {
+    localStorage.setItem('royal.theme', 'Night')
+    localStorage.setItem('guide.motion', 'off')
+  })
   p.setDefaultTimeout(26000)
   const tap = (name) => p.getByRole('button', { name, exact: true }).first().tap()
   const shot = async (name) => {
@@ -34,10 +38,12 @@ try {
     })
     console.log('saved', name)
   }
-  const ready = () => p.locator('.model.loaded .world[data-renderer]').waitFor()
+  const ready = (theme) => p.locator('.' + theme + ' .model.loaded .world[data-renderer]').waitFor()
   const coords = (id) => p.getByRole('button', { name: id, exact: true }).boundingBox()
   await p.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173')
-  await ready()
+  await ready('day')
+  assert.equal(await p.locator('html').getAttribute('data-opening'), 'day')
+  assert.equal(await p.locator('.scene.still').count(), 0)
   console.log(
     'first draw',
     await p.locator('.world').getAttribute('data-renderer'),
@@ -72,10 +78,9 @@ try {
   assert.equal(await p.locator('.pin:visible').count(), 0, 'keep route endpoints clear')
   await tap('End route')
   await tap('Close place')
-  await tap('Map layers')
-  await tap('Night')
-  await tap('Close')
-  await ready()
+  await p.clock.setFixedTime(new Date('2026-12-16T16:45:00Z'))
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await ready('night')
   await shot('night')
   await tap('Locate me')
   await tap('Use my location')

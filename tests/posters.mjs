@@ -9,14 +9,12 @@ try {
     isMobile: true,
     hasTouch: true,
   })
-  await page.clock.setFixedTime(new Date('2026-12-16T06:45:00Z'))
-  await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173/')
   for (const theme of ['day', 'night']) {
-    if (theme === 'night') {
-      for (const name of ['Map layers', 'Night', 'Close'])
-        await page.getByRole('button', { name, exact: true }).tap()
-    }
-    await page.locator('.model.loaded .world[data-renderer]').waitFor()
+    await page.clock.setFixedTime(
+      new Date(theme === 'day' ? '2026-12-16T06:45:00Z' : '2026-12-16T16:45:00Z'),
+    )
+    await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:4173/')
+    await page.locator('.' + theme + ' .model.loaded .world[data-renderer]').waitFor()
     await page.waitForTimeout(400)
     // Record the real opening frame for slower phones while shaders compile.
     const style = await page.addStyleTag({

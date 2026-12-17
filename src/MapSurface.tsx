@@ -1,7 +1,7 @@
 import { memo } from 'react'
 
 // These vectors use the same 992 × 1586 coordinates as the artwork and route
-// anchors. Render only at close range. The satellite layer is left unaltered.
+// anchors. Render only at close range.
 const paths = [
   'M452 331 Q421 425 400 454 Q378 496 425 555 Q458 597 449 670 Q447 702 502 722 Q569 751 635 706 Q703 647 651 583 Q627 564 588 540 Q559 521 574 473 Q590 427 533 429',
   'M565 725 Q601 817 528 861',

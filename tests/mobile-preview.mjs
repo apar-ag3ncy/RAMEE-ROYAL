@@ -26,10 +26,6 @@ try {
   if (process.env.ICONS !== 'only') {
     page.setDefaultTimeout(26000)
     page.on('pageerror', console.error)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:5173')
-    await page.locator('.model.loaded').waitFor()
-    await page.evaluate(() => document.fonts.ready)
     for (const [theme, w, h] of [
       ['Night', 390, 844],
       ['Day', 375, 667],
@@ -39,9 +35,14 @@ try {
       ['Night', 360, 740],
     ]) {
       await page.setViewportSize({ width: w, height: h })
-      await page.evaluate((theme) => localStorage.setItem('royal.theme', theme), theme)
-      await page.reload({ waitUntil: 'networkidle' })
-      await page.locator('.model.loaded').waitFor()
+      await page.clock.setFixedTime(
+        new Date(theme === 'Day' ? '2026-12-16T06:45:00Z' : '2026-12-16T16:45:00Z'),
+      )
+      await page.goto(process.env.PREVIEW_URL || 'http://127.0.0.1:5173', {
+        waitUntil: 'networkidle',
+      })
+      await page.locator('.' + theme.toLowerCase() + ' .model.loaded').waitFor()
+      await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: '/private/tmp/royal-' + theme + w + '.png' })
     }
   }

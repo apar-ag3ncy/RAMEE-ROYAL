@@ -26,12 +26,13 @@ try {
       .getByRole('button', { name, exact: true })
       .first()
       .evaluate((el) => el.click())
-  const ready = async () => {
-    for (let i = 0; i < 240 && !(await p.locator('.model.loaded').count()); i++) {
+  const ready = async (theme) => {
+    const model = p.locator('.' + theme + ' .model.loaded')
+    for (let i = 0; i < 240 && !(await model.count()); i++) {
       await p.clock.fastForward(20)
       await p.waitForTimeout(65)
     }
-    await p.locator('.model.loaded').waitFor()
+    await model.waitFor()
     for (let i = 0; i < 8; i++) await p.clock.fastForward(40)
     console.log(await p.locator('canvas.world').getAttribute('data-renderer'))
   }
@@ -44,7 +45,7 @@ try {
       if (files.length % 25 === 0) console.log(files.length)
     }
   }
-  await ready()
+  await ready('day')
   await record(21)
   await p.keyboard.press('ArrowRight')
   await record(19)
@@ -60,10 +61,8 @@ try {
   await record(28)
   await press('End route')
   await press('Close place')
-  await press('Map layers')
-  await press('Night')
-  await press('Close')
-  await ready()
+  await p.clock.fastForward(10 * 60 * 60 * 1000)
+  await ready('night')
   await record(18)
   await press('Locate me')
   await press('Use my location')

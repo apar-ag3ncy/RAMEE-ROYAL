@@ -6,12 +6,11 @@ import {
   BookmarkSimple,
   CalendarPlus,
   CaretRight,
-  Check,
   MagnifyingGlass,
   Phone,
   Play,
   X,
-} from '@phosphor-icons/react'
+} from './icons'
 import { categories, desk, findPlace, places, type Place, type Category } from './places'
 import { downloadCalendar, type useEvents } from './events'
 import { VenueIcon } from './Wayfinding'
@@ -298,107 +297,15 @@ export function Events({
   )
 }
 
-export type Theme = 'Auto' | 'Day' | 'Night'
-export function Layers({
-  theme,
-  setTheme,
-  aerial,
-  setAerial,
-  labels,
-  setLabels,
-  animate,
-  setAnimate,
-  openFilms,
-  audible,
-  toggleSound,
-  fallback,
-  retry,
-}: {
-  openFilms: () => void
-  audible: boolean
-  toggleSound: () => void
-  fallback: boolean
-  retry: () => void
-  theme: Theme
-  setTheme: (v: Theme) => void
-  aerial: boolean
-  setAerial: (v: boolean) => void
-  animate: boolean
-  setAnimate: (v: boolean) => void
-  labels: boolean
-  setLabels: (v: boolean) => void
-}) {
-  return (
-    <>
-      <div className="styles">
-        {(['Auto', 'Day', 'Night', 'Satellite'] as const).map((name) => {
-          const chosen = aerial ? name === 'Satellite' : theme === name
-          return (
-            <button
-              aria-pressed={chosen}
-              key={name}
-              onClick={() => {
-                setAerial(name === 'Satellite')
-                if (name !== 'Satellite') setTheme(name)
-              }}
-            >
-              <span className={'thumb ' + name}>{chosen && <Check weight="bold" />}</span>
-              {name}
-            </button>
-          )
-        })}
-      </div>
-      <button
-        className="setting"
-        role="switch"
-        aria-checked={labels}
-        onClick={() => setLabels(!labels)}
-      >
-        Place markers <i />
-      </button>
-      <button
-        className="setting"
-        role="switch"
-        aria-checked={animate}
-        onClick={() => setAnimate(!animate)}
-      >
-        Map motion <i />
-      </button>
-      <button className="setting" role="switch" aria-checked={audible} onClick={toggleSound}>
-        Ambient sound <i />
-      </button>
-      {fallback && (
-        <button className="setting" onClick={retry}>
-          Retry 3D map <CaretRight />
-        </button>
-      )}
-      <button className="setting" onClick={openFilms}>
-        Resort films &amp; photos <CaretRight />
-      </button>
-      {!fallback && !aerial && (
-        <p className="note">
-          Drag to move. Use two fingers to pinch, twist the map or slide up and down to tilt it. Tap
-          the compass to reset.
-        </p>
-      )}
-      <p className="note">
-        Auto follows daylight in Udaipur. Satellite needs an internet connection.
-      </p>
-      <p className="note">
-        The resort model, pins and outdoor paths are approximate. Check indoor rooms and event
-        entrances with reception.
-      </p>
-      <a className="text-action" href={desk}>
-        <Phone /> Call reception
-      </a>
-    </>
-  )
-}
-
-export function Tour() {
+export function Tour({ retry }: { retry?: () => void }) {
   const [film, setFilm] = useState('')
   return (
     <>
+      {retry && (
+        <button className="tour-row" onClick={retry}>
+          Retry 3D map <CaretRight />
+        </button>
+      )}
       {!film ? (
         <button className="film" onClick={() => setFilm('IY8sZW0ljGg')}>
           <span>
@@ -409,7 +316,9 @@ export function Tour() {
         <div className="player">
           <iframe
             title="Resort tour"
-            src={'https://www.youtube-nocookie.com/embed/' + film + '?autoplay=1&playsinline=1'}
+            src={
+              'https://www.youtube-nocookie.com/embed/' + film + '?autoplay=1&mute=1&playsinline=1'
+            }
             allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
@@ -418,14 +327,14 @@ export function Tour() {
           </a>
         </div>
       )}
-      <button className="setting" onClick={() => setFilm('IY8sZW0ljGg')}>
+      <button className="tour-row" onClick={() => setFilm('IY8sZW0ljGg')}>
         <Play /> Architect’s tour <CaretRight />
       </button>
-      <button className="setting" onClick={() => setFilm('TjjoulK-07I')}>
+      <button className="tour-row" onClick={() => setFilm('TjjoulK-07I')}>
         <Play /> Guest walkthrough <CaretRight />
       </button>
       <a
-        className="setting"
+        className="tour-row"
         href="https://www.rameehotels.com/ramee-royal-resort-spa-balicha-udaipur-hotels/gallery"
         target="_blank"
         rel="noreferrer"

@@ -1,8 +1,9 @@
 import { labelCenter, type VisibleLabel } from '../labels'
 import type { MapProps } from '../FlatMap'
-import { position } from '../geo'
+import { position, type Point } from '../geo'
+import { orientMarker } from '../LocationMarker'
 import { places } from '../places'
-import { markerHeight, world } from './registration'
+import { groundHeight, markerHeight, world } from './registration'
 import type { MapPose } from './navigation'
 import { line, perspective, type ScreenPoint, type Viewport } from './projection'
 
@@ -38,19 +39,27 @@ export function overlay(frame: HTMLElement) {
       el.setAttribute('cy', String(p.y))
     }
   }
-  return (p: MapPose, v: Viewport, state: MapProps, here?: number[]) => {
+  return (p: MapPose, v: Viewport, state: MapProps, here?: Point) => {
     const screen = perspective(v, p)
     const { w, h } = v
-    const { active, track, labels, fix } = state
+    const { active, track, fix } = state
     if (compass) compass.style.transform = 'rotate(' + p.yaw + 'deg)'
-    const point = here && fix && screen(here[0], here[1])
+    const ground = here && world(here)
+    const level = ground ? groundHeight(...ground) : 0
+    const point = ground && fix && screen(...ground, level)
     const user = fix && frame.querySelector<HTMLButtonElement>('.you')
-    if (user && point && point.depth > 1 && here && fix) {
+    if (user && point && point.depth > 1 && here && ground && fix) {
       placeButton(user, point.x, point.y)
+      orientMarker(user, fix, here, [point.x, point.y], (pt) => {
+        const pos = screen(...world(pt), level)
+        return [pos.x, pos.y]
+      })
       area.setAttribute(
         'd',
         line(
-          ring.map(([x, z]) => screen(here[0] + fix.accuracy * x, here[1] + fix.accuracy * z)),
+          ring.map(([x, z]) =>
+            screen(ground[0] + fix.accuracy * x, ground[1] + fix.accuracy * z, level),
+          ),
           true,
         ),
       )
@@ -59,7 +68,10 @@ export function overlay(frame: HTMLElement) {
       area.removeAttribute('d')
     }
     if (track) {
-      const pts = track.map((pt) => screen(...world(pt), 0.25))
+      const pts = track.map((pt) => {
+        const groundPoint = world(pt)
+        return screen(...groundPoint, groundHeight(...groundPoint) + 0.25)
+      })
       route.setAttribute('d', line(pts))
       routeEnd(ends[0], pts[0])
       routeEnd(ends[1], pts.at(-1))
@@ -72,8 +84,7 @@ export function overlay(frame: HTMLElement) {
       if (
         active
           ? track || place.id !== active.id
-          : !labels ||
-            (place.rank === 1 && p.distance > 225) ||
+          : (place.rank === 1 && p.distance > 225) ||
             (place.rank === 3 && p.distance > 111) ||
             (place.rank === 2 && p.distance > 202)
       ) {

@@ -7,23 +7,21 @@ import {
   MagnifyingGlass,
   PersonSimpleWalk,
   Phone,
-  Stack,
+  TourIcon,
   X,
-} from '@phosphor-icons/react'
+} from './icons'
 import { WindRose, Locator } from './Wayfinding'
-import { makeSoundscape } from './flight/sound'
 import './style.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
 import { route } from './geo'
 import { desk, places, type Place } from './places'
 import { useEvents } from './events'
-import { Directory, Events, Layers, Sheet, Tour, type Theme } from './Sheets'
+import { Directory, Events, Sheet, Tour } from './Sheets'
 
 const panels = {
   directory: 'Explore',
   events: 'Events',
-  layers: 'Map view',
   tour: 'Resort tour',
   gps: 'My location',
 }
@@ -51,38 +49,13 @@ function readSaved(): string[] {
     return []
   }
 }
-// Estimate sunrise and sunset at the resort for automatic artwork selection.
-function afterDark(now: number) {
-  const local = new Date(now + 19800000)
-  const day = Math.ceil((local.getTime() - Date.UTC(local.getUTCFullYear(), 0, 1)) / 86400000)
-  const rad = Math.PI / 180
-  const lat = 24.4941 * rad
-  const decl = -23.44 * rad * Math.cos((2 * Math.PI * (day + 10)) / 365)
-  const half =
-    (4 / rad) *
-    Math.acos(
-      (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl)),
-    )
-  const b = (2 * Math.PI * (day - 81)) / 364
-  const noon =
-    720 + 4 * (82.5 - 73.6542) - (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b))
-  return Math.abs(local.getUTCHours() * 60 + local.getUTCMinutes() - noon) > half
-}
+// Defined in the document head so the very first image already matches the map.
+declare function afterDark(now: number): boolean
 
-function App() {
+function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const map = useRef<MapControls>(null)
   const [fallback, setFallback] = useState(false)
-  const sound = useRef<(() => void) | null>(null)
-  const [audible, setAudible] = useState(false)
-  useEffect(() => () => sound.current?.(), [])
-  const [now, setNow] = useState(Date.now)
-  const [theme, setTheme] = useState<Theme>(() =>
-    read('royal.theme') === 'Day' ? 'Day' : read('royal.theme') === 'Night' ? 'Night' : 'Auto',
-  )
-  const [aerial, setAerial] = useState(false)
-  const [animate, setAnimate] = useState(() => read('guide.motion') !== 'off')
-  const [labels, setLabels] = useState(true)
-  const [satelliteReady, setSatelliteReady] = useState(false)
+  const [night, setNight] = useState(() => afterDark(Date.now()))
   const [panel, setPanel] = useState<Panel | null>(location.hash === '#events' ? 'events' : null)
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
@@ -97,8 +70,7 @@ function App() {
     timer.current = window.setTimeout(() => setToast(''), 4000)
   }, [])
   const events = useEvents(notify)
-  const { gps, start, stop } = useGPS()
-  const night = theme === 'Auto' ? afterDark(now) : theme === 'Night'
+  const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
   const key = events.events[0]?.id
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
@@ -113,9 +85,6 @@ function App() {
     if (!active) map.current?.home()
   }, [active])
   useEffect(() => {
-    save('royal.theme', theme)
-  }, [theme])
-  useEffect(() => {
     if (key && panel === 'events') {
       setSeen(key)
       save('royal.seen', key)
@@ -124,16 +93,26 @@ function App() {
   useEffect(() => {
     const openEvents = () => setPanel('events')
     window.addEventListener('open-events', openEvents)
-    const id = setInterval(() => setNow(Date.now()), 15000)
+    const refreshLight = () => setNight(afterDark(Date.now()))
+    document.addEventListener('visibilitychange', refreshLight)
+    const id = setInterval(refreshLight, 15000)
     return () => {
       clearInterval(id)
+      document.removeEventListener('visibilitychange', refreshLight)
       clearTimeout(timer.current)
       window.removeEventListener('open-events', openEvents)
     }
   }, [])
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (panel || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLSelectElement)
+      if (
+        panel ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLInputElement
+      )
         return
       if (e.key === 'Escape') {
         if (origin) setOrigin('')
@@ -158,7 +137,7 @@ function App() {
     }
     if (!['idle', 'waiting', 'live'].includes(gps.status)) {
       setToast('')
-      setPanel('gps')
+      if (!import.meta.env.DEV || !preview) setPanel('gps')
     }
   }, [gps.status])
   function select(p: Place) {
@@ -181,36 +160,25 @@ function App() {
     if (gps.fix) map.current?.locate()
     else setPanel('gps')
   }
-  const layers = () => setPanel('layers')
   const closePanel = () => {
     if (panel === 'gps' && !gps.fix) stop()
     setPanel(null)
     setToast('')
   }
   return (
-    <div className={'scene ' + (night ? 'night' : 'day') + (animate ? '' : ' still')}>
+    <div className={'scene ' + (night ? 'night' : 'day')}>
       <main className={'app' + (active ? ' selected' : '') + (directions ? ' routing' : '')}>
         <ResortMap
           ref={map}
-          paused={!!panel || !animate}
+          paused={!!panel}
           fallback={fallback}
           onFallback={() => {
             setFallback(true)
             notify('3D unavailable. Showing the illustrated map.')
           }}
-          motion={animate}
           night={night}
-          aerial={aerial && satelliteReady}
-          labels={labels}
           active={active}
           select={select}
-          requestSatellite={aerial}
-          onReady={() => setSatelliteReady(true)}
-          onError={() => {
-            setSatelliteReady(false)
-            setAerial(false)
-            notify('Satellite unavailable. Showing the resort map.')
-          }}
           onGPS={() => setPanel('gps')}
           track={directions?.path}
           origin={originKey}
@@ -243,8 +211,12 @@ function App() {
                   <MagnifyingGlass size={21} />
                   Search the resort
                 </button>
-                <button aria-label="Map layers" className="layers" onClick={layers}>
-                  <Stack size={22} />
+                <button
+                  aria-label="Resort tour"
+                  className="tour-button"
+                  onClick={() => setPanel('tour')}
+                >
+                  <TourIcon size={22} aria-hidden />
                 </button>
               </div>
               <button
@@ -256,17 +228,6 @@ function App() {
               </button>
             </div>
           </>
-        )}
-        {aerial && !satelliteReady && <span className="attribution">Loading satellite…</span>}
-        {aerial && satelliteReady && (
-          <a
-            className="attribution"
-            href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Esri, Vantor, Earthstar Geographics, GIS Community
-          </a>
         )}
         {active && (
           <section className="detail" aria-label="Place details">
@@ -366,52 +327,27 @@ function App() {
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
             {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
             {panel === 'events' && <Events data={events} select={select} />}
-            {panel === 'layers' && (
-              <Layers
-                {...{
-                  theme,
-                  setTheme,
-                  labels,
-                  setLabels,
-                  aerial,
-                  setAerial,
-                  animate,
-                  audible,
-                  fallback,
-                }}
-                toggleSound={() => {
-                  try {
-                    if (sound.current) {
-                      sound.current()
-                      sound.current = null
-                    } else sound.current = makeSoundscape()
-                    setAudible(!!sound.current)
-                  } catch {
-                    notify('Sound unavailable on this phone.')
-                  }
-                }}
-                openFilms={() => setPanel('tour')}
-                retry={() => {
-                  setAerial(false)
-                  setFallback(false)
-                  setPanel(null)
-                }}
-                setAnimate={(v) => {
-                  setAnimate(v)
-                  save('guide.motion', v ? 'on' : 'off')
-                }}
+            {panel === 'tour' && (
+              <Tour
+                retry={
+                  fallback
+                    ? () => {
+                        setFallback(false)
+                        setPanel(null)
+                      }
+                    : undefined
+                }
               />
             )}
-            {panel === 'tour' && <Tour />}
             {panel === 'gps' && (
               <>
                 <div className="message">
                   <Crosshair size={34} />
-                  <p role="status">{gpsText[gps.status]}</p>
+                  <p role="status">
+                    {gpsText[gps.status]}
+                    {gps.fix && ' of ±' + gps.fix.accuracy + ' m.'}
+                  </p>
                 </div>
-                {gps.fix && (
-                  <p>GPS accuracy ±{gps.fix.accuracy} m. Indoor positioning may drift.</p>
-                )}
                 <div className="row">
                   {gps.fix ? (
                     <button
@@ -438,10 +374,7 @@ function App() {
                     {gps.fix ? 'Done' : 'Cancel'}
                   </button>
                 </div>
-                <p className="note">
-                  GPS is private to this phone. Map positions are approximate. Indoor readings may
-                  drift.
-                </p>
+                <p className="note">Your position stays on this phone. GPS can drift indoors.</p>
               </>
             )}
           </Sheet>
@@ -452,7 +385,16 @@ function App() {
           </div>
         )}
       </main>
+      {import.meta.env.DEV && preview && <preview.Controls gps={gps} start={start} />}
     </div>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const root = createRoot(document.getElementById('root')!)
+if (import.meta.hot) import.meta.hot.dispose(() => root.unmount())
+if (
+  import.meta.env.DEV &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+  new URLSearchParams(location.search).get('walk') === 'udaipur'
+) {
+  import('./simulator/Walk').then((preview) => root.render(<App preview={preview} />))
+} else root.render(<App />)

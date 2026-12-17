@@ -1,12 +1,11 @@
+import { W, H, atlasScale, paintSoil, radial, type Soil } from './soil'
 import { canopyGeometry } from './valley'
 import * as THREE from 'three'
 
 // Survey grid shared with the guide. Distances on the canvas use pixels from
 // the north-up reference. Heights and the physical sizes of props use metres.
 type XY = [number, number]
-const m = 0.271711,
-  W = 1280,
-  H = 2048
+const m = 0.271711
 const X = (x: number) => (x - 640) * m
 const Z = (y: number) => (y - 830) * m
 const pi = Math.PI
@@ -42,13 +41,6 @@ function surfaceGrain() {
   ao.repeat.set(32, 51)
   return ao
 }
-function radial(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r)
-  g.addColorStop(0, color)
-  g.addColorStop(1, color.slice(0, 7) + '00')
-  c.fillStyle = g
-  c.fillRect(x - r, y - r, 2 * r, 2 * r)
-}
 function line(c: CanvasRenderingContext2D, p: Path2D, w: number, color: string | CanvasPattern) {
   c.strokeStyle = color
   c.lineWidth = w
@@ -69,6 +61,56 @@ function edge(a: XY, b: XY) {
   p.lineTo(...b)
   return p
 }
+
+// A small local texture keeps the cobalt inlay sharp at close range without
+// increasing the resolution of the entire grounds or loading another image.
+function gardenFountain() {
+  const face = canvas(256, 256)
+  face.translate(128, 128)
+  paint(face, circle(0, 0, 128), '#ece8d9')
+  paint(face, circle(0, 0, 120), '#2871ac')
+  radial(face, 0, 0, 119, '#123d7c')
+  const petal = new Path2D('M0 0C35 -8 41 -21 68 -17Q98 0 68 17C41 21 35 8 0 0Z')
+  const fan = new Path2D('M0 0Q-7 -22 0 -24Q7 -22 0 0Z')
+  for (const radius of [94, 69]) {
+    face.rotate(pi / 12)
+    for (let i = 0; i < 12; i++) {
+      face.rotate(pi / 6)
+      paint(face, circle(radius + 2, 0, 21), '#13447b')
+      paint(face, circle(radius, 0, 20), '#edece4')
+      paint(face, circle(radius, 0, 18), '#1f5080')
+      face.save()
+      face.translate(radius - 9, 0)
+      face.rotate(pi / 2)
+      for (let j = -2; j <= 2; j++) {
+        face.save()
+        face.rotate(j * 0.42)
+        paint(face, fan, '#faf7ed')
+        face.restore()
+      }
+      face.restore()
+    }
+  }
+  paint(face, circle(0, 0, 66), '#1e4a77')
+  for (let i = 0; i < 12; i++) {
+    paint(face, petal, '#e9ecea')
+    face.rotate(pi / 6)
+  }
+  paint(face, circle(0, 0, 3), '#173b5a')
+  // A raised central flower, a shallow basin and a narrow stone lip.
+  const profile = [0.28, 0.28, 0.28, 0.28, 0.28, 0.25, 0.13, 0.08, 0.01]
+  const segments = 60
+  const base = new THREE.RingGeometry(0, 16.5 * m, segments, profile.length - 1)
+  const pos = base.attributes.position
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, profile[Math.floor(i / (segments + 1))])
+  base.computeVertexNormals()
+  const fountain = new THREE.Mesh(base, new THREE.MeshLambertMaterial({ map: texture(face) }))
+  fountain.rotation.x = -pi / 2
+  fountain.position.set(X(512), 0, Z(1331))
+  fountain.receiveShadow = true
+  return fountain
+}
+
 function along(
   points: XY[],
   gap: number,
@@ -132,17 +174,21 @@ export function makeGrounds(
   night: boolean,
   gpuWater: undefined | { material: THREE.Material; clock: { value: number } },
   canopy: THREE.Texture,
+  soil?: Soil,
 ) {
   const group = new THREE.Group()
   group.name = 'Resort landscape'
-  let s = 16337
+  const scale = atlasScale()
+  const c = canvas(W * scale, H * scale)
+  if (soil) {
+    c.drawImage(soil.image, 0, 0)
+  }
+  c.scale(scale, scale)
+  let s = soil?.seed ?? paintSoil(c)
   const rand = () => (s = (Math.imul(1664525, s) + 1013904223) >>> 0) / 4294967296
   const between = (a: number, b: number) => a + rand() * (b - a)
   const pick = <T>(items: T[]) => items[Math.floor(rand() * items.length)]
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  const atlasScale = (memory && memory <= 4) || navigator.hardwareConcurrency <= 4 ? 1 : 1.5
-  const c = canvas(W * atlasScale, H * atlasScale)
-  c.scale(atlasScale, atlasScale)
+
   c.lineJoin = c.lineCap = 'round'
   const emission = night ? canvas(W / 2, H / 2) : canvas(1, 1)
   emission.scale(0.5, 0.5)
@@ -201,23 +247,6 @@ export function makeGrounds(
     emission.restore()
   }
 
-  // Ground cover uses large patches, fine grain and a separate emissive map.
-  c.fillStyle = '#73703b'
-  c.fillRect(0, 0, W, H)
-  for (let i = 0; i < 800; i++)
-    radial(
-      c,
-      rand() * W,
-      rand() * H,
-      between(13, 122),
-      pick(['#335329b4', '#a69a5396', '#b89863b7', '#485631bd']),
-    )
-  for (let i = 0; i < 12000; i++) {
-    const x = rand() * W,
-      y = rand() * H
-    c.fillStyle = pick(['#c0a05c58', '#5d6a373c', '#3a49225c', '#80633b66'])
-    c.fillRect(x, y, between(1, 8), between(1, 5))
-  }
   const campus = new Path2D(
     'M506 332L538 226L728 321L743 390L937 551L968 683L930 993L773 1064L733 1445L620 1442L422 1377L349 1180L260 1110L411 961L565 752L608 449Z',
   )
@@ -369,7 +398,7 @@ export function makeGrounds(
     'M650 575C558 649 564 717 606 788C635 845 578 871 645 925C710 968 845 871 805 792C774 746 749 743 737 666Q722 607 650 575Z',
   )
   const villas = new Path2D(
-    'M629 910C549 927 594 1031 489 1074C424 1094 358 1035 297 1096Q296 1148 382 1155L503 1120Q556 1109 593 944',
+    'M622 914C581 944 591 1014 551 1064Q532 1098 467 1129C401 1167 369 1120 297 1106Q310 1071 361 1062L424 1033',
   )
   const south = new Path2D(
     'M369 1144C431 1182 347 1320 452 1376Q549 1424 629 1424L694 971Q830 997 901 974L891 847L811 844M587 898L601 970L660 996Q694 979 709 942',
@@ -394,12 +423,7 @@ export function makeGrounds(
     line(c, drive, 15, '#eee3d253')
     line(c, drive, 13, tile)
   }
-  line(
-    c,
-    new Path2D('M618 1094L489 1135M543 1265L413 1327M655 898L592 1085L617 1121M538 1003L368 1111'),
-    12,
-    tile,
-  )
+  line(c, new Path2D('M543 1265L413 1327M655 898L608 1066L617 1121'), 12, tile)
   const lawn = new Path2D(
     'M651 600C596 620 589 689 609 743C665 826 593 891 678 915C729 926 829 835 777 794C743 767 730 748 717 699Q706 613 651 600Z',
   )
@@ -447,28 +471,26 @@ export function makeGrounds(
   // Guest-wing forecourt and blue mosaic medallion at Santorini Garden.
   line(c, edge([718, 1014], [649, 1403]), 79, tile)
   line(c, edge([729, 1007], [660, 1416]), 65, '#443a2b9e')
-  for (const [r, fill] of [
-    [21, '#bcaf88'],
-    [18, '#ede9d6'],
-    [15, '#406083'],
-    [13, '#f3e6d2'],
-    [11, '#225397'],
-  ] as const)
-    paint(c, circle(512, 1331, r), fill)
-  c.save()
-  c.translate(512, 1331)
-  const petal = new Path2D('M1 0 Q5 -3.8 10 0 Q5 3.8 1 0Z')
-  for (let i = 0; i < 12; i++) {
-    c.rotate(pi / 6)
-    paint(c, petal, '#f1ede1')
-    paint(c, circle(6, 0, 0.88), '#5193bb')
-    paint(c, circle(16.3, 0, 0.95), '#235b9e')
-    line(c, edge([18, 0], [21, 0]), 0.5, '#fff3db')
+  shadow(512, 1331, 22)
+  group.add(gardenFountain())
+  // The grass rises into five curved white tiers with two blue stair aisles.
+  const arc = 0.12
+  for (let row = 0; row < 5; row++) {
+    const r = 46 + row * 2.65
+    const h = (row + 1) * 0.25
+    for (let section = -6; section <= 6; section++) {
+      const a = -0.38 + section * arc
+      const dx = Math.sin(a),
+        dy = Math.cos(a)
+      const x = 512 + dx * r,
+        y = 1331 + dy * r
+      const width = 2 * (r + 1.36) * m * Math.tan(arc / 2)
+      boxes.build(x, y, h / 2, width, h, 2.7 * m, '#eeeade', a)
+      if (Math.abs(section) === 3) {
+        boxes.build(x - dx * 1.36, y - dy * 1.36, h - 0.11, 1.18, 0.19, 0.04, '#19539a', a)
+      }
+    }
   }
-  paint(c, circle(0, 0, 2.8), '#c6a66e')
-  c.restore()
-  for (let i = 0; i < 4; i++)
-    boxes.build(517 + i * 1.2, 1379 + i * 3, i * 0.24 + 0.12, 22, 0.24, 1.1, '#ebdecb', -0.43)
   glow(512, 1331, 31, '#e9d7be')
 
   const lamp = (x: number, y: number, h = 1.08) => {
@@ -502,10 +524,6 @@ export function makeGrounds(
     [648, 595],
   ]
   const west: XY[] = [
-    [574, 941],
-    [546, 1020],
-    [465, 1075],
-    [399, 1126],
     [377, 1187],
     [398, 1309],
     [422, 1362],
@@ -555,7 +573,7 @@ export function makeGrounds(
     [
       [685, 1017],
       [635, 1125],
-      [614, 1216],
+      [622, 1216],
       [590, 1289],
       [603, 1380],
     ] as XY[],
@@ -595,7 +613,7 @@ export function makeGrounds(
 
   // Tile poolside, its irregular reef pattern and lightly refracting surface.
   const deck = new Path2D(
-    'M418 1159Q496 1080 560 1090Q614 1094 658 1120Q647 1175 620 1223Q561 1284 524 1233Q511 1196 492 1197Q441 1202 418 1159Z',
+    'M479 1142Q537 1113 575 1084Q624 1102 632 1153Q632 1200 608 1237Q563 1260 538 1233Q531 1224 536 1194Q534 1168 514 1177L492 1192Z',
   )
   const poolTile = c.createPattern(pavers.canvas, 'repeat')!
   poolTile.setTransform(new DOMMatrix().rotate(10).scale(0.58, 0.73))
@@ -605,20 +623,26 @@ export function makeGrounds(
     'M628 1069L665 1014L618 1299Q602 1281 582 1260C655 1198 603 1155 628 1069Z',
   )
   paint(c, terrace, poolTile)
+  // The west end wraps around the raised circular lawn. Keep the coping,
+  // water and in-pool lights on the same clockwise curve.
   const outline: XY[] = [
-    [450, 1150],
-    [483, 1136],
-    [530, 1120],
-    [567, 1127],
-    [594, 1159],
-    [600, 1193],
-    [578, 1230],
-    [546, 1233],
-    [531, 1210],
-    [539, 1184],
-    [517, 1168],
-    [487, 1187],
-    [469, 1185],
+    [490, 1146],
+    [507, 1139],
+    [537, 1129],
+    [559, 1131],
+    [581, 1143],
+    [592, 1164],
+    [595, 1192],
+    [588, 1215],
+    [572, 1230],
+    [553, 1230],
+    [543, 1221],
+    [541, 1204],
+    [543, 1190],
+    [535, 1175],
+    [519, 1167],
+    [496, 1182],
+    [500, 1161],
   ]
   const spline = new THREE.CatmullRomCurve3(
     outline.map(([x, y]) => new THREE.Vector3(x, y, 0)),
@@ -734,18 +758,16 @@ export function makeGrounds(
     new THREE.MeshLambertMaterial({ map: texture(fabric), side: THREE.DoubleSide }),
   )
   const lounges: XY[] = [
-    [484, 1126],
-    [506, 1116],
-    [531, 1106],
-    [557, 1108],
-    [584, 1119],
-    [603, 1143],
-    [615, 1173],
-    [613, 1197],
-    [604, 1218],
+    [560, 1118],
+    [579, 1127],
+    [594, 1140],
+    [603, 1158],
+    [607, 1178],
+    [606, 1197],
+    [599, 1218],
   ]
   lounges.forEach(([x, y], i) => {
-    const a = Math.atan2(540 - x, 1176 - y)
+    const a = Math.atan2(549 - x, 1179 - y)
     if (i % 2 === 0) {
       columns.build(x, y, 1.53, 0.1, 3.06, 0.1, '#e2c3a5')
       umbrellas.build(x, y, 2.6, 3.4, 0.89, 3.4, '#fff5da', a)
@@ -977,8 +999,8 @@ export function makeGrounds(
     })
   }
   for (const [x, y] of [
-    [475, 1196],
-    [500, 1196],
+    [475, 1209],
+    [500, 1207],
     [598, 1240],
     [625, 1203],
     [619, 1112],
@@ -986,7 +1008,7 @@ export function makeGrounds(
     [564, 1291],
     [621, 1289],
     [390, 1188],
-    [434, 1126],
+    [430, 1175],
     [630, 587],
     [715, 612],
     [774, 761],
@@ -1061,8 +1083,8 @@ export function makeGrounds(
       [899, 588],
     ],
     [
-      [603, 950],
-      [643, 977],
+      [647, 937],
+      [653, 977],
       [667, 1037],
     ],
     [
@@ -1074,10 +1096,10 @@ export function makeGrounds(
       [529, 1234],
     ],
     [
-      [388, 1057],
-      [432, 1035],
-      [475, 1015],
-      [527, 967],
+      [390, 1034],
+      [428, 1030],
+      [478, 1012],
+      [503, 970],
     ],
     [
       [442, 1248],
@@ -1088,8 +1110,9 @@ export function makeGrounds(
     [
       [655, 1020],
       [640, 1074],
-      [623, 1133],
-      [609, 1199],
+      [626, 1133],
+      [620, 1199],
+      [610, 1228],
       [600, 1276],
       [608, 1365],
     ],
@@ -1121,7 +1144,7 @@ export function makeGrounds(
     [887, 754],
     [837, 791],
     [773, 772],
-    [442, 1151],
+    [439, 1170],
     [488, 1196],
     [528, 1241],
     [571, 1245],

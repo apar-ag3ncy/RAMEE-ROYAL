@@ -4,8 +4,6 @@ export type Point = [number, number]
 export const meterPerPixel = 0.271711
 export const width = 992,
   height = 1586
-export const imagery =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=8198941.402,2813264.826,8199323.587,2813876.322&bboxSR=3857&imageSR=3857&size=1280,2048&format=jpg&f=image'
 export function grid(lat: number, lon: number): Point {
   const r = (lat * Math.PI) / 180
   return [
@@ -66,11 +64,11 @@ const walkTies = [
   [609, 825, 454, 602],
   [575, 726, 415, 490],
   [593, 648, 425, 431],
-  [589, 936, 446, 704],
-  [564, 1031, 423, 797],
-  [544, 1086, 393, 852],
-  [478, 1139, 302, 905],
-  [413, 1145, 213, 907],
+  [602, 944, 446, 704],
+  [577, 1044, 423, 797],
+  [549, 1086, 393, 852],
+  [481, 1131, 302, 905],
+  [413, 1142, 213, 907],
   [382, 1154, 197, 918],
   [398, 1186, 214, 964],
   [395, 1267, 181, 1042],
@@ -86,10 +84,8 @@ const walkTies = [
 const ties = [...Object.values(landmarks), ...walkTies]
 const sx = width / 1280,
   sy = height / 2048
-// Interpolate the local image displacement between ground control points. The
-// satellite layer is a straight Mercator projection without this displacement.
-export function project([x, y]: Point, satellite: boolean): Point {
-  if (satellite) return [x * sx, y * sy]
+// Interpolate the local image displacement between ground control points.
+export function project([x, y]: Point): Point {
   let sum = 0,
     dx = 0,
     dy = 0
@@ -148,11 +144,15 @@ export const nodes: Record<string, Point> = {
   palm: [609, 825],
   westBend: [575, 726],
   northWest: [593, 648],
-  gardenWest: [589, 936],
-  cottage: [564, 1031],
-  spa: [544, 1086],
-  deck: [478, 1139],
-  car: [413, 1145],
+  gardenWest: [602, 944],
+  cottageBend: [599, 982],
+  cottageTurn: [590, 1017],
+  cottage: [577, 1044],
+  terraceSteps: [589, 1052],
+  terraceFoot: [615, 1060],
+  spa: [549, 1086],
+  deck: [481, 1131],
+  car: [413, 1142],
   path: [382, 1154],
   necklace: [398, 1186],
   westPool: [395, 1267],
@@ -167,8 +167,8 @@ export const nodes: Record<string, Point> = {
 }
 const walks = [
   'gate drive turn parking reception west terrace fork hall east bend corner gardenEast south lawn palm westBend northWest terrace',
-  'lawn gardenWest cottage spa deck car path necklace westPool southBend end fountain fountainTurn pool rooms arch steps south',
-  'spa rooms',
+  'lawn gardenWest cottageBend cottageTurn cottage spa deck car path necklace westPool southBend end fountain fountainTurn pool rooms arch steps south',
+  'cottage terraceSteps terraceFoot rooms',
 ]
 const edges = walks.flatMap((walk) => {
   const keys = walk.split(' ')

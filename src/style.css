@@ -8,6 +8,7 @@
   background: #11191a;
   --gold: #eed1a1;
   --location: #177bf1;
+  --halo: #76c0ff;
   --accent: #f1d7ad;
   --text: #fffaf2;
   --paper: #171e20;
@@ -122,9 +123,11 @@ small {
   position: relative;
   background: #082625;
 }
+.opening,
 .scene.day {
   --art: url('/flight/first-day.webp');
 }
+[data-opening='night'] .opening,
 .scene.night {
   --art: url('/flight/first-night.webp');
 }
@@ -211,13 +214,6 @@ small {
 .night .base {
   filter: brightness(0.93) saturate(0.96);
 }
-.sat {
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.sat.loaded {
-  opacity: 1;
-}
 .path {
   fill: none;
   stroke-linecap: round;
@@ -296,39 +292,70 @@ small {
 }
 .you {
   z-index: 1;
-  filter: none;
-}
-.you span,
-.you i,
-.you:before {
-  position: absolute;
+  top: 0;
+  left: 0;
+  transition: none;
   border-radius: 50%;
 }
-.you span {
-  background: #148bff38;
-  border: 1px solid #55a8ff8c;
-  aspect-ratio: 1;
+.accuracy-area,
+.marker-symbol,
+.marker-core,
+.pointer {
+  position: absolute;
   pointer-events: none;
+  border-radius: 50%;
 }
-.you i {
-  background: var(--location);
+.accuracy-area {
+  background: color-mix(in srgb, var(--halo) 19%, transparent);
+  border: 1px solid color-mix(in srgb, var(--halo) 65%, transparent);
+  aspect-ratio: 1;
+}
+.marker-symbol {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+}
+.marker-core {
+  background: linear-gradient(#5fbaff, #086eff 65%, #005aca);
   border: 3px solid white;
-  width: 20px;
-  height: 20px;
-  box-shadow: 0 2px 7px #0009;
+  width: 22px;
+  height: 22px;
+  box-shadow:
+    0 1px 5px #001827ac,
+    0 0 0 5px #8ad0ff40;
 }
-.you:before {
+.pointer {
+  inset: 0;
+  transform: rotate(var(--bearing, 0deg));
+  transition:
+    transform 125ms linear,
+    opacity 200ms;
+}
+[data-moving='false'] .pointer {
+  opacity: 0;
+  transition: opacity 180ms;
+}
+.pointer::before,
+.pointer::after {
   content: '';
-  background: #178aff99;
-  width: 20px;
-  height: 20px;
-  animation: pulse 2.5s ease-out infinite;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
 }
-@keyframes pulse {
-  to {
-    transform: scale(2.8);
-    opacity: 0;
-  }
+.pointer::before {
+  height: 32px;
+  width: 64px;
+  bottom: 76%;
+  background: radial-gradient(ellipse 33px 31px at bottom, #198cff, #26aeff99 58%, #2098ff00 100%);
+  clip-path: polygon(0 0, 100% 0, 65% 100%, 35% 100%);
+}
+.pointer::after {
+  background: white;
+  width: 12px;
+  height: 8px;
+  top: 1px;
+  clip-path: polygon(50% 0, 100% 100%, 50% 80%, 0 100%);
 }
 .row,
 .result,
@@ -411,13 +438,13 @@ small {
   padding-left: 18px;
   gap: 11px;
 }
-.layers {
+.tour-button {
   position: relative;
   width: 55px;
   height: 100%;
   padding-right: 3px;
 }
-.layers::before {
+.tour-button::before {
   content: '';
   height: 22px;
   left: 0;
@@ -436,12 +463,9 @@ small {
   fill: var(--location);
   stroke: var(--location);
 }
-.accuracy,
-.attribution {
+.accuracy {
   position: absolute;
   bottom: calc(var(--safe-b) + 68px);
-}
-.accuracy {
   right: var(--gutter);
   font-size: 12px;
   font-weight: 540;
@@ -454,18 +478,6 @@ small {
   width: 9px;
   border: 1px solid #fff;
   border-radius: 100%;
-}
-.attribution {
-  left: var(--gutter);
-  font-size: 10px;
-  background: #081011cc;
-  padding: 7px 10px;
-  border-radius: 9px;
-  max-width: calc(100% - 2 * var(--gutter) - 130px);
-}
-.selected .attribution {
-  top: var(--safe-t);
-  bottom: auto;
 }
 .toast {
   position: absolute;
@@ -727,7 +739,7 @@ dialog::backdrop {
 }
 .result,
 .event,
-.setting {
+.tour-row {
   border-bottom: 1px solid var(--line);
 }
 .item {
@@ -790,53 +802,7 @@ dialog::backdrop {
 .venue svg {
   font-size: 17px;
 }
-.styles {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 9px;
-  margin: 10px auto 16px;
-}
-.styles button {
-  flex-direction: column;
-  font-size: 13px;
-  font-weight: 600;
-  border-radius: 16px;
-}
-.styles button[aria-pressed='true'] {
-  color: var(--accent);
-}
-.thumb {
-  width: 100%;
-  height: 90px;
-  background: center 34%/220% auto url('/flight/first-day.webp');
-  border-radius: 15px;
-  display: grid;
-  place-items: center;
-}
-.thumb svg {
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--paper);
-  font-size: 26px;
-  padding: 5px;
-}
-.styles [aria-pressed='true'] .thumb {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.Night {
-  background-image: url('/flight/first-night.webp');
-}
-.Auto {
-  background-image:
-    linear-gradient(110deg, transparent 50%, #07172db8 50%), url('/flight/first-day.webp');
-}
-.Satellite {
-  background-image: url('/flight/first-day.webp');
-  background-size: 100%;
-  filter: saturate(0.4) brightness(0.9);
-}
-.setting {
+.tour-row {
   display: flex;
   justify-content: flex-start;
   gap: 10px;
@@ -846,30 +812,8 @@ dialog::backdrop {
   font-weight: 600;
   font-size: 15px;
 }
-.setting > :last-child {
+.tour-row > :last-child {
   margin-left: auto;
-}
-.setting i {
-  width: 46px;
-  border-radius: 20px;
-  background: var(--line);
-  height: 27px;
-  padding: 3px;
-}
-.setting i:before {
-  content: '';
-  display: block;
-  background: var(--paper);
-  width: 21px;
-  height: 21px;
-  border-radius: 100%;
-  transition: transform 0.22s var(--ease);
-}
-.setting[aria-checked='true'] i {
-  background: var(--accent);
-}
-.setting[aria-checked='true'] i:before {
-  transform: translateX(19px);
 }
 .message {
   display: flex;
@@ -943,7 +887,7 @@ dialog::backdrop {
     gap: 8px;
     font-size: 15px;
   }
-  .layers {
+  .tour-button {
     width: 47px;
   }
   .detail h2 {
@@ -1052,18 +996,6 @@ dialog {
 .sheet-content {
   padding-bottom: max(18px, var(--safe-b));
 }
-.setting i:before {
-  background: #faf8f0;
-  box-shadow: 0 1px 4px #0002;
-}
-.setting[aria-checked='true'] i:before {
-  background: var(--paper);
-}
-.still *,
-.still *:before,
-.still *:after {
-  animation: none !important;
-}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .glass,
   .sheet,
@@ -1120,10 +1052,7 @@ dialog {
   display: none;
 }
 .model {
-  background: #203634 url('/flight/first-day.webp') center / cover;
-}
-.night .model {
-  background-image: url('/flight/first-night.webp');
+  background: #203634 var(--art) center / cover;
 }
 .model .ground,
 .model .world {
@@ -1134,7 +1063,7 @@ dialog {
   pointer-events: none;
 }
 .model .world {
-  transition: opacity 0.26s ease;
+  transition: opacity 0.16s ease;
   filter: saturate(0.85) contrast(1.045) brightness(1.01);
 }
 .night .model .world {
@@ -1155,9 +1084,11 @@ dialog {
   display: none;
 }
 .model .uncertainty {
-  fill: #128cff40;
-  stroke: #6cbaffba;
-  stroke-width: 1.3;
+  fill: var(--halo);
+  fill-opacity: 0.2;
+  stroke: var(--halo);
+  stroke-opacity: 0.76;
+  stroke-width: 1.25;
 }
 .model.preparing .pin,
 .model.preparing .you,
@@ -1169,26 +1100,30 @@ dialog {
 .map-loading {
   position: absolute;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  bottom: calc(var(--safe-b) + 72px);
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 13px 17px;
-  font-size: 14px;
-  font-weight: 600;
+  gap: 7px;
+  padding: 9px 13px;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
-  border-radius: 27px;
   pointer-events: none;
 }
-.model.preparing::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: #0c16230f;
+@media (prefers-reduced-motion: no-preference) {
+  .map-loading {
+    animation: waiting 150ms ease-out 1.4s backwards;
+  }
+  @keyframes waiting {
+    from {
+      opacity: 0;
+    }
+  }
 }
-.model .map-loading .spinner {
-  animation: spin 1s linear infinite;
+.map-loading .spinner {
+  width: 14px;
+  height: 14px;
 }
 .model .path {
   pointer-events: none;

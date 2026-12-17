@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { makeBuildings } from './buildings'
 import { makeGrounds } from './grounds'
-import { setupRenderer } from './renderer'
+import type { Soil } from './soil'
+import type { Driver } from './renderer'
 import { environment } from './valley'
 import type { MapPose } from './navigation'
 import type { Viewport } from './projection'
@@ -42,8 +43,10 @@ export async function createWorld(
   signal: AbortSignal,
   broken: () => void,
   current: () => { pose: MapPose; view: Viewport; elapsed: number },
+  driver: Driver,
+  soil?: Promise<Soil | undefined>,
 ) {
-  const { renderer, gpuWater, gpuSky, backend } = await setupRenderer(canvas, night, signal)
+  const { renderer, gpuWater, gpuSky, backend } = driver
   if (signal.aborted) {
     renderer.dispose()
     return
@@ -104,13 +107,17 @@ export async function createWorld(
     scene.add(sun, ambient)
     scene.fog = new T.Fog(night ? 0x233842 : 0xbac9cc, 160, night ? 1630 : 1780)
 
-    const { updateValley, leaves } = await environment(scene, night, gpuSky)
-    if (disposed) {
-      clearScene(scene)
-      return
-    }
-    const grounds = makeGrounds(night, gpuWater, leaves)
-    scene.add(grounds.group, makeBuildings(night))
+    const { updateValley, leaves, ready } = environment(scene, night, gpuSky)
+    // Give pending taps a turn before each CPU-intensive step.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    if (disposed) return
+    const buildings = makeBuildings(night)
+    const base = await soil
+    if (disposed) return
+    const grounds = makeGrounds(night, gpuWater, leaves, base)
+    scene.add(grounds.group, buildings)
+    if (!(await ready)) throw new Error('Landscape textures unavailable')
+    if (disposed) return
     let width = 0,
       height = 0,
       density = 0,
@@ -155,9 +162,8 @@ export async function createWorld(
         lost()
       }
     }
-    prepare(current())
-    if (device) await renderer.compileAsync(scene, camera)
-    if (disposed) return
+    // The first render creates the required pipelines, including shadow passes.
+    // Wait for its GPU work before revealing the canvas.
     draw()
     if (device) {
       await device.queue.onSubmittedWorkDone()

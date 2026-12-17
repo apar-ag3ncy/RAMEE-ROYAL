@@ -10,16 +10,74 @@
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Resort Map" />
-    <link rel="preload" href="/flight/aravalli-sky.webp" as="image" crossorigin="anonymous" />
-    <link rel="preload" href="/flight/scrub.webp" as="image" crossorigin="anonymous" />
-    <link rel="preload" href="/flight/neem.webp" as="image" crossorigin="anonymous" />
+    <script>
+      // Estimate sunrise and sunset at the resort for automatic artwork selection.
+      function afterDark(now) {
+        const local = new Date(now + 19800000)
+        const day = Math.ceil((local.getTime() - Date.UTC(local.getUTCFullYear(), 0, 1)) / 86400000)
+        const rad = Math.PI / 180
+        const lat = 24.4941 * rad
+        const decl = -23.44 * rad * Math.cos((2 * Math.PI * (day + 10)) / 365)
+        const half =
+          (4 / rad) *
+          Math.acos(
+            (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(decl)) /
+              (Math.cos(lat) * Math.cos(decl)),
+          )
+        const b = (2 * Math.PI * (day - 81)) / 364
+        const noon =
+          720 +
+          4 * (82.5 - 73.6542) -
+          (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b))
+        return Math.abs(local.getUTCHours() * 60 + local.getUTCMinutes() - noon) > half
+      }
+      // Request only the matching full-size opening frame, before React or Three.
+      {
+        const theme = afterDark(Date.now()) ? 'night' : 'day'
+        document.documentElement.dataset.opening = theme
+        const frame = document.createElement('link')
+        frame.rel = 'preload'
+        frame.as = 'image'
+        frame.fetchPriority = 'high'
+        frame.href = '/flight/first-' + theme + '.webp'
+        document.head.appendChild(frame)
+      }
+    </script>
+    <link
+      rel="preload"
+      href="/flight/aravalli-sky.webp"
+      as="image"
+      fetchpriority="low"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/flight/scrub.webp"
+      as="image"
+      fetchpriority="low"
+      crossorigin="anonymous"
+    />
+    <link
+      rel="preload"
+      href="/flight/neem.webp"
+      as="image"
+      fetchpriority="low"
+      crossorigin="anonymous"
+    />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="icon" href="/navigation.svg" type="image/svg+xml" />
     <title>Resort Map · Udaipur</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="scene opening" aria-hidden="true">
+        <div class="app">
+          <div class="terrain model"></div>
+          <div class="shade"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -175,8 +175,8 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
       orbit = e.button === 2 || e.shiftKey
       onButton = !!button
       if (onButton || orbit) lastTap = undefined
-      options.onGesture?.()
     } else {
+      options.onGesture?.()
       dragged = true
       start = { ...pair(), pose, tilt: false }
       lastTap = undefined
@@ -208,6 +208,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     if (!before) return
     const next = point(e)
     if (!dragged && gap(before, next) < 4) return
+    if (!dragged) options.onGesture?.()
     dragged = true
     lastTap = undefined
     pointers.set(e.pointerId, next)
@@ -250,6 +251,7 @@ export function createNavigation(surface: HTMLElement, initial: MapPose, options
     if (e.type === 'pointerup' && !orbit && !onButton && e.timeStamp - prev.time < 350) {
       const tap = point(e)
       if (lastTap && tap.time - lastTap.time < 320 && gap(lastTap, tap) < 32) {
+          options.onGesture?.()
         zoom(1.8, tap)
         lastTap = undefined
       } else lastTap = tap

@@ -6,9 +6,8 @@ test('supplied pin and key anchors project correctly', () => {
   const p = grid(24.4941136, 73.654232)
   assert.ok(distance(p, [704, 474.515]) < 0.1 && inside(p))
   for (const [x, y, a, b] of Object.values(landmarks)) {
-    assert.ok(distance(project([x, y], false), [a, b]) < 0.01)
+    assert.ok(distance(project([x, y]), [a, b]) < 0.01)
   }
-  assert.ok(distance(project([640, 1024], true), [496, 793]) < 0.01)
 })
 test('coverage excludes other locations', () => {
   assert.equal(inside(grid(19.08, 72.88)), false)

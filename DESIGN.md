@@ -1,14 +1,20 @@
 # Interactive 3D resort map
 
-The map opens across the resort pool with the guest wing to the right and the courtyard ahead. The upper corners hold a compass and Events. Search, map layers and location sit within thumb reach. Pan, zoom, tilt and rotate work directly on the scene. A compass tap restores north up.
+The map opens across the resort pool with the guest wing to the right and the courtyard ahead. The upper corners hold a compass and Events. Search, Resort tour and Locate me sit within thumb reach. Pan, zoom, tilt and rotate work directly on the scene. A compass tap restores north up.
 
 The controls use smoked glass over charcoal #171E20. Warm ivory text and champagne line icons pick up the colors of the stone, brass and evening lights. Blue #177BF1 identifies the guest’s live position. A fine leader connects each name to its landmark. The map shifts or hides secondary labels to keep the guest’s dot visible. A route preview clears the labels and keeps the name in the panel below the walk.
 
 The font stack starts with the [Apple system font](https://developer.apple.com/fonts/) on Apple devices and uses the local system face elsewhere. No Apple fonts are bundled. The glass effect uses CSS. The heading and controls stay outside the 3D scene so zooming does not scale their touch areas.
 
-The opening screen uses a live Three.js scene. Ground paths, the accuracy area, live location and venue pins use the same perspective as the camera. Touch gestures change that camera directly. The controls stay at screen scale. The [day](public/flight/first-day.webp) and [night](public/flight/first-night.webp) loading images are stills captured from the 3D scene.
+The [day](public/flight/first-day.webp) and [night](public/flight/first-night.webp) loading images are stills captured from the Three.js scene. The first image and the live map follow estimated sunrise and sunset in Udaipur. The app checks the light every 15 seconds and when the page changes visibility. Camera transitions and ambient movement respect the device’s reduced motion preference. The map is silent. The play icon opens Resort tour, where selecting a film requests muted playback.
 
-The [illustrations](#cinematic-map-and-flight-revision) are retained for devices without WebGPU or WebGL 2. Extra paving lines, rooftop panels and tile details appear on the fallback illustrations at close zoom. The satellite layer retains its source imagery.
+Devices without a working WebGPU or WebGL 2 renderer use the [illustrated fallback](#cinematic-map-and-flight-revision). Extra paving lines, rooftop panels and tile details appear at close zoom. Satellite imagery serves only as a geographic reference.
+
+## Pool and cottage terrace
+
+The [building model](src/flight/buildings.ts) traces four separate cottage roof outlines around the pool. The curved white fronts include recessed balconies, blue window frames and stone courtyards with arched blue gates. A railing follows the top of the stone retaining wall. The [reference photographs](SOURCES.md#visual-references) show the cottages from above and from the pool deck.
+
+The terrace and the [map registration](src/flight/registration.ts) share one outline. The model estimates a rise of 4.3 metres above the surrounding ground. The projected position and route use a gradual height change near the edge to avoid a sudden jump as a guest approaches the steps. The height and footprint need on-site verification.
 
 ## First map studies
 

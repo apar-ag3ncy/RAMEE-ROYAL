@@ -37,7 +37,7 @@ export function altitude(x: number, z: number) {
 
 // Clip the highway directly out of the same triangles as the hillside.
 // An independently sampled strip can dip through ridges or span hollows.
-function highwaySurface(ground: T.PlaneGeometry) {
+function highwaySurface(ground: T.BufferGeometry) {
   const p = ground.attributes.position
   const faces = ground.index!.array
   const point = (i: number) => new T.Vector3().fromBufferAttribute(p, i)
@@ -53,7 +53,7 @@ function highwaySurface(ground: T.PlaneGeometry) {
     let da = 15.5 - centre(a.x, a.z) * side
     for (const b of polygon) {
       const db = 15.5 - centre(b.x, b.z) * side
-      if ((da < 0) !== (db < 0)) result.push(a.clone().lerp(b, da / (da - db)))
+      if (da < 0 !== db < 0) result.push(a.clone().lerp(b, da / (da - db)))
       if (db >= 0) result.push(b)
       a = b
       da = db
@@ -82,13 +82,18 @@ function highwaySurface(ground: T.PlaneGeometry) {
   return road
 }
 
-export async function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory) {
-  const loader = new T.TextureLoader()
-  const [air, scrub, leaves] = await Promise.all([
-    loader.loadAsync('/flight/aravalli-sky.webp'),
-    loader.loadAsync('/flight/scrub.webp'),
-    loader.loadAsync('/flight/neem.webp'),
-  ])
+export function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFactory) {
+  // TextureLoader returns the texture handle immediately. Build all the
+  // geometry while image data arrives, then gate the first draw on all three.
+  const manager = new T.LoadingManager()
+  const ready = new Promise<boolean>((resolve) => {
+    manager.onLoad = () => resolve(true)
+    manager.onError = () => resolve(false)
+  })
+  const loader = new T.TextureLoader(manager)
+  const air = loader.load('/flight/aravalli-sky.webp')
+  const scrub = loader.load('/flight/scrub.webp')
+  const leaves = loader.load('/flight/neem.webp')
   air.colorSpace = scrub.colorSpace = T.SRGBColorSpace
   air.wrapS = T.MirroredRepeatWrapping
   scrub.wrapS = scrub.wrapT = T.MirroredRepeatWrapping
@@ -137,24 +142,44 @@ export async function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFa
   // overhead views. The sky still renders before the transparent passes.
   sky.renderOrder = 2
   scene.add(sky)
-  const ground = new T.PlaneGeometry(2, 2, 176, 176)
-  ground.rotateX(-Math.PI / 2)
-  const p = ground.attributes.position
-  const uv = ground.attributes.uv
-  const shades = []
-  function coord(t: number) {
+  // Build the bent grid directly in its final buffers. Preserve PlaneGeometry's
+  // float32 input coordinates and winding for the highway and tree roots.
+  const segments = 176
+  const stride = segments + 1
+  const vertices = stride * stride
+  const ground = new T.BufferGeometry()
+  const p = new T.Float32BufferAttribute(vertices * 3, 3)
+  const uv = new T.Float32BufferAttribute(vertices * 2, 2)
+  const shades = new T.Float32BufferAttribute(vertices * 3, 3)
+  const faces = new T.Uint16BufferAttribute(segments * segments * 6, 1)
+  const axis = Array.from({ length: stride }, (_, i) => {
+    const t = Math.fround(i * (2 / segments) - 1)
     return t * (360 + Math.pow(t, 4) * 2920)
+  })
+  let k = 0
+  for (let row = 0; row < stride; row++) {
+    const z = axis[row]
+    for (let col = 0; col < stride; col++) {
+      const x = axis[col]
+      const i = row * stride + col
+      p.setXYZ(i, x, altitude(x, z), z)
+      uv.setXY(i, x / 248 + 0.074 * noise(x / 86, z / 97), z / 248 + 0.082 * noise(z / 79, x / 85))
+      const patch = noise(x / 126, z / 106) * 0.38 + noise(x / 34, z / 34) * 0.24
+      shades.setXYZ(i, 0.63 + patch, 0.69 + patch, 0.61 + patch)
+      if (row === segments || col === segments) continue
+      faces.array[k++] = i
+      faces.array[k++] = i + stride
+      faces.array[k++] = i + 1
+      faces.array[k++] = i + stride
+      faces.array[k++] = i + stride + 1
+      faces.array[k++] = i + 1
+    }
   }
-  for (let i = 0; i < p.count; i++) {
-    const x = coord(p.getX(i)),
-      z = coord(p.getZ(i)),
-      y = altitude(x, z)
-    p.setXYZ(i, x, y, z)
-    uv.setXY(i, x / 248 + 0.074 * noise(x / 86, z / 97), z / 248 + 0.082 * noise(z / 79, x / 85))
-    const patch = noise(x / 126, z / 106) * 0.38 + noise(x / 34, z / 34) * 0.24
-    shades.push(0.63 + patch, 0.69 + patch, 0.61 + patch)
-  }
-  ground.setAttribute('color', new T.Float32BufferAttribute(shades, 3))
+  ground.setIndex(faces)
+  ground.setAttribute('position', p)
+  ground.setAttribute('normal', new T.Float32BufferAttribute(vertices * 3, 3))
+  ground.setAttribute('uv', uv)
+  ground.setAttribute('color', shades)
   ground.computeVertexNormals()
   const rock = new T.Mesh(ground, new T.MeshLambertMaterial({ map: scrub, vertexColors: true }))
   rock.receiveShadow = true
@@ -185,7 +210,6 @@ export async function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFa
   const crown = canopyGeometry()
   const foliage = new T.MeshLambertMaterial({ map: leaves, alphaTest: 0.3, side: T.DoubleSide })
   // Match roots to the rendered triangle, even on the coarse outer ridges.
-  const stride = ground.parameters.widthSegments + 1
   function cell(value: number) {
     let lo = 0,
       hi = stride - 1
@@ -275,7 +299,7 @@ export async function environment(scene: T.Scene, night: boolean, gpuSky?: SkyFa
       ),
     )
   }
-  return { updateValley: soaringBirds(scene), leaves }
+  return { updateValley: soaringBirds(scene), leaves, ready }
 }
 
 // A few birds circle on a thermal, banking into the turn. One draw call for all wings.

@@ -1,17 +1,22 @@
 import { MapLabel } from './Wayfinding'
+import { LocationMarker } from './LocationMarker'
 import {
   forwardRef,
+  lazy,
+  Suspense,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
-import { FlatMap, type MapProps, type MapControls } from './FlatMap'
-import { imagery } from './geo'
+import type { MapProps, MapControls } from './FlatMap'
+import { startWorld } from './flight/start'
 import { places } from './places'
 import { mapController } from './flight/controller'
 export type { MapControls } from './FlatMap'
+
+const FlatMap = lazy(() => import('./FlatMap').then(({ FlatMap }) => ({ default: FlatMap })))
 
 type Props = MapProps & { fallback: boolean; onFallback: () => void }
 
@@ -50,10 +55,8 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
     }
     // A fresh canvas is required to change GPU backends.
     timeout = window.setTimeout(broken, 18000)
-    import('./flight/engine')
-      .then(async ({ createWorld }) => {
-        if (request.signal.aborted) return
-        const model = await createWorld(result, props.night, request.signal, broken, map.current)
+    startWorld(result, props.night, request.signal, broken, map.current)
+      .then((model) => {
         if (!model || request.signal.aborted || failed) return
         clearTimeout(timeout)
         result.dataset.renderer = model.backend
@@ -115,31 +118,18 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
           <MapLabel place={p} />
         </button>
       ))}
-      {props.fix && (
-        <button className="you" onClick={props.onGPS} aria-label="Your live location">
-          <i />
-        </button>
-      )}
+      {props.fix && <LocationMarker fix={props.fix} onGPS={props.onGPS} />}
     </div>
   )
 })
 
 export const ResortMap = forwardRef<MapControls, Props>(function ResortMap(props, ref) {
   // Keep the map usable on phones that cannot create either GPU context.
-  if (props.fallback || props.aerial) return <FlatMap {...props} ref={ref} />
-  return (
-    <>
-      <WorldMap {...props} ref={ref} />
-      {props.requestSatellite && (
-        <img
-          hidden
-          src={imagery}
-          referrerPolicy="no-referrer"
-          onLoad={props.onReady}
-          onError={props.onError}
-          alt=""
-        />
-      )}
-    </>
-  )
+  if (props.fallback)
+    return (
+      <Suspense fallback={<div className="terrain model" />}>
+        <FlatMap {...props} ref={ref} />
+      </Suspense>
+    )
+  return <WorldMap {...props} ref={ref} />
 })

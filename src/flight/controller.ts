@@ -1,6 +1,7 @@
 import type { MapProps } from '../FlatMap'
 import { position, type Point } from '../geo'
-import { world } from './registration'
+import { glide } from '../walk'
+import { groundHeight, world } from './registration'
 import { createNavigation } from './navigation'
 import { frameRoute, overview, perspective, type Viewport } from './projection'
 import { overlay } from './overlay'
@@ -10,7 +11,7 @@ type Model = NonNullable<Awaited<ReturnType<typeof createWorld>>>
 const focusAngles: Record<string, number> = {
   lobby: 212,
   hall: 295,
-  cottages: 137,
+  cottages: 31,
   wing: 296,
   pool: 284,
   fountain: 324,
@@ -25,7 +26,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
   const paint = overlay(surface)
   let state = initial,
     model: Model | undefined
-  const reduced = () => !state.motion || media.matches
+  const reduced = () => media.matches
   let northUp = false
   let disposed = false,
     following = false,
@@ -34,9 +35,11 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     raf = 0,
     timer = 0,
     last = 0,
+    lastDraw = 0,
     elapsed = 0,
     settle = 0
   let here: Point | undefined, destination: Point | undefined
+  let step: { from: Point; start: number; duration: number } | undefined
   let prevPose = '',
     lastGesture = 0
   let slowFrames = 0,
@@ -88,19 +91,21 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
       slowFrames = dt > 0.145 ? slowFrames + 1 : 0
       constrained = slowFrames >= 3
     }
-    const ambient = !constrained && !state.paused && !reduced() && !!model
-    if (ambient) elapsed += Math.min(0.09, dt)
+    // Drop the idle frame rate on slow GPUs without disabling ambient motion.
+    const interval = constrained ? 100 : 48
+    const ambient = !state.paused && !reduced() && !!model
+    if (ambient) elapsed += Math.min(constrained ? 0.14 : 0.09, dt)
     const pose = nav.update(dt)
     const damping = reduced() ? 1 : 1 - Math.exp(-dt * 11)
     const approach = (a: number, b: number) => (Math.abs(b - a) < 0.05 ? b : a + (b - a) * damping)
     v.offsetY = approach(v.offsetY, offset)
-    if (here && destination) {
-      here[0] = approach(here[0], destination[0])
-      here[1] = approach(here[1], destination[1])
+    const walking = !!step
+    if (step && destination) {
+      const progress = reduced() ? 1 : (t - step.start) / step.duration
+      here = glide(step.from, destination, progress)
+      if (progress >= 1) step = undefined
     }
-    const positionChanging =
-      here && destination && (here[0] !== destination[0] || here[1] !== destination[1])
-    const moving = nav.moving() || v.offsetY !== offset || !!positionChanging
+    const moving = nav.moving() || v.offsetY !== offset
     const poseKey =
       pose.x +
       ' ' +
@@ -113,22 +118,28 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
       pose.distance +
       ' ' +
       v.offsetY
-    if (dirty || prevPose !== poseKey || positionChanging) {
+    const redraw = dirty || prevPose !== poseKey
+    if (redraw || walking) {
       paint(pose, v, state, here)
       prevPose = poseKey
-      settle = model?.backend === 'webgpu' ? 4 : 1
+      if (redraw) settle = model?.backend === 'webgpu' ? 4 : 1
     }
     dirty = false
     if (moving) lastGesture = t
     const quick = t - lastGesture < 155
-    if (model) model.draw(quick, constrained)
-    if (moving || quick || settle-- > 0) {
+    // Marker-only frames can update the overlay without animating the entire
+    // landscape at the phone's display refresh rate.
+    if (model && (redraw || quick || settle > 0 || (ambient && t - lastDraw >= interval))) {
+      model.draw(quick, constrained)
+      lastDraw = t
+    }
+    if (moving || quick || settle-- > 0 || step) {
       if (!raf) raf = requestAnimationFrame(tick)
     } else if (ambient) {
       // Let traffic and water move gently while the GPU rests between frames.
       timer = window.setTimeout(() => {
         raf = requestAnimationFrame(tick)
-      }, 48)
+      }, interval)
     } else last = 0
   }
   const home = () => {
@@ -154,7 +165,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
             }
           : {}),
       },
-      first ? 0.7 : 0.48,
+      first ? 0.7 : state.fix.duration / 1000,
     )
   }
   function frame(instant = false) {
@@ -173,7 +184,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
             x: point[0],
             z: point[1],
             distance: state.active.location === 'lawn' ? 126 : 106,
-            pitch: 38,
+            pitch: state.active.location === 'cottages' ? 27 : 38,
             yaw: focusAngles[state.active.location] ?? nav.getPose().yaw,
           },
           instant ? 0 : 0.76,
@@ -190,14 +201,14 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
       prev.active?.id !== next.active?.id ||
       next.origin !== prev.origin ||
       next.fitVersion !== prev.fitVersion
-    if (first || state.fix !== prev.fix) {
-      destination = state.fix ? world(state.fix.point) : undefined
-      if (
-        !destination ||
-        !here ||
-        Math.hypot(here[0] - destination[0], here[1] - destination[1]) > 40
-      )
-        here = destination && [...destination]
+    const moved = state.fix?.point !== prev.fix?.point
+    if (first || moved) {
+      destination = state.fix?.point
+      step =
+        state.fix?.duration && here && !reduced()
+          ? { from: here, start: performance.now(), duration: state.fix.duration }
+          : undefined
+      if (!step) here = destination
       if (!state.fix) following = false
       if (state.fix && !state.active && (first || !prev.fix || following))
         locate(first || !prev.fix)
@@ -205,15 +216,10 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     if (newFrame) {
       measure()
       if (!first || !state.fix || state.active) frame(first)
-    } else if (
-      state.track &&
-      state.origin === 'live' &&
-      state.fix !== prev.fix &&
-      !manual &&
-      destination
-    ) {
+    } else if (state.track && state.origin === 'live' && moved && !manual && destination) {
       // Refit only when the guest walks outside the usable part of the route.
-      const p = perspective(v, nav.getPose())(...destination)
+      const ground = world(destination)
+      const p = perspective(v, nav.getPose())(...ground, groundHeight(...ground))
       if (p.x < 30 || p.x > v.w - 30 || p.y < v.top + 35 || p.y > v.h - v.bottom - 35) frame()
     }
     wake()

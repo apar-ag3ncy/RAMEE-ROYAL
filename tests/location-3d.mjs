@@ -6,6 +6,7 @@ const options = {
   viewport: { width: 393, height: 852 },
   isMobile: true,
   hasTouch: true,
+  reducedMotion: 'no-preference',
   deviceScaleFactor: 3,
   permissions: ['geolocation'],
   geolocation: { latitude: 24.4941136, longitude: 73.654232, accuracy: 6 },
@@ -15,10 +16,16 @@ try {
   const p = await c.newPage()
   const errors = []
   p.on('pageerror', (e) => errors.push(e.message))
+  await p.clock.setFixedTime(new Date('2026-12-16T16:45:00Z'))
+  await p.addInitScript(() => {
+    localStorage.setItem('royal.theme', 'Day')
+    localStorage.setItem('guide.motion', 'off')
+  })
   await p.goto(url)
   const tap = (name) => p.getByRole('button', { name, exact: true }).first().tap()
-  const camera = () => p.locator('.model.loaded').waitFor()
-  await camera()
+  const camera = (theme) => p.locator('.' + theme + ' .model.loaded').waitFor()
+  await camera('night')
+  assert.equal(await p.locator('html').getAttribute('data-opening'), 'night')
   console.log(await p.locator('canvas.world').getAttribute('data-renderer'))
   await tap('Locate me')
   await tap('Use my location')
@@ -46,18 +53,28 @@ try {
   assert.ok(await atCentre())
   const compass = p.getByRole('button', { name: 'Reset map, north up' })
   const initialHeading = await compass.getAttribute('style')
+  // A saved motion-off preference must not turn a smooth rotation into one jump.
+  await compass.evaluate((el) => {
+    const angles = new Set()
+    const observer = new MutationObserver(() => {
+      angles.add(el.style.transform)
+      if (angles.size > 1) observer.disconnect()
+    })
+    observer.observe(el, { attributeFilter: ['style'] })
+    window.turnAngles = angles
+  })
   await p.keyboard.press('ArrowRight')
+  await p.waitForFunction(() => window.turnAngles.size > 1, null, { timeout: 4000 })
   await p.waitForTimeout(700)
   await p.keyboard.press('=')
   await p.waitForTimeout(600)
   assert.ok(await atCentre())
   const heading = await compass.getAttribute('style')
   assert.notEqual(heading, initialHeading)
-  await tap('Map layers')
-  await p.getByRole('switch', { name: 'Map motion' }).tap()
-  await tap('Day')
-  await tap('Close')
-  await camera()
+  await p.clock.setFixedTime(new Date('2026-12-16T06:45:00Z'))
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await camera('day')
+  await dot.waitFor()
   await p.waitForTimeout(500)
   assert.ok(await atCentre())
   assert.equal(await compass.getAttribute('style'), heading)
@@ -65,7 +82,8 @@ try {
   await tap('Stop location')
   assert.equal(await dot.count(), 0)
   await p.reload()
-  await p.locator('.scene.still .model.loaded').waitFor()
+  await camera('day')
+  assert.equal(await p.locator('.scene.still').count(), 0)
   assert.equal(await dot.count(), 0)
   assert.deepEqual(errors, [])
   console.log('DPR 3, free pan, follow, lighting, stop and reload OK')
@@ -81,7 +99,7 @@ try {
   })
   await q.goto(url)
   await q.locator('.map-art').waitFor()
-  await q.getByRole('button', { name: 'Map layers' }).tap()
+  await q.getByRole('button', { name: 'Resort tour' }).tap()
   await q.getByRole('button', { name: 'Retry 3D map' }).waitFor()
   console.log('2D fallback on devices without GPU support OK')
 } finally {

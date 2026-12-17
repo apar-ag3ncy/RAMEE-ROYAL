@@ -61,28 +61,9 @@ try {
   assert.match(await p.locator('.detail h2').innerText(), /Pearl/)
   await tap('Close place')
   console.log('Events and search OK')
-  await tap('Map layers')
-  await tap('Day')
-  await shot('layers')
-  await tap('Close')
-  await wait('.day')
-  await tap('Map layers')
-  await tap('Satellite')
-  await tap('Close')
-  try {
-    await p.locator('.sat.loaded').waitFor({ timeout: 24000 })
-    await shot('satellite')
-    console.log('Satellite OK')
-  } catch {
-    await shot('satellite-failure')
-    console.warn('Satellite service unavailable')
-  }
-  await tap('Map layers')
-  await tap('Night')
-  await tap('Close')
-  await wait('.model.loaded')
+  assert.equal(await p.getByRole('button', { name: /Map layers|Map view/i }).count(), 0)
   // Chromium stores the emulated fix timestamp when the context is created.
-  // Refresh it after slow software rendering and the network satellite check.
+  // Refresh it after slow software rendering.
   await c.setGeolocation({ latitude: 24.4941136, longitude: 73.654232, accuracy: 6 })
   await tap('Locate me')
   await tap('Use my location')
@@ -128,8 +109,15 @@ try {
     base,
   )
   assert.equal(await art(), base)
-  await tap('Map layers')
-  await tap('Resort films & photos')
+  await tap('Resort tour')
+  const tour = p.getByRole('dialog', { name: 'Resort tour' })
+  await tour.getByRole('button', { name: 'Play resort film' }).waitFor()
+  await tour.getByRole('link', { name: 'Official photo gallery' }).waitFor()
+  assert.equal(await tour.getByRole('switch').count(), 0)
+  assert.doesNotMatch(
+    await tour.innerText(),
+    /Map view|\b(Auto|Day|Night|Satellite)\b|Map motion|Sound|Place markers/i,
+  )
   await shot('tour')
   await tap('Close')
   assert.deepEqual(errors, [])

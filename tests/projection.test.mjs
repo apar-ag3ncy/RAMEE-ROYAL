@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { frameRoute, line, perspective, rad } from '../src/flight/projection.ts'
 import { nodes, route } from '../src/geo.ts'
-import { world } from '../src/flight/registration.ts'
+import { world, groundHeight } from '../src/flight/registration.ts'
 
 const view = { w: 390, h: 844, fov: 57, top: 63, bottom: 210, offsetX: 0, offsetY: -73.5 }
 test('pins, ground routes and live GPS agree with the Three.js camera through 360 degrees', () => {
@@ -45,7 +45,7 @@ test('live route points fit above the directions panel on small and large phones
       assert.ok(frame.distance <= 800)
       const screen = perspective(v, frame)
       for (const p of walk) {
-        const { x, y } = screen(...p)
+        const { x, y } = screen(...p, groundHeight(...p) + 0.25)
         assert.ok(x >= 34 && y > v.top + 32 && x < w - 34 && y < h - bottom - 32)
       }
     }
