@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import { checkStaffPhone } from './staff-phone.mjs'
 
 export class ServiceError extends Error {
   constructor(status, message) {
@@ -31,6 +32,7 @@ const schema = [
     tokenHash TEXT PRIMARY KEY, guestId TEXT REFERENCES guests(id), expires INTEGER NOT NULL
   )`,
   'CREATE TABLE IF NOT EXISTS attempts (ipHash TEXT PRIMARY KEY, failures INTEGER NOT NULL, expires INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS staffPhones (invite TEXT PRIMARY KEY, verifier TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS serviceFeed (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)',
   'INSERT OR IGNORE INTO serviceFeed VALUES (1,1)',
 ]
@@ -177,9 +179,9 @@ export class RoomService {
     })
   }
 
-  async login({ code }, ipHash, token, previous) {
+  async login({ code, setup }, ipHash, token, previous, phone) {
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
-    const ttl = await this.transaction(async (tx) => {
+    const login = await this.transaction(async (tx) => {
       const now = Date.now()
       const [, , attempts, guests] = await tx.batch([
         { sql: 'DELETE FROM sessions WHERE expires <= ?', args: [now] },
@@ -192,8 +194,13 @@ export class RoomService {
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      const staff = timingSafeEqual(digest(code), digest(this.secret))
       const guest = guests.rows[0]
+      const fullCode = timingSafeEqual(digest(code), digest(this.secret))
+      const device =
+        !this.demo && !guest && !fullCode
+          ? await checkStaffPhone(tx, this.secret, code, setup, phone, now)
+          : null
+      const staff = fullCode || device?.trusted
       if (!staff && !guest) {
         await tx.execute({
           sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
@@ -210,10 +217,10 @@ export class RoomService {
           args: [this.sessionHash(token), staff ? null : guest.id, now + seconds * 1000],
         },
       ])
-      return seconds
+      return { seconds, device: device?.device }
     })
-    requireValue(ttl, 'That access code is invalid or expired.', 401)
-    return ttl
+    requireValue(login, 'That access code is invalid or expired.', 401)
+    return login
   }
 
   async write(token, data, expectedActor) {

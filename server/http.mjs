@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { RoomService, ServiceError } from './room-service.mjs'
+import { phoneSeconds } from './staff-phone.mjs'
 
 const MAX_BODY = 16 * 1024
 const localClient = /^(::ffff:)?127\.0\.0\.1$|^::1$/
@@ -52,11 +53,15 @@ async function jsonBody(req) {
 export function createService({ db, adminSecret, demo }) {
   const store = new RoomService(db, adminSecret, demo)
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
-  const setCookie = (res, value, seconds) =>
+  const phoneCookie = '__Host-royal_phone'
+  const setCookie = (res, value, seconds, device) => {
+    const flags = 'Path=/; HttpOnly; SameSite=Strict' + (demo ? '' : '; Secure')
+    const session = `${cookie}=${value}; Max-Age=${seconds}; ${flags}`
     res.setHeader(
       'Set-Cookie',
-      `${cookie}=${value}; Max-Age=${seconds}; Path=/; HttpOnly; SameSite=Strict${demo ? '' : '; Secure'}`,
+      device ? [session, `${phoneCookie}=${device}; Max-Age=${phoneSeconds}; ${flags}`] : session,
     )
+  }
 
   return async function handle(req, res) {
     try {
@@ -75,12 +80,12 @@ export function createService({ db, adminSecret, demo }) {
         if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''))
           return send(res, 415, { error: 'JSON required.' })
       }
-      const session = (req.headers.cookie || '')
-        .split(';')
-        .map((pair) => pair.trim())
-        .find((pair) => pair.startsWith(cookie + '='))
-        ?.slice(cookie.length + 1)
-      const token = /^[a-zA-Z0-9_-]{43}$/.test(session || '') ? session : ''
+      const cookies = (req.headers.cookie || '').split(';').map((pair) => pair.trim())
+      const readCookie = (name) => {
+        const value = cookies.find((pair) => pair.startsWith(name + '='))?.slice(name.length + 1)
+        return /^[a-zA-Z0-9_-]{43}$/.test(value || '') ? value : ''
+      }
+      const token = readCookie(cookie)
       const data = req.method === 'POST' ? await jsonBody(req) : null
       let result
       if (data?.action === 'login') {
@@ -89,9 +94,15 @@ export function createService({ db, adminSecret, demo }) {
           : req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
         const key = createHash('sha256').update(String(ip).split(',')[0].trim()).digest('hex')
         const newToken = randomBytes(32).toString('base64url')
-        const ttl = await store.login(data, key, newToken, token)
+        const { seconds, device } = await store.login(
+          data,
+          key,
+          newToken,
+          token,
+          readCookie(phoneCookie),
+        )
+        setCookie(res, newToken, seconds, device)
         result = (await store.snapshot(newToken)).body
-        setCookie(res, newToken, ttl)
       } else if (data) {
         const extra = await store.write(token, data, req.headers['x-service-actor'])
         if (data.action === 'logout') {

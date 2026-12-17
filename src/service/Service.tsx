@@ -3,6 +3,7 @@ import { ServiceBell, X, Phone } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
 import GuestShop from './GuestShop'
+import { clearStaffSetup, staffSetup } from './phone'
 import './service.css'
 
 const Admin = lazy(() => import('./Admin'))
@@ -124,7 +125,11 @@ function useService() {
 function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send }) {
   const [code, setCode] = useState('')
   const demo = data.demoCodes
-  const login = (value: string) => send({ action: 'login', code: value.trim() })
+  const login = async (value: string) => {
+    const result = await send({ action: 'login', code: value.trim(), setup: staffSetup() })
+    if (result?.role === 'admin') clearStaffSetup()
+  }
+  const staff = location.hash === '#admin'
   return (
     <div className="rs-login">
       <form
@@ -134,8 +139,14 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
         }}
       >
         <img width="54" height="68" src="/wedding/mj.svg" alt="Mahima and Jay" />
-        <h3>{location.hash === '#admin' ? 'Staff sign in' : 'Welcome to your stay'}</h3>
-        <p>Enter your private code for room service, order updates and the guest directory.</p>
+        <h3>{staff ? 'Staff sign in' : 'Welcome to your stay'}</h3>
+        <p>
+          {staffSetup()
+            ? 'Enter your short code to trust this browser for 90 days. Use your own phone only.'
+            : staff
+              ? 'Use your short code on a trusted phone or your full staff code.'
+              : 'Enter your private code for room service, order updates and the guest directory.'}
+        </p>
         <label htmlFor="rs-code">Access code</label>
         <input
           id="rs-code"
@@ -152,7 +163,7 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
         <button className="rs-action" disabled={!code.trim() || busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        <p>Need a code? Ask your wedding host.</p>
+        {!staff && <p>Need a code? Ask your wedding host.</p>}
       </form>
       {demo && (
         <aside className="rs-example">

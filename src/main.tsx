@@ -21,6 +21,7 @@ import { deliveryPlaces, desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import { Sections, Planner, type Section, type Bookmark } from './Wedding'
+import { captureStaffLink } from './service/phone'
 
 const Service = lazy(() =>
   import('./service/Service').catch(() => ({
@@ -35,6 +36,7 @@ const Service = lazy(() =>
     ),
   })),
 )
+captureStaffLink()
 const isServiceLink = () => ['#service', '#admin'].includes(location.hash)
 const panels = {
   directory: 'Explore',
@@ -117,6 +119,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   useEffect(() => {
     const openEvents = () => openBook('event')
     const fromHash = () => {
+      captureStaffLink()
       if (location.hash === '#events') openBook('event')
       else if (location.hash === '#meals') openBook('meal')
       else if (isServiceLink()) {

@@ -17,11 +17,17 @@ The local code shortcuts only appear when the loopback API supplies sample crede
 
 ## Service desk
 
-1. Open `/#admin` and enter the staff secret. The current design uses one staff role with an eight-hour session. Keep the desk open while receiving requests.
+1. Open `/#admin` and enter the full staff code or the short code on a paired phone. The desk uses one staff role with an eight-hour session. Keep the desk open while receiving requests.
 2. Under **Guests**, select **Add guest** and enter a name and room assignment, such as 204, Suite 509 or Cottage 7. Give the displayed code privately to that guest. The desk only displays it at issue time. **Reset code** invalidates older sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest's name or room removes the shared listing until the guest opts in again.
 3. Under **Products**, add items with a description, category, optional picture from the built-in library and a whole-rupee price. Use zero for complimentary items. The availability switch hides items when unavailable. Prices, names and availability are checked again at checkout. This menu uses manual availability, without stock counts.
 4. Under **Orders**, check the destination and notes, then tap **Start preparing**, **Send for delivery** and **Mark delivered**. Staff can cancel an active order. Completed and cancelled tickets move to **History**. The desk checks for changes every six seconds and guest screens every ten seconds while visible. These are in-app updates, without background push notifications.
 5. Confirm the actual menu, billing, delivery areas and staffing with the resort. Use a dedicated event database and agree on a deletion date with the organizers. Revoking a guest stops access and removes their listing. The underlying records and historical orders remain until the operator deletes them.
+
+## Staff phone setup
+
+The operator can generate a one-use invitation offline with `createStaffSetup(secret, pin)` from `server/staff-phone.mjs`. Use the full staff secret and a short code chosen privately. Append the result to `https://majanilife.vercel.app/#admin/` and deliver the link privately. Keep it out of logs and source control. It expires after seven days.
+
+Scan the link on a personal phone, open it in the regular browser and enter the short code. If already signed in, sign out first. Only the first successful claim pairs a browser. After signing out, use the same browser at `/#admin` and enter the short code again. Use a private window for guest testing. Pairing lasts up to 90 days. Clearing this site's cookies on the phone removes its local pairing. A new browser requires a new invitation or the full code. Rotate the full staff secret if a phone is lost to invalidate all active staff and guest sessions, pairings and outstanding invitations.
 
 ## Production setup
 

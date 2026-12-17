@@ -8,6 +8,7 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@libsql/client'
 import { createService } from '../server/http.mjs'
+import { createStaffSetup } from '../server/staff-phone.mjs'
 import production from '../api/service.mjs'
 
 const host = 'wedding.example'
@@ -141,6 +142,67 @@ test('login requires a private code, limits failures and enforces HTTPS same-ori
   for (let i = 0; i < 15; i++) assert.equal((await request(handler, wrong)).status, 401)
   assert.equal((await request(handler, login)).status, 429)
   assert.equal((await request(handler, login, {}, '192.0.2.3')).status, 200)
+})
+
+test('a private staff setup requires the correct code and can only pair one phone', async (t) => {
+  const { adminSecret, handler } = fixture(t)
+  const code = randomUUID().slice(0, 6)
+  const login = { action: 'login', code }
+  const setup = createStaffSetup(adminSecret, code)
+  const expired = createStaffSetup(adminSecret, code, Date.now() - 7 * 86400000 - 1000)
+  const tampered = setup.slice(0, -2) + (setup.at(-2) === 'A' ? 'B' : 'A') + setup.at(-1)
+  for (const attempt of [
+    login,
+    { ...login, setup, code: code + 'x' },
+    { ...login, setup: expired },
+    { ...login, setup: tampered },
+  ]) {
+    const denied = await request(handler, attempt)
+    assert.equal(denied.status, 401)
+    assert.equal(denied.cookie, undefined)
+    assert.deepEqual(Object.keys(denied.body), ['error'])
+  }
+
+  const pair = () => request(handler, { ...login, setup })
+  const results = await Promise.all([pair(), pair()])
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 401])
+  assert.equal(results.find((r) => r.status === 401).cookie, undefined)
+  assert.equal((await pair()).status, 401)
+  assert.equal((await request(handler, login)).status, 401)
+})
+
+test('a paired staff phone needs its code after logout and loses trust at expiry', async (t) => {
+  const { adminSecret, db, handler, client } = fixture(t)
+  const code = randomUUID().slice(0, 6)
+  const login = { action: 'login', code }
+  const setup = createStaffSetup(adminSecret, code)
+  const paired = await request(handler, { ...login, setup })
+  assert.equal(paired.body.role, 'admin')
+  assert.ok(Array.isArray(paired.cookie))
+  const [session, phone] = paired.cookie
+  assert.match(session, /^__Host-royal_service=/)
+  assert.match(
+    phone,
+    /^__Host-royal_phone=[\w-]+; Max-Age=7776000; Path=\/; HttpOnly; SameSite=Strict; Secure$/,
+  )
+  const trusted = { cookie: phone.split(';')[0] }
+  const both = { cookie: session.split(';')[0] + '; ' + trusted.cookie }
+  assert.equal((await request(handler, undefined, trusted)).body.role, null)
+  assert.equal((await request(handler, undefined, both)).body.role, 'admin')
+  const logout = await request(
+    handler,
+    { action: 'logout' },
+    { ...both, 'x-service-actor': 'admin' },
+  )
+  assert.equal(logout.status, 200)
+  assert.match(logout.cookie, /^__Host-royal_service=; Max-Age=0;/)
+  assert.equal((await request(handler, undefined, both)).body.role, null)
+  assert.equal((await request(handler, { ...login, code: code + 'x' }, trusted)).status, 401)
+  const cold = createService({ db, adminSecret })
+  assert.equal((await request(cold, login, trusted)).body.role, 'admin')
+  await db.execute('UPDATE staffPhones SET expires=0')
+  assert.equal((await request(cold, login, trusted)).status, 401)
+  assert.equal((await client().login()).role, 'admin')
 })
 
 test('guest opt-in, reassignment, session invalidation and staff-only administration', async (t) => {
