@@ -4,7 +4,7 @@ The map opens across the resort pool with the guest wing to the right and the co
 
 Map buttons, schedules, outfits and room service use solid navy #153258 with white cards. High contrast and reduced transparency use plain #08244C. Pale gold #F1D29D highlights dates. The five bottom tabs use burgundy #76283E on ivory #FFFCF8. Blush circles #F6EBE7 frame the icons, with a solid burgundy circle for the current tab. The sheets have no cover art or banner. The [monogram](public/wedding/mj.svg) uses the original logo PDF paths with a gold gradient. Blue #177BF1 identifies the guest’s live position. A fine leader connects each name to its landmark. The map shifts or hides secondary labels to keep the guest’s dot visible. A route preview clears the labels and keeps the name in the panel below the walk.
 
-BlairMdITC TT Medium sets all interface text, including map labels, form controls and staff tools. The schedule centres the time inside each event or meal card. The date buttons stay in reach while scrolling. Guests can tap a hanger to open an optional outfit idea, then swipe or rotate the five photos. Reduced motion disables the rotation animation. Controls stay outside the 3D scene so zooming does not scale their touch areas.
+Headings and map location names use BlairMdITC TT Medium. Guest and staff body copy, captions, form fields and navigation use SF UI Display where installed. MJ Mart captions sit level, with matching delivery baselines across each row. The schedule centres the time inside each event or meal card. The date buttons stay in reach while scrolling. Guests can tap a hanger to open an optional outfit idea, then swipe or rotate the five photos. Reduced motion disables the rotation animation. Controls stay outside the 3D scene so zooming does not scale their touch areas.
 
 The [day](public/flight/first-day.webp) and [night](public/flight/first-night.webp) loading images are stills captured from the Three.js scene. The first image and the live map follow estimated sunrise and sunset in Udaipur. The app checks the light every 15 seconds and when the page changes visibility. Camera transitions and ambient movement respect the device’s reduced motion preference. The map is silent. The play icon opens Resort tour, where selecting a film requests muted playback.
 
@@ -68,7 +68,7 @@ Asset type: detailed physically-based tileable environment texture, square 1:1. 
 
 ## Current glass interface and real-time materials
 
-The current interface uses Blair Medium, translucent controls, colored amenity icons and a blue location indicator. The original sunset wordmark has been removed from the interface, site icon and architecture. Earlier artwork descriptions in this document record the previous design. The buildings, gardens and moving water are drawn from geometry and shaders. The camera, geometry and map are approximate and require on-site measurement. The sky color and sun position are artistic.
+The current interface uses Blair Medium headings, translucent controls, colored amenity icons and a blue location indicator. The original sunset wordmark has been removed from the interface, site icon and architecture. Earlier artwork descriptions in this document record the previous design. The buildings, gardens and moving water are drawn from geometry and shaders. The camera, geometry and map are approximate and require on-site measurement. The sky color and sun position are artistic.
 
 ### Neem foliage
 

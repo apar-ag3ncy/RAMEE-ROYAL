@@ -73,6 +73,13 @@ const role = async (team, width = 320) => {
   await fill('Access code', 'ROYAL-' + team.toUpperCase())
   const body = await save('Sign in')
   await page.locator('.desk-scroll').waitFor()
+  const font = (selector) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((node) => getComputedStyle(node).fontFamily)
+  assert.match(await font('.rs-head h2'), /^["']?Wedding Titles/)
+  assert.match(await font('.desk'), /^["']?SF UI Display/)
   assert.equal(body.team, team === 'desk' ? 'owner' : team)
   const tabs = await page
     .locator('.desk-tabs button')

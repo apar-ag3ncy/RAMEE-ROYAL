@@ -20,7 +20,7 @@ The production files in `dist/` are designed for the root of an HTTPS origin. Th
 
 ## Typography
 
-The guide uses BlairMdITC TT Medium for guest and staff text, controls, map labels and the compass. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Supply a web-licensed file to the build environment before publishing. Without it, devices need a locally installed copy to display Blair. System glyphs handle unsupported characters, including the rupee sign, and the plus sign because this release draws it like a 1.
+Guest and staff pages request SF UI Display for body text, captions, controls and forms. Devices without that font use SF Pro Display or the system sans serif. Headings, venue names and the compass keep BlairMdITC TT Medium. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Supply a web-licensed file to the build environment before publishing. Without it, devices need a locally installed copy to display Blair. System glyphs handle unsupported characters, including the rupee sign, and the plus sign because this release draws it like a 1.
 
 ## Test a walk from another city
 

@@ -81,7 +81,23 @@ const other = async (code, actor = 'admin') => {
   await send({ action: 'login', code })
   return send
 }
-async function font(selector) {
+async function bodyFont(selector) {
+  // Check the requested family even on test devices without the local font installed.
+  const families = await page
+    .locator(selector)
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        getComputedStyle(node).fontFamily.split(',')[0].trim().replace(/['"]/g, ''),
+      ),
+    )
+  assert.deepEqual([...new Set(families)], ['SF UI Display'], selector)
+}
+async function titleFont(selector) {
+  const family = await page
+    .locator(selector)
+    .first()
+    .evaluate((node) => getComputedStyle(node).fontFamily)
+  assert.match(family, /^["']?Wedding Titles/, selector)
   if (wk || !['woff2', 'ttf'].some((ext) => existsSync('src/fonts/blair-medium.' + ext))) return
   await page.evaluate(() => document.fonts.ready)
   const client = await page.context().newCDPSession(page)
@@ -113,11 +129,12 @@ try {
     'My Stay',
   ])
   await shot('home')
-  await font('.invitation h1')
-  await font('.wedding-dock button')
-  await font('.agenda-intro p')
+  await titleFont('.invitation h1')
+  await bodyFont('.wedding-dock button')
+  await bodyFont('.agenda-intro p')
   await tap('RSVP')
   await tap('Use +12025550104')
+  await bodyFont('.rs-login input')
   await write(() => tap('Send code'))
   await label('One-time code').fill(await page.locator('.demo-otp b').innerText())
   await write(() => tap('Verify & continue'))
@@ -151,6 +168,7 @@ try {
   await selects.nth(1).selectOption({ index: 1 })
   await selects.nth(2).selectOption({ index: 1 })
   await shot('buggy')
+  await bodyFont('.help-form select')
   const ride = (await write(() => tap('Send request'))).requests[0]
   const transport = await other('ROYAL-TRANSPORT')
   await transport({
@@ -174,6 +192,37 @@ try {
   await tab('MJ Mart')
   await page.locator('.rs-shop').waitFor()
   await shot('mart')
+  await titleFont('.shop-head h2')
+  await titleFont('.rs-product-info h4 button')
+  await bodyFont('.rs-product-info small')
+  await bodyFont('.rs-product-info p')
+  await bodyFont('.shop-sticker')
+  const badStickers = await page.locator('.shop-sticker').evaluateAll((nodes) =>
+    nodes
+      .filter((node) => {
+        const style = getComputedStyle(node)
+        return (
+          style.transform !== 'none' ||
+          style.rotate !== 'none' ||
+          style.whiteSpace.includes('nowrap') ||
+          node.scrollWidth > node.clientWidth + 1
+        )
+      })
+      .map((node) => node.textContent),
+  )
+  assert.deepEqual(badStickers, [], 'Product messages should stay level and wrap inside the card')
+  for (const selector of ['.shop-sticker', '.rs-product-info small']) {
+    const tops = await page
+      .locator(selector)
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+    for (let i = 1; i < tops.length; i += 2) {
+      assert.ok(Math.abs(tops[i] - tops[i - 1]) < 1, selector + ' misaligned at item ' + i)
+    }
+  }
+  await page
+    .locator('[data-photo="bhujia"]')
+    .evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await shot('messages')
   await tap('Add Crocin')
   await tap('Add Powerbank')
   await tap(/View cart/)
@@ -231,6 +280,7 @@ try {
     'https://example.org/guide',
   )
   await shot('details')
+  await bodyFont('.event-details p')
   await tap('Close', page.locator('dialog:modal'))
   await tab('Home')
   await page.locator('.updates summary').filter({ hasText: '30 minutes later' }).waitFor()
@@ -238,7 +288,7 @@ try {
   await tab('Explore')
   await page.locator('.pin-label').first().waitFor({ state: 'attached' })
   await page.locator('.model.loaded').waitFor({ timeout: 30000 })
-  await font('.pin[aria-label="Reception"] .pin-label')
+  await titleFont('.pin[aria-label="Reception"] .pin-label')
   await shot('map')
   await tab('Home')
   await page.clock.setFixedTime(new Date('2027-02-15T13:20:00Z'))

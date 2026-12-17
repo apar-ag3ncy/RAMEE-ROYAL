@@ -80,6 +80,7 @@
 }
 
 .directory .item {
+  font-family: var(--title);
   min-height: 70px;
   gap: 13px;
 }
@@ -91,6 +92,7 @@
   box-shadow: 0 3px 7px #102c501a;
 }
 .directory .item small {
+  font-family: var(--body);
   display: flex;
   align-items: center;
   gap: 5px;

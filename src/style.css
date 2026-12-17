@@ -8,7 +8,7 @@
 }
 :root {
   --title: 'Wedding Titles', sans-serif;
-  --body: var(--title);
+  --body: 'SF UI Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-family: var(--body);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
@@ -105,6 +105,8 @@ h1,
 h2,
 h3,
 h4,
+h5,
+h6,
 .venue-note strong {
   font-family: var(--title);
   font-weight: 500;
@@ -1036,9 +1038,8 @@ dialog {
   pointer-events: none;
 }
 
-svg text,
 input::placeholder,
 textarea::placeholder,
 option {
-  font-family: var(--title);
+  font-family: var(--body);
 }
