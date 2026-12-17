@@ -21,7 +21,7 @@ import { deliveryPlaces, desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import { Sections, Planner, type Section, type Bookmark } from './Wedding'
-import { captureStaffLink } from './service/phone'
+import { captureStaffLink, clearStaffSetup } from './service/phone'
 
 const Service = lazy(() =>
   import('./service/Service').catch(() => ({
@@ -79,6 +79,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [panel, setPanel] = useState<Panel | null>(
     isServiceLink() ? 'service' : ['#events', '#meals'].includes(location.hash) ? 'events' : null,
   )
+  const [serviceEntry, setServiceEntry] = useState(0)
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
@@ -123,6 +124,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       if (location.hash === '#events') openBook('event')
       else if (location.hash === '#meals') openBook('meal')
       else if (isServiceLink()) {
+        // A guest, staff and setup link all share the same sheet.
+        setServiceEntry((previous) => previous + 1)
         setReturnToBook(false)
         setPanel('service')
       } else if (!location.hash) setPanel((p) => (p === 'events' || p === 'service' ? null : p))
@@ -202,8 +205,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }
   const closePanel = () => {
     if (panel === 'gps' && !gps.fix) stop()
-    if (panel === 'service' && isServiceLink())
+    if (panel === 'service' && isServiceLink()) {
+      clearStaffSetup()
       history.replaceState(history.state, '', location.pathname + location.search)
+    }
     setPanel(panel === 'service' && returnToBook && !active ? 'events' : null)
     if (!active) setReturnToBook(false)
     setToast('')
@@ -415,7 +420,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               </Sheet>
             }
           >
-            <Service close={closePanel} destination={active?.name} />
+            <Service key={serviceEntry} close={closePanel} destination={active?.name} />
           </Suspense>
         )}
         {panel && panel !== 'events' && panel !== 'service' && (

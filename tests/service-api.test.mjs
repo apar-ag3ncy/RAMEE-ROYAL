@@ -144,6 +144,20 @@ test('login requires a private code, limits failures and enforces HTTPS same-ori
   assert.equal((await request(handler, login, {}, '192.0.2.3')).status, 200)
 })
 
+test('staff-only login rejects guest codes and preserves the guest session until success', async (t) => {
+  const { handler, guest, code, id, adminSecret } = await setup(t)
+  const headers = { cookie: guest.cookie }
+  const login = { action: 'login', staff: true, code }
+  const denied = await request(handler, login, headers)
+  assert.equal(denied.status, 401)
+  assert.equal(denied.cookie, undefined)
+  assert.equal((await guest.send()).guest.id, id)
+  const allowed = await request(handler, { ...login, code: adminSecret }, headers)
+  assert.equal(allowed.status, 200)
+  assert.equal(allowed.body.role, 'admin')
+  assert.deepEqual(await guest.send(), { role: null })
+})
+
 test('a private staff setup requires the correct code and can only pair one phone', async (t) => {
   const { adminSecret, handler } = fixture(t)
   const code = randomUUID().slice(0, 6)

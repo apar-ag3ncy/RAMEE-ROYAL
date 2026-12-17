@@ -27,7 +27,9 @@ The local code shortcuts only appear when the loopback API supplies sample crede
 
 The operator can generate a one-use invitation offline with `createStaffSetup(secret, pin)` from `server/staff-phone.mjs`. Use the full staff secret and a short code chosen privately. Append the result to `https://majanilife.vercel.app/#admin/` and deliver the link privately. Keep it out of logs and source control. It expires after seven days.
 
-Scan the link on a personal phone, open it in the regular browser and enter the short code. If already signed in, sign out first. Only the first successful claim pairs a browser. After signing out, use the same browser at `/#admin` and enter the short code again. Use a private window for guest testing. Pairing lasts up to 90 days. Clearing this site's cookies on the phone removes its local pairing. A new browser requires a new invitation or the full code. Rotate the full staff secret if a phone is lost to invalidate all active staff and guest sessions, pairings and outstanding invitations.
+Open the private link directly or scan its QR on your phone. Use your regular browser and enter the short code. The staff form opens even if a guest is signed in. Successful staff sign-in replaces the guest session in that browser. Use a private window for guest testing. The pending link survives a refresh in the same tab for up to ten minutes when session storage is available. If setup is interrupted, reopen the original link. Only the first successful claim pairs a browser.
+
+After signing out, use the same browser at `/#admin` and enter the short code again. Pairing lasts up to 90 days. Clearing this site's cookies on the phone removes its local pairing. A new browser requires a new invitation or the full code. Rotate the full staff secret if a phone is lost to invalidate all active staff and guest sessions, pairings and outstanding invitations.
 
 ## Production setup
 

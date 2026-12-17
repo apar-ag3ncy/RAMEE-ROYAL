@@ -38,7 +38,7 @@ async function request(signal: AbortSignal, tag: string, command?: Command, acto
   return { data: result as Snapshot, etag: response.headers.get('ETag') || '' }
 }
 
-function useService() {
+function useService(staff: boolean) {
   const [data, setData] = useState<Snapshot>()
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -46,7 +46,8 @@ function useService() {
   const active = useRef<AbortController | null>(null)
   const writing = useRef(false)
   const revision = useRef('')
-  const actor = data?.role === 'admin' ? 'admin' : data?.role === 'guest' ? data.guest.id : ''
+  const actor =
+    data?.role === 'admin' ? 'admin' : !staff && data?.role === 'guest' ? data.guest.id : ''
   // A stale background refresh must never overwrite a checkout or staff action.
   const sync = useCallback(
     async (command?: Command): Promise<Snapshot | null> => {
@@ -75,17 +76,21 @@ function useService() {
       } catch (err) {
         if (active.current !== controller) return null
         const status = err instanceof RequestError ? err.status : 0
-        if (status === 401 && actor) {
+        if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
           setData({ role: null })
         }
         if (command || !actor || status === 401) {
           setError(
-            err instanceof RequestError
-              ? err.message
-              : command?.action === 'order'
-                ? 'Couldn’t confirm your order. Check Orders or retry the same order.'
-                : 'Couldn’t connect. Please check your connection and try again.',
+            status === 401 && command?.action === 'login' && command.staff
+              ? command.setup
+                ? 'Check your short code. If you used this link in another browser, sign in there or use your full staff code.'
+                : 'For a short code, open your private setup link in this browser first. You can also enter your full staff code.'
+              : err instanceof RequestError
+                ? err.message
+                : command?.action === 'order'
+                  ? 'Couldn’t confirm your order. Check Orders or retry the same order.'
+                  : 'Couldn’t connect. Please check your connection and try again.',
           )
         }
         if (!command && actor) setOffline(true)
@@ -125,11 +130,11 @@ function useService() {
 function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send }) {
   const [code, setCode] = useState('')
   const demo = data.demoCodes
+  const staff = location.hash === '#admin'
   const login = async (value: string) => {
-    const result = await send({ action: 'login', code: value.trim(), setup: staffSetup() })
+    const result = await send({ action: 'login', code: value.trim(), setup: staffSetup(), staff })
     if (result?.role === 'admin') clearStaffSetup()
   }
-  const staff = location.hash === '#admin'
   return (
     <div className="rs-login">
       <form
@@ -142,9 +147,9 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
         <h3>{staff ? 'Staff sign in' : 'Welcome to your stay'}</h3>
         <p>
           {staffSetup()
-            ? 'Enter your short code to trust this browser for 90 days. Use your own phone only.'
+            ? 'Enter your short code to pair this browser for 90 days.'
             : staff
-              ? 'Use your short code on a trusted phone or your full staff code.'
+              ? 'First time here? Open your private setup link to use a short code. Your full staff code works on any browser.'
               : 'Enter your private code for room service, order updates and the guest directory.'}
         </p>
         <label htmlFor="rs-code">Access code</label>
@@ -163,6 +168,9 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
         <button className="rs-action" disabled={!code.trim() || busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
+        {staff && data.role === 'guest' && (
+          <p>Signing in will replace the guest session in this browser.</p>
+        )}
         {!staff && <p>Need a code? Ask your wedding host.</p>}
       </form>
       {demo && (
@@ -170,9 +178,11 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
           <strong>Local preview</strong>
           <p>Sample guests and orders only</p>
           <div>
-            <button disabled={busy} onClick={() => login(demo.guest)}>
-              Try as guest
-            </button>
+            {!staff && (
+              <button disabled={busy} onClick={() => login(demo.guest)}>
+                Try as guest
+              </button>
+            )}
             <button disabled={busy} onClick={() => login(demo.staff)}>
               Try as staff
             </button>
@@ -191,14 +201,16 @@ export default function Service({
   destination?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const { data, busy, error, offline, sync, dismiss } = useService()
+  const staff = location.hash === '#admin'
+  const { data, busy, error, offline, sync, dismiss } = useService(staff)
+  const showLogin = data?.role === null || (staff && data?.role === 'guest')
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [])
-  const title = data?.role === 'admin' ? 'Service desk' : 'Room service'
+  const title = staff || data?.role === 'admin' ? 'Service desk' : 'Room service'
   return (
     <dialog
       ref={dialog}
@@ -217,7 +229,7 @@ export default function Service({
           </h2>
           {data?.role && data.demo && <small>Local preview</small>}
         </div>
-        {data?.role && (
+        {data?.role && !showLogin && (
           <button disabled={busy} onClick={() => sync({ action: 'logout' })}>
             Sign out
           </button>
@@ -262,8 +274,8 @@ export default function Service({
           )}
         </div>
       )}
-      {data?.role === null && <Login data={data} busy={busy} send={sync} />}
-      {data?.role === 'guest' && (
+      {showLogin && <Login data={data} busy={busy} send={sync} />}
+      {!staff && data?.role === 'guest' && (
         <GuestShop
           key={data.guest.id}
           data={data}

@@ -48,7 +48,7 @@ export type Snapshot = (AdminSnapshot | GuestSnapshot | { role: null }) & {
   orderId?: string
 }
 export type Command =
-  | { action: 'login'; code: string; setup?: string }
+  | { action: 'login'; code: string; setup?: string; staff?: boolean }
   | { action: 'logout' }
   | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
   | { action: 'saveGuest'; id?: string; name: string; room: string }

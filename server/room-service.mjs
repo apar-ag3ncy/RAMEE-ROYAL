@@ -179,7 +179,7 @@ export class RoomService {
     })
   }
 
-  async login({ code, setup }, ipHash, token, previous, phone) {
+  async login({ code, setup, staff: staffOnly }, ipHash, token, previous, phone) {
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
@@ -194,7 +194,7 @@ export class RoomService {
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      const guest = guests.rows[0]
+      const guest = staffOnly === true ? undefined : guests.rows[0]
       const fullCode = timingSafeEqual(digest(code), digest(this.secret))
       const device =
         !this.demo && !guest && !fullCode

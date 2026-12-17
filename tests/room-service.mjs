@@ -64,7 +64,55 @@ async function addOne(page, name) {
   await tap(page, 'Add ' + name)
   await tap(page, /View basket/)
 }
+
+async function staffLinks() {
+  const page = await screen(browser, 390, 844)
+  const go = (hash) =>
+    page.evaluate((next) => {
+      location.hash = next
+    }, hash)
+  await tap(page, 'Try as guest')
+  await visible(page, 'Room 204')
+  await go('#admin')
+  await visible(page, 'Staff sign in')
+  assert.equal(await page.locator('.rs-shop').count(), 0)
+  for (const code of ['incorrect', 'ROYAL-204']) {
+    const reply = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/api/service'),
+    )
+    await login(page, code)
+    assert.equal((await reply).status(), 401)
+    await page.locator('.rs-alert').waitFor()
+    await tap(page, 'Dismiss message')
+  }
+  await go('#service')
+  await visible(page, 'Room 204')
+  await go('#admin')
+  await visible(page, 'Staff sign in')
+
+  // This synthetic fragment is deliberately unsigned. Test capture in an already
+  // open sheet and the tab's recovery window without a real invitation.
+  const now = Date.now()
+  await page.clock.setFixedTime(now)
+  const hint = page.locator('.rs-login').getByText(/90 days/)
+  await go(`#admin/${now + 86400000}.${'a'.repeat(22)}.${'b'.repeat(43)}`)
+  await hint.waitFor()
+  assert.equal(new URL(page.url()).hash, '#admin')
+  await page.clock.setFixedTime(now + 9 * 60000)
+  await page.reload()
+  await hint.waitFor()
+  await page.clock.setFixedTime(now + 11 * 60000)
+  await page.reload()
+  await visible(page, 'Staff sign in')
+  assert.equal(await hint.count(), 0)
+  await login(page, 'ROYAL-DESK')
+  await button(page, 'Guests').waitFor()
+  await page.context().close()
+  console.log('Same-tab staff sign-in, guest session recovery and private link expiry passed.')
+}
+
 async function run() {
+  await staffLinks()
   const guest = await screen(browser, 390, 844)
   const staff = await screen(browser, 390, 844, '#admin')
   const suite = await screen(safari, 320, 640)
