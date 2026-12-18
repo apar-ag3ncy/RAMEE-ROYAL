@@ -6,9 +6,16 @@
   /* This Blair release draws a 1 for plus, which changes phone numbers. */
   unicode-range: U+0000-002A, U+002C-10FFFF;
 }
+@font-face {
+  font-family: 'Inter';
+  src: url('./fonts/inter-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
   --title: 'Wedding Titles', sans-serif;
-  --body: 'SF UI Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --android-body: 'Inter', system-ui, sans-serif;
+  --body: 'SF UI Display', 'SF Pro Display', -apple-system, BlinkMacSystemFont, var(--android-body);
   font-family: var(--body);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;

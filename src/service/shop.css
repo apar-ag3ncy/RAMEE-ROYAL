@@ -1,4 +1,4 @@
-/* Keep all Mart text, including dialogs, on the guest guide's SF UI stack. */
+/* All Mart text, including dialogs, uses the guest guide's body font. */
 .mart {
   --mist-blue: #edf3fa;
 }

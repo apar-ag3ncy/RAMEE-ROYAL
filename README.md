@@ -20,11 +20,13 @@ The production files in `dist/` are designed for the root of an HTTPS origin. Th
 
 ## Typography
 
-The site serves BlairMdITC TT Medium for titles, itinerary covers, venue names and the compass. Body copy, controls, navigation and the entire MJ Mart interface use SF UI Display, with SF Pro Display and the system sans serif as fallbacks. System glyphs handle missing characters and the plus sign, which this Blair release draws like a 1.
+The site serves BlairMdITC TT Medium for titles, itinerary covers, venue names and the compass. Body copy, controls, navigation and all of MJ Mart use native SF on Apple devices. Where SF is unavailable, including Android, the browser loads [Inter](https://rsms.me/inter/) from this site. The Latin variable WOFF2 comes from `@fontsource-variable/inter` 5.3.2 and ships with its [SIL Open Font License](public/inter-license.txt). System glyphs handle missing characters and the plus sign, which this Blair release draws like a 1.
 
 Vercel supplies the WOFF2 as base64 in `BLAIR_MEDIUM_WOFF2_BASE64` for production and preview. Vite builds a public, versioned font file, preloads it once and includes it in the offline map. Production builds on Vercel fail if Blair is missing. To replace the asset, use a web-licensed Blair Medium WOFF2, update the build variable and redeploy. Keep the source file and encoded value out of Git.
 
 For local development and browser tests, supply the same environment variable to the build or place `blair-medium.woff2` or `blair-medium.ttf` in `src/fonts/`. A local checkout without a file can use a system font, but the guest and offline font checks require a downloadable font.
+
+On a Mac running the local dev server, [compare both fonts side by side](http://127.0.0.1:5174/previews/fonts.html) or [preview Inter across the guide](http://127.0.0.1:5174/?font=android#mart). The `?font=android` preview only works on a loopback address in development.
 
 ## Test a walk from another city
 

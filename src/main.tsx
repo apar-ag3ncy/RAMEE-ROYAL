@@ -15,7 +15,7 @@ import './style.css'
 import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
-import { isLocalWalk } from './simulator/local'
+import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
 import { findPlace, desk, places, type Place } from './places'
 import { useEvents } from './events'
@@ -33,6 +33,10 @@ import { Dock, ExploreTabs, MapTools } from './Navigation'
 import './guide.css'
 
 captureStaffLink()
+// Preview the Android fallback on a Mac without changing the guest font stack.
+if (import.meta.env.DEV && isLocalPreview('font', 'android')) {
+  document.documentElement.style.setProperty('--body', 'var(--android-body)')
+}
 const panels = {
   directory: 'Explore',
   tour: 'Resort tour',

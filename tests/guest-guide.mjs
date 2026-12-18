@@ -98,16 +98,17 @@ const other = async (code, actor = 'admin') => {
   await send({ action: 'login', code })
   return send
 }
+let usesInter = false
 async function bodyFont(selector) {
-  // Check the requested family even on test devices without the local font installed.
   const families = await page
     .locator(selector)
     .evaluateAll((nodes) =>
-      nodes.map((node) =>
-        getComputedStyle(node).fontFamily.split(',')[0].trim().replace(/['"]/g, ''),
-      ),
+      nodes.map((node) => getComputedStyle(node).fontFamily.replace(/['"]/g, '')),
     )
-  assert.deepEqual([...new Set(families)], ['SF UI Display'], selector)
+  // Chromium on macOS normalizes BlinkMacSystemFont to system-ui.
+  assert.equal(new Set(families).size, 1, selector)
+  assert.match(families[0], /^SF UI Display, SF Pro Display, .*Inter, system-ui, sans-serif$/, selector)
+  if (usesInter) await checkDownloadedFace(selector, 'Inter', /inter/i)
 }
 async function titleFont(selector) {
   const family = await page
@@ -115,12 +116,17 @@ async function titleFont(selector) {
     .first()
     .evaluate((node) => getComputedStyle(node).fontFamily)
   assert.match(family, /^["']?Wedding Titles/, selector)
-  const loaded = await page.evaluate(async () => {
-    const faces = await document.fonts.load('500 16px "Wedding Titles"', 'Reception')
+  await checkDownloadedFace(selector, 'Wedding Titles', /blair/i)
+}
+async function checkDownloadedFace(selector, family, expected) {
+  const loaded = await page.evaluate(async (family) => {
+    const faces = await document.fonts.load('500 16px "' + family + '"', 'Reception')
     return faces.some((face) => face.status === 'loaded')
-  })
-  assert.ok(loaded, selector + ' needs the downloadable title face')
-  if (wk) return
+  }, family)
+  assert.ok(loaded, selector + ' needs the downloadable ' + family + ' face')
+  // Form control glyphs live in the user-agent shadow tree.
+  if (wk || (await page.locator(selector).first().evaluate((el) => el.matches('input,select'))))
+    return
   const client = await page.context().newCDPSession(page)
   await client.send('DOM.enable')
   await client.send('CSS.enable')
@@ -132,7 +138,7 @@ async function titleFont(selector) {
     fonts.map((f) => f.familyName),
   )
   assert.ok(
-    fonts.some((f) => f.isCustomFont && f.glyphCount > 0 && /blair/i.test(f.familyName)),
+    fonts.some((f) => f.isCustomFont && f.glyphCount > 0 && expected.test(f.familyName)),
     selector,
   )
   await client.detach()
@@ -145,6 +151,9 @@ try {
   page.on('request', track)
   await page.goto(url)
   await checkHome('day')
+  await page.evaluate(() => document.fonts.ready)
+  usesInter = preloads.some((src) => /\/assets\/inter-latin-[\w-]+\.woff2$/.test(src))
+  assert.equal(usesInter, process.platform !== 'darwin', 'Load Inter only without native Apple fonts')
   assert.deepEqual(await dock.locator('button').allTextContents(), [
     'Home',
     'Events',
