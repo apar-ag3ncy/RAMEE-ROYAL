@@ -4,7 +4,7 @@
 
 The [18 landscape covers](../public/itinerary/) are original illustrations of the occasions. The built-in ImageGen tool generated three contact sheets, with each scene encoded as a 618 × 410 WebP at quality 80. The imagery depicts fictional celebrations and example meals. The hosts’ schedule and menu notes supply the actual details. Cards and detail sheets share one image per entry. The itinerary loads the covers locally as guests browse.
 
-The supplied Panora concept inspired the title placement and glass controls. The [Udaipur Haldi canopy](https://www.pinterest.com/pin/938296903597410281/) and [outdoor Haldi seating](https://in.pinterest.com/pin/udaipur-weddings-haldi-bride-and-groom-seating-idea--147422587797903576/) on Pinterest informed the first scene’s colour and setting.
+The supplied Panora concept inspired the cropped one-word titles. The [February masthead](../src/February.tsx) is original vector lettering. Haldi and Sangeet pair the scene with a portrait from the lookbook, loaded when the cover approaches the visible area. The [Udaipur Haldi canopy](https://www.pinterest.com/pin/938296903597410281/) and [outdoor Haldi seating](https://in.pinterest.com/pin/udaipur-weddings-haldi-bride-and-groom-seating-idea--147422587797903576/) on Pinterest informed the first scene’s colour and setting.
 
 ### Cover prompts
 
@@ -53,7 +53,7 @@ Remember, SIX separate landscape photos in a 2 columns x 3 rows grid on a single
 
 ## Original outfit and thumbnail artwork
 
-The [18 WebP images](../public/looks/) illustrate the hosts’ event themes. They depict fictional guests and example dishes. Outfit ideas are optional and food photos do not establish a menu. The [outfit picker](../src/Outfits.tsx) pairs each suggestion with a schedule entry by ID. It takes its five-photo interaction from [Emote Agency’s Cortex film](https://dribbble.com/shots/27536862-Cortex-Executive-Performance-Stress-Shield-App). All pictures are local and the map loads independently of them.
+The [18 WebP images](../public/looks/) illustrate the hosts’ event themes. They depict fictional guests and example dishes. Outfit ideas are optional and food photos do not establish a menu. The [outfit picker](../src/Outfits.tsx) pairs each suggestion with a schedule entry by ID. Guests can choose from a five-photo strip and see the selected look at a larger size. All pictures are local and the map loads independently of them.
 
 The two contact sheets were created with built-in image generation. The images below are listed in reading order. The individual squares were encoded at 320 px for the five outfit previews and 176 px for other thumbnails, using WebP quality 79.
 

@@ -7,11 +7,8 @@
   --rs-surface: #f6f7f9;
   --rs-tint: var(--tint);
   --tint: #edf0f3;
-  --card-shadow: 0 4px 18px #1532580a, 0 1px 3px #15325808;
-  --glass-navy:
-    linear-gradient(153deg, #ffffff36, #ffffff06 50%, transparent 67%, #ffffff27), #153258df;
-  --glass-depth:
-    inset 0 1px 2px #ffffff7d, inset 0 -1px 3px #ffffff47, 0 1px 2px #15325821, 0 3px 10px #15325821;
+  --card-shadow: 0 0 0 1px #1532580c;
+  --glass-navy: linear-gradient(118deg, #24456bee, #112e53e6);
   accent-color: var(--navy);
 }
 .app dialog.tab-panel,
@@ -26,44 +23,19 @@
   border: 0;
   border-radius: 0;
 }
-/* A single blur behind the dock. The moving lens only animates its transform. */
+/* Only the floating navigation and image controls need backdrop diffusion. */
 .wedding-dock,
-.glass-chip,
-.planner-tabs,
+.preview-action,
 .explore-tabs {
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
-  backdrop-filter: blur(18px) saturate(145%);
-  box-shadow: var(--glass-depth);
-}
-.glass-chip {
-  position: relative;
-}
-.wedding-dock::before,
-.dock-highlight::before,
-.glass-chip::before {
-  position: absolute;
-  content: '';
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    140deg,
-    #fff 3%,
-    #ffffff59 27%,
-    #ffffff21 55%,
-    #ffffffba 87%,
-    #fff 97%
-  );
-  -webkit-mask:
-    linear-gradient(white 0 0) content-box,
-    linear-gradient(white 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
 }
 .wedding-dock {
-  --edge: clamp(9px, 3.3cqw, 18px);
-  --inset: 5px;
+  --edge: clamp(10px, 3.6cqw, 19px);
+  --inset: 4px;
+  --dock-text: #52657c;
+  --dock-active: var(--navy);
+  --dock-tint: #1532580f;
   position: absolute;
   bottom: var(--dock-edge);
   left: max(var(--edge), env(safe-area-inset-left));
@@ -73,77 +45,53 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: var(--inset);
-  border-radius: 42px;
-  background:
-    linear-gradient(172deg, #fffffff5, #ffffff4a 38%, #15325813 83%, #ffffffde), #ffffffaa;
-  box-shadow:
-    inset 0 1px 3px white,
-    inset 0 -2px 6px #15325814,
-    0 0 0 1px #15325814,
-    0 5px 20px #15325824;
+  border-radius: 40px;
+  background: linear-gradient(115deg, #fffffff5, #f5f8fcef);
+  border: 1px solid #15325819;
+  box-shadow: 0 4px 16px #1532580c;
 }
-.wedding-dock button,
-.dock-ink > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.wedding-dock button {
+  z-index: 1;
+  min-width: 0;
   flex-direction: column;
-  gap: 3px;
-  color: var(--navy);
-  border-radius: 38px;
+  gap: 4px;
+  color: var(--dock-text);
+  border-radius: inherit;
   font-size: clamp(10.5px, 2.9cqw, 12px);
-  font-weight: 530;
-  line-height: 1.16;
+  font-weight: 480;
+  line-height: 1.14;
   white-space: nowrap;
   outline-offset: -2px;
+  transition: color 0.18s, transform 0.2s var(--ease);
+}
+.wedding-dock button[aria-current] {
+  font-weight: 640;
+  color: var(--dock-active);
 }
 .wedding-dock svg {
-  width: clamp(21px, 6cqw, 25px);
-  height: clamp(21px, 6cqw, 25px);
-  stroke-width: 1.8;
+  width: clamp(21px, 6.2cqw, 26px);
+  height: clamp(21px, 6.2cqw, 26px);
+}
+.wedding-dock [aria-current] svg {
+  stroke-width: 1.75;
+  fill: currentColor;
+  fill-opacity: 0.12;
 }
 .wedding-dock button:focus-visible {
-  outline-offset: 2px;
-}
-.dock-highlight,
-.dock-ink {
-  transition: transform 350ms cubic-bezier(0.24, 0.86, 0.3, 1.045);
+  outline-color: currentColor;
 }
 .dock-highlight {
-  overflow: hidden;
   position: absolute;
   left: var(--inset);
   top: var(--inset);
   bottom: var(--inset);
   width: calc((100% - 2 * var(--inset)) / 5);
-  border-radius: 36px;
-  background: var(--glass-navy);
-  box-shadow: var(--glass-depth);
+  border-radius: inherit;
+  background: var(--dock-tint);
   pointer-events: none;
-  background-color: var(--navy);
+  transition: transform 270ms var(--ease);
 }
-.dock-ink {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  width: 500%;
-  height: 100%;
-}
-.dock-ink > span {
-  color: white;
-  font-weight: 620;
-}
-.dock-ink svg {
-  stroke-width: 2;
-}
-.dock-ink > :is(:first-child, :last-child) svg {
-  fill: currentColor;
-}
-.dock-highlight::before {
-  transition: opacity 0.15s;
-}
-.wedding-dock:active .dock-highlight::before {
-  opacity: 0.5;
-}
+
 .guide-page {
   --space: clamp(15px, 4.6cqw, 22px);
   padding: max(16px, env(safe-area-inset-top)) var(--space) 24px;
@@ -260,57 +208,57 @@
 .guide-action {
   width: 100%;
   border-radius: 25px;
-  background: var(--navy);
+  background: var(--action-gradient);
   color: white;
   min-height: 46px;
   padding: 11px 16px;
   font-size: 15px;
 }
-/* Use only the brand colour and white for the invitation's fade. */
+/* A soft, asymmetric navy-to-white wash frames the invitation. */
 .app:has(.guide-home),
 .guide-home {
   background: white;
 }
 .guide-home {
-  padding-top: 0;
-  padding-bottom: 14px;
+  padding-block: 0 18px;
+}
+.home-masthead {
+  margin-inline: calc(-1 * var(--space));
+  padding: max(24px, calc(env(safe-area-inset-top) + 12px)) calc(var(--space) + 4px) 0;
+  color: white;
+  min-height: clamp(246px, min(46dvh, 94dvh - 77cqw - 86px), 460px);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background:
+    linear-gradient(0deg, white, #ffffff00 32%),
+    radial-gradient(ellipse 122% 52% at 108% 116%, #ffffff14 63%, #ffffff37 92%, #ffffff0a 100%, transparent 100.5%),
+    radial-gradient(ellipse 145% 70% at 112% 135%, #ffffff00 57%, #ffffff2b 94%, #ffffff12 99.8%, transparent 100.5%),
+    radial-gradient(ellipse 100% 88% at 100% 5%, #ffffff14, transparent 78%),
+    linear-gradient(166deg, #102a4b 2%, var(--navy) 54%, #506d90 72%, #e6ecf3 96%);
 }
 .home-masthead .guide-head {
   gap: 8px;
-  align-items: flex-start;
-  min-height: clamp(174px, min(40dvh, 94dvh - 96cqw - 86px), 410px);
-  margin-inline: calc(-1 * var(--space));
-  padding: max(25px, calc(env(safe-area-inset-top) + 12px)) calc(var(--space) + 5px) 0;
-  color: white;
-  background: linear-gradient(
-    var(--navy) 0%,
-    var(--navy) 24%,
-    #153258ef 36%,
-    #153258cc 47%,
-    #15325887 62%,
-    #15325836 78%,
-    #1532580b 91%,
-    #15325800 100%
-  );
 }
 .home-venue {
   font-size: clamp(14px, 3.8cqw, 17px);
-  font-weight: 550;
+  font-weight: 560;
   line-height: 1.35;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 .home-venue span {
   display: block;
   margin-top: 3px;
   font-weight: 400;
-  font-size: 0.93em;
-  opacity: 0.88;
+  font-size: 0.9em;
+  opacity: 0.8;
 }
 .home-masthead .guide-head button {
   color: white;
-  background: linear-gradient(150deg, #ffffff30, #ffffff10 68%, #ffffff20);
-  padding-inline: 14px;
+  background: #ffffff12;
+  border: 1px solid #ffffff47;
+  padding-inline: 15px;
   font-size: 13px;
+  font-weight: 500;
   max-width: 35%;
   flex-shrink: 0;
 }
@@ -323,18 +271,37 @@
   flex: none;
 }
 .invitation {
-  padding: 5px;
+  text-align: center;
+  align-self: center;
+  padding-bottom: clamp(39px, 8.7dvh, 92px);
 }
 .home-masthead h1 {
-  font-size: clamp(17px, 5.55cqw, 28px);
-  letter-spacing: -0.015em;
+  font-size: clamp(18px, 5.9cqw, 30px);
+  letter-spacing: 0.075em;
+  line-height: 1.26;
 }
 .invitation p {
-  color: var(--muted);
-  font-size: clamp(14px, 4cqw, 18px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #fffffff2;
+  font-size: clamp(14px, 3.9cqw, 17px);
+  letter-spacing: 0.045em;
   font-weight: 430;
-  margin: 5px 0 0;
+  margin: 11px 0 0;
 }
+.invitation p::before,
+.invitation p::after {
+  content: '';
+  width: 9cqw;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #ffffff9e);
+}
+.invitation p::after {
+  transform: scaleX(-1);
+}
+
 .side-filter {
   display: flex;
   gap: 3px;
@@ -351,7 +318,6 @@
 .side-filter button[aria-pressed='true'] {
   color: white;
   background: var(--glass-navy);
-  box-shadow: var(--glass-depth);
 }
 .guide-home .home-map {
   display: block;
@@ -359,13 +325,15 @@
   overflow: hidden;
   isolation: isolate;
   width: 100%;
-  aspect-ratio: 900/452;
-  border-radius: 24px;
-  margin-top: clamp(16px, 2.7dvh, 27px);
-  box-shadow: 0 7px 18px #15325824;
+  aspect-ratio: 1.82;
+  border-radius: 23px;
+  margin-top: -2.4dvh;
   background: var(--navy);
 }
 .home-map img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -376,7 +344,8 @@
   pointer-events: none;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 1px #ffffff40;
+  background: linear-gradient(0deg, #081f3766, transparent 42%);
+  z-index: -1;
 }
 .preview-marker {
   position: absolute;
@@ -386,7 +355,7 @@
   height: 26px;
   border-radius: 50%;
   background: #fffffff5;
-  box-shadow: 0 2px 6px #15325870;
+  box-shadow: 0 1px 4px #15325838;
   transform: translate(-50%, calc(-100% - 8px));
 }
 .reception-marker {
@@ -404,56 +373,54 @@
   height: 8px;
   width: 2px;
   background: white;
-  box-shadow: 0 1px 4px #15325880;
+  opacity: 0.85;
 }
 .preview-action {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  bottom: 14px;
+  left: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px;
-  min-height: 38px;
+  min-height: 39px;
   font-size: 14px;
-  letter-spacing: -0.01em;
-  font-weight: 590;
+  font-weight: 510;
   color: white;
   border-radius: 24px;
-  background: var(--glass-navy);
+  background: #102b4ab8;
+  border: 1px solid #ffffff4d;
 }
 .quick-links {
   display: grid;
-  grid-template-columns: 1fr 1.14fr 1fr;
+  grid-template-columns: 1fr 1.16fr 0.88fr;
   align-items: start;
-  gap: 4px;
-  margin-top: clamp(18px, 3.2dvh, 32px);
+  margin: clamp(22px, 5.5dvh, 52px) calc(-0.45 * var(--space)) 0;
 }
 .quick-links button {
+  position: relative;
   flex-direction: column;
-  gap: 8px;
-  padding: 2px 0;
+  gap: 11px;
+  padding: 4px;
+  font-weight: 490;
   font-size: clamp(12px, 3.3cqw, 14px);
   text-wrap: balance;
 }
-.quick-links .glass-chip {
-  display: grid;
-  place-items: center;
-  color: var(--navy);
-  width: 48px;
-  height: 48px;
-  background:
-    radial-gradient(ellipse at 18% 10%, white, transparent 57%),
-    linear-gradient(135deg, #15325812, #15325822 64%, #fff);
-  border-radius: 50%;
-  box-shadow:
-    inset 1px 1px 3px white,
-    inset -1px -1px 3px #ffffffeb,
-    0 0 0 1px #15325819,
-    0 3px 8px #15325816;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+.quick-links button + button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 36px;
+  background: var(--line);
 }
+.quick-links svg {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.18;
+  color: var(--navy);
+}
+
 .updates {
   margin: 6px 0 15px;
   overflow-wrap: anywhere;
@@ -484,17 +451,25 @@
   padding-top: 10px;
 }
 @media (max-height: 735px) {
-  .home-masthead .guide-head {
-    min-height: clamp(128px, 100dvh - 464px, 247px);
+  .invitation {
+    padding-bottom: 10dvh;
+  }
+  .invitation p {
+    margin-top: 8px;
+  }
+  .home-masthead {
+    min-height: clamp(215px, min(44dvh, 100dvh - 78cqw - 91px), 320px);
     padding-top: max(14px, env(safe-area-inset-top));
   }
-  .guide-home .home-map,
   .quick-links {
-    margin-top: 13px;
+    margin-top: clamp(16px, 3dvh, 23px);
   }
-  .quick-links .glass-chip {
-    width: 42px;
-    height: 42px;
+  .quick-links button {
+    gap: 7px;
+  }
+  .quick-links svg {
+    width: 28px;
+    height: 28px;
   }
 }
 @container (max-width: 355px) {
@@ -503,23 +478,22 @@
     gap: 5px;
   }
   .quick-links {
-    grid-template-columns: 1fr 1.2fr 0.83fr;
-    gap: 5px;
+    grid-template-columns: 1fr 1.18fr 0.78fr;
   }
 }
-/* Keep the same scene in view when a guest opens an event. */
+/* Event detail keeps the cover photo above a white programme page. */
 .sheet.photo-sheet {
-  --muted: #c1cfe2;
-  --tint: #ffffff19;
-  border-color: #ffffff45;
-  background: #0a192e;
-  color: white;
+  container-type: inline-size;
+  border: 0;
+  border-radius: 22px;
+  max-height: 90dvh;
 }
 .sheet.photo-sheet header {
-  min-height: clamp(116px, 22dvh, 195px);
-  padding: 58px 20px 10px;
+  min-height: clamp(122px, min(27dvh, 62cqw), 240px);
+  padding: 56px 20px 15px;
   isolation: isolate;
   align-items: flex-end;
+  color: white;
 }
 .sheet-cover,
 .photo-sheet header::after {
@@ -529,79 +503,133 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background: var(--navy);
 }
 .photo-sheet header::before {
-  background: #ffffff80;
+  background: #ffffffa6;
 }
 .photo-sheet header::after {
   z-index: -1;
   content: '';
-  background: linear-gradient(#04122438, transparent 20%, #0a192e66 55%, #0a192e);
+  background: linear-gradient(#04122438, transparent 20%, #03102447 50%, #031024e3);
 }
 .sheet.photo-sheet header .round {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  background: #09192daa;
+  top: 10px;
+  right: 10px;
+  background: #09192d9e;
   color: white;
-  box-shadow: inset 0 0 0 1px #ffffff45;
 }
 .photo-sheet h2 {
-  line-height: 1.18;
-  letter-spacing: -0.015em;
-  font-size: clamp(19px, 6.1cqw, 30px);
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  font-size: clamp(18px, 6.1cqw, 28px);
 }
 .photo-sheet .sheet-content {
   overflow-wrap: anywhere;
   min-height: 0;
+  padding: 0 clamp(15px, 5.3cqw, 22px) var(--safe-b);
 }
 .event-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding-bottom: 6px;
+  gap: clamp(9px, 1.4dvh, 13px);
 }
 .event-details h3 {
-  font-size: clamp(14px, 4.15cqw, 17px);
-  letter-spacing: 0;
-  margin-top: 4px;
+  font-size: clamp(12px, 3.8cqw, 17px);
+  letter-spacing: 0.035em;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
 }
 .event-details p {
   margin: 0;
-  color: var(--muted);
 }
 .event-details .agenda-intro {
   flex-wrap: wrap;
-  gap: 4px 14px;
+  justify-content: space-between;
+  padding-top: 16px;
+  gap: 5px 12px;
+}
+.event-details .agenda-intro b {
+  font-size: 15px;
+  font-weight: 620;
 }
 .event-details .agenda-intro p {
   gap: 6px;
   font-size: 14px;
   color: inherit;
 }
+.event-details .guide-action {
+  border-radius: 9px;
+  padding-inline: 14px;
+  justify-content: start;
+  text-align: left;
+  margin-bottom: 3px;
+}
+.event-details .guide-action svg:last-child {
+  margin-left: auto;
+}
 .event-details .guide-actions {
-  margin-top: 4px;
+  margin-top: 5px;
+  gap: 7px;
 }
 .photo-sheet .guide-actions > * {
-  color: white;
+  padding-inline: 5px;
+  font-size: clamp(12px, 3.7cqw, 15px);
+  border-radius: 9px;
+  gap: 5px;
 }
 .photo-sheet .calendar-action {
   flex: 0 0 44px;
 }
-.photo-sheet .guide-action,
+@container (max-width: 330px) {
+  .photo-sheet .guide-actions {
+    gap: 4px;
+  }
+  .photo-sheet .guide-actions > * {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+  .photo-sheet .guide-actions svg {
+    width: 17px;
+  }
+}
 .photo-sheet .guide-actions [aria-pressed='true'] {
-  background: white;
-  color: var(--ink);
+  background: var(--navy);
+  color: white;
 }
 .palette {
-  flex-wrap: wrap;
-  font-size: 11px;
+  gap: 5px;
+}
+.palette span {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  font-size: 12px;
+  font-weight: 520;
 }
 .palette i {
-  box-shadow: inset 0 0 0 1px #ffffff59;
-  height: 16px;
-  width: 16px;
-  border-radius: 50%;
+  display: block;
+  background: var(--tint);
+  height: 14px;
+  margin-bottom: 5px;
+  border: 1px solid #15325812;
+}
+@media (max-height: 635px) {
+  .sheet.photo-sheet header {
+    min-height: 112px;
+    padding: 54px 15px 10px;
+  }
+  .event-details h3 {
+    padding-top: 9px;
+  }
+  .event-details .agenda-intro {
+    padding-top: 12px;
+  }
+  .event-details .guide-actions {
+    margin-top: 2px;
+  }
 }
 .explore-tabs {
   display: flex;
@@ -623,7 +651,6 @@
 }
 .explore-tabs [aria-pressed='true'] {
   background: #ffffffed;
-  box-shadow: var(--glass-depth);
   color: var(--ink);
 }
 .map-layer > .explore-tabs {
@@ -747,6 +774,7 @@
 }
 .stay-page .room-link {
   font-family: var(--title);
+  text-transform: uppercase;
   font-size: 19px;
   margin: 6px 0 0;
 }
@@ -910,16 +938,14 @@
   padding: 10px 14px;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .wedding-dock,
-  .quick-links .glass-chip {
+  .wedding-dock {
     background: white;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .dock-highlight,
+  .app:has(.planner[open]) .wedding-dock,
   .home-masthead .guide-head button,
   .preview-action,
-  .planner-tabs,
   .explore-tabs {
     background: var(--navy);
     -webkit-backdrop-filter: none;

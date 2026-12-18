@@ -64,8 +64,7 @@
 .desk-tabs button[aria-pressed='true'],
 .desk .desk-primary {
   color: white;
-  background: var(--navy);
-  box-shadow: 0 2px 7px #06244e2b;
+  background: var(--action-gradient);
 }
 .desk-tabs span {
   position: absolute;
@@ -171,6 +170,7 @@
 
 .desk-scroll:is([aria-label='Orders'], [aria-label='Products']) {
   --title: var(--body);
+  --title-case: none;
 }
 .desk-ticket {
   border: 1px solid var(--line);

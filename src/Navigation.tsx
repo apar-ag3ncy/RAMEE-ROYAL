@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import {
   Bag,
   CalendarDays,
-  Car,
   Download,
+  Complete,
   House,
   MapIcon,
-  Profile,
+  RoomKey,
   UsersThree,
   Compass,
 } from './icons'
+import { buggy as Buggy } from './MapIcons'
 import { isMapSaved, saveMap } from './offline'
 import type { Page } from './guide'
 
@@ -18,7 +19,7 @@ const tabs = [
   ['events', 'Events', CalendarDays],
   ['map', 'Explore', Compass],
   ['mart', 'MJ Mart', Bag],
-  ['stay', 'My Stay', Profile],
+  ['stay', 'My Stay', RoomKey],
 ] as const
 
 type Navigation = { page: Page; go: (next: Page) => void }
@@ -42,24 +43,11 @@ export function Dock({ page, go }: Navigation) {
           {title}
         </button>
       ))}
-      {/* Counter-slide the white ink inside the lens so text stays legible in transit. */}
       <span
         className="dock-highlight"
         aria-hidden
         style={{ transform: `translateX(${index * 100}%)` }}
-      >
-        <span
-          className="dock-ink"
-          style={{ transform: `translateX(${(-index * 100) / tabs.length}%)` }}
-        >
-          {tabs.map(([id, title, Icon]) => (
-            <span key={id}>
-              <Icon size={24} />
-              {title}
-            </span>
-          ))}
-        </span>
-      </span>
+      />
     </nav>
   )
 }
@@ -109,7 +97,7 @@ export function MapTools({
   return (
     <aside className="map-tools">
       <button className="round glass" aria-label="Request a buggy" onClick={() => go('buggy')}>
-        <Car size={22} />
+        <Buggy size={24} />
       </button>
       <button
         className="round glass"
@@ -120,7 +108,7 @@ export function MapTools({
         {state === 'saving' ? (
           <i className="spinner" />
         ) : state === 'saved' ? (
-          <span aria-hidden>✓</span>
+          <Complete size={19} aria-hidden />
         ) : (
           <Download size={21} />
         )}

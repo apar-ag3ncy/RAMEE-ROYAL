@@ -81,11 +81,19 @@ async function confirmRoom(page) {
   await tap(page, 'Confirm address')
 }
 async function cartCount(page, count) {
+  if (!count) {
+    assert.equal(await button(page, /View cart/).count(), 0)
+    return
+  }
   const label = `View cart, ${count} ${count === 1 ? 'item' : 'items'}`
-  const icon = button(page.locator('.shop-head'), label)
-  await icon.waitFor()
+  const bar = button(page.locator('.shop-cart-bar'), label)
+  await bar.waitFor()
   assert.equal(await button(page, /View cart/).count(), 1)
-  if (count) assert.equal((await icon.innerText()).trim(), String(count))
+  assert.equal(await bar.locator('span').innerText(), count === 1 ? '1 item' : count + ' items')
+  const list = await page.locator('.shop-list').boundingBox()
+  const dock = await page.locator('.wedding-dock').boundingBox()
+  const area = await bar.boundingBox()
+  assert.ok(area.y >= list.y + list.height - 1 && area.y + area.height <= dock.y + 1)
 }
 async function noPricing(root) {
   assert.doesNotMatch(
@@ -161,9 +169,18 @@ async function weddingShop(page) {
     assert.ok(box && Math.abs(box.width - box.height) <= 1, 'Square add button for ' + name)
   }
   await cartCount(page, 0)
-  await tap(page, /View cart/)
-  await visible(page, 'Your cart is empty')
-  await tap(page, 'Add More Items')
+  const add = await button(page, 'Add Kurkure').boundingBox()
+  await tap(page, 'Add Kurkure')
+  assert.equal(await page.locator('.shop-flight').count(), 0)
+  await cartCount(page, 1)
+  const increase = await button(page, 'Increase Kurkure').boundingBox()
+  assert.ok(Math.abs(add.x - increase.x) < 1 && Math.abs(add.y - increase.y) < 1)
+  await tap(page, 'Increase Kurkure')
+  await cartCount(page, 2)
+  await tap(page, 'Decrease Kurkure')
+  await tap(page, 'Decrease Kurkure')
+  await cartCount(page, 0)
+  await button(page, 'Add Kurkure').waitFor()
   await tap(page, 'View Kurkure')
   const detail = page.getByRole('dialog', { name: 'Kurkure', exact: true })
   await visible(detail, captions.Kurkure)
@@ -194,9 +211,9 @@ async function weddingShop(page) {
   await tap(detailSheet, 'Add Crocin')
   await detailSheet.waitFor({ state: 'hidden' })
   await cartCount(page, 1)
-  await tap(crocin, 'Add Crocin')
+  await tap(crocin, 'Increase Crocin')
   await cartCount(page, 2)
-  assert.equal(await crocin.locator('.rs-quantity').count(), 0)
+  assert.equal(await crocin.locator('.rs-quantity strong').innerText(), '2')
   await tap(page, /View cart/)
   await visible(page, '2 items')
   await tap(page, 'Decrease Crocin')
@@ -405,7 +422,7 @@ async function run() {
   await tap(guest, 'Add More Items')
   await tap(guest, 'Food')
   await tap(guest, 'Add Garden tacos')
-  await tap(guest, 'Add Garden tacos')
+  await tap(guest, 'Increase Garden tacos')
   await cartCount(guest, 3)
   await tap(guest, /View cart/)
   await tap(guest, 'Decrease Garden tacos')

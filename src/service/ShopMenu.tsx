@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'react'
 import { Clock, UsersThree, Rotate, Profile } from '../icons'
 import { categories, type Product, type Order } from './model'
-import { Photo, AddItem, SaveItem, Sheet, type CartActions } from './ShopControls'
+import { Photo, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
 const stickers = {
   kurkure: 'For your midnight cravings.',
@@ -45,11 +45,19 @@ function Sticker({ item }: { item: Product }) {
 
 function Categories() {
   return (
-    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden>
-      <rect x="2" y="2" width="8.5" height="8.5" rx="2.5" />
-      <rect x="13.5" y="2" width="8.5" height="8.5" rx="2.5" />
-      <rect x="2" y="13.5" width="8.5" height="8.5" rx="2.5" />
-      <rect x="13.5" y="13.5" width="8.5" height="8.5" rx="2.5" />
+    <svg
+      width="23"
+      height="23"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden
+    >
+      <rect x="2.5" y="2.5" width="7.5" height="7.5" rx="2.4" />
+      <rect x="14" y="2.5" width="7.5" height="7.5" rx="2.4" fill="currentColor" />
+      <rect x="2.5" y="14" width="7.5" height="7.5" rx="2.4" />
+      <rect x="14" y="14" width="7.5" height="7.5" rx="2.4" />
     </svg>
   )
 }
@@ -97,6 +105,8 @@ export default function ShopMenu({
   const product = products.find((p) => p.id === selected)
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
+  const hasItems = cart.count > 0
+  const hadItems = useRef(hasItems)
   const previous = new Set(
     orders.filter((o) => o.status !== 'Cancelled').flatMap((o) => o.items.map((i) => i.id)),
   )
@@ -120,6 +130,15 @@ export default function ShopMenu({
     const current = rail.current?.querySelector('[aria-pressed="true"]')
     current?.scrollIntoView({ block: 'nearest' })
   }, [filter, query, favourites, scrollY])
+  useLayoutEffect(() => {
+    // The first add makes room for the cart bar at the foot of the list.
+    if (hasItems && !hadItems.current) {
+      list.current
+        ?.querySelector('.rs-quantity[data-empty="false"]')
+        ?.scrollIntoView({ block: 'nearest' })
+    }
+    hadItems.current = hasItems
+  }, [hasItems])
   useEffect(() => {
     if (!product && selected) setSelected(undefined)
   }, [selected, product])
@@ -195,7 +214,7 @@ export default function ShopMenu({
                     saved={saved.includes(item.id)}
                     toggle={() => toggle(item.id)}
                   />
-                  <AddItem item={item} cart={cart} />
+                  <Quantity item={item} cart={cart} />
                 </div>
                 <div className="rs-product-info">
                   <h4>
@@ -231,7 +250,7 @@ export default function ShopMenu({
                 saved={saved.includes(product.id)}
                 toggle={() => toggle(product.id)}
               />
-              <AddItem item={product} cart={cart} close={() => setSelected(undefined)} />
+              <Quantity item={product} cart={cart} onAdd={() => setSelected(undefined)} />
             </div>
             <p>{product.description}</p>
             <Sticker item={product} />

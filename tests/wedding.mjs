@@ -114,7 +114,11 @@ async function check(width, height) {
         const photo = item.querySelector('img.event-cover').getBoundingClientRect()
         const title = item.querySelector('h3 .event-more .event-word')
         const time = item.querySelector('.event-time')
+        const number = item.querySelector('.event-number')
         const issue = (problem) => issues.push(title.textContent + ' — ' + problem)
+        const digits = document.createRange()
+        digits.selectNodeContents(number)
+        if (digits.getClientRects().length !== 1) issue('caption number wrapped')
         if (card.width < item.getBoundingClientRect().width - 3 || !contains(photo, card))
           issue('photo does not fill card')
         if (!/^\S+$/.test(title.textContent.trim())) issue('expected a single cover word')
@@ -181,13 +185,18 @@ async function check(width, height) {
     await verifyList('Fiesta de Haldi', 12)
     const haldi = row('Fiesta de Haldi')
     await haldi.locator('img.event-cover[src]').evaluate((img) => img.decode())
+    await haldi.locator('.cover-portrait').evaluate((img) => img.decode())
+    await haldi.locator('.event-caption').getByText('Santorini Gardens').waitFor()
+    const caption = haldi.locator('.event-caption')
+    await press(caption)
+    await closeDetails(page.getByRole('dialog', { name: 'Fiesta de Haldi', exact: true }))
     assert.equal(
       await row('Checkout & Departures').locator('.event-cover[src]').count(),
       0,
       'Do not load the last day before the first scroll',
     )
     await capture('events')
-    assert.equal(await haldi.locator('.event-word').innerText(), 'Haldi')
+    assert.equal(await haldi.locator('.event-word').innerText(), 'HALDI')
     const cover = await haldi.locator('.event-cover').getAttribute('src')
     const details = await openDetails('Fiesta de Haldi')
     await details.getByText('Mexican Haldi').waitFor()

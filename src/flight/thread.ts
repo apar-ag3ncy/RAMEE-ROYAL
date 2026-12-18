@@ -1,11 +1,11 @@
 import type { startWorld } from './start'
 import type { RenderRequest, RenderReply } from './world.worker'
-import { isLocalWalk } from '../simulator/local'
 
 export function supportsRenderWorker() {
-  // WebKit can crash when the simulated position animates SVG strokes
-  // while its worker is still drawing the grounds. Keep the guest path intact.
-  if (import.meta.env.DEV && isLocalWalk() && navigator.vendor.startsWith('Apple')) return false
+  // WebKit can crash while the map worker tests paths and the UI paints
+  // SVG strokes, including when leaving a loading map for MJ Mart. Use the
+  // same 3D renderer on the main thread there. Soil can still load in parallel.
+  if (navigator.vendor.startsWith('Apple')) return false
   return (
     typeof Worker !== 'undefined' &&
     typeof OffscreenCanvas !== 'undefined' &&

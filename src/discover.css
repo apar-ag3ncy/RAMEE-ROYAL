@@ -6,7 +6,7 @@
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.65;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -14,11 +14,8 @@
 .directory .field,
 .directory .categories button span,
 .resort-tour .tour-gallery {
-  background: #ffffffac;
-  border: 1px solid #fffe;
-  box-shadow:
-    0 3px 10px #1233590a,
-    inset 0 -1px 3px #2652880d;
+  background: var(--soft);
+  border: 1px solid transparent;
 }
 
 .directory .field {
@@ -73,14 +70,15 @@
   font-weight: 650;
 }
 .directory .categories [aria-pressed='true'] span {
-  background: var(--navy);
+  background: var(--action-gradient);
   border-color: transparent;
-  box-shadow: 0 4px 9px #13386529;
   color: white;
 }
 
 .directory .item {
   font-family: var(--title);
+  text-transform: uppercase;
+  font-size: clamp(12px, 3.45cqw, 15px);
   min-height: 70px;
   gap: 13px;
 }
@@ -89,10 +87,10 @@
   border-radius: 50%;
   border: 2px solid #fffe;
   background: var(--soft);
-  box-shadow: 0 3px 7px #102c501a;
 }
 .directory .item small {
   font-family: var(--body);
+  text-transform: none;
   display: flex;
   align-items: center;
   gap: 5px;

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Car, CaretRight, Key, Phone, ServiceBell, VenuePin, X } from './icons'
+import { Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard } from './service/GuestExtras'
 import { time } from './service/ShopControls'
@@ -219,7 +219,7 @@ export function Stay({ data, send, busy, room, initial }: Props) {
             <>
               <section className="guide-card stay-room">
                 <span className="overline">
-                  <Key size={18} />
+                  <RoomKey size={18} />
                   {guest.name}
                 </span>
                 <button

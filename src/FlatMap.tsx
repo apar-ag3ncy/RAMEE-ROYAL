@@ -131,7 +131,7 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       const sizes: Record<string, number> = {}
       for (const p of places) {
         // 16px icon + 5px gap + 16px padding + 2px border.
-        sizes[p.id] = Math.ceil((ctx.measureText(mapLabel(p)).width + 39) / 2)
+        sizes[p.id] = Math.ceil((ctx.measureText(mapLabel(p).toUpperCase()).width + 39) / 2)
       }
       setRadii(sizes)
     }

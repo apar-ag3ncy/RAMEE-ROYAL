@@ -108,14 +108,20 @@ async function bodyFont(selector) {
   // Chromium on macOS normalizes BlinkMacSystemFont to system-ui.
   assert.equal(new Set(families).size, 1, selector)
   assert.match(families[0], /^SF UI Display, SF Pro Display, .*Inter, system-ui, sans-serif$/, selector)
+  const casing = await page
+    .locator(selector)
+    .first()
+    .evaluate((node) => getComputedStyle(node).textTransform)
+  assert.equal(casing, 'none', selector + ' should keep sentence case')
   if (usesInter) await checkDownloadedFace(selector, 'Inter', /inter/i)
 }
 async function titleFont(selector) {
-  const family = await page
-    .locator(selector)
-    .first()
-    .evaluate((node) => getComputedStyle(node).fontFamily)
+  const [family, casing] = await page.locator(selector).first().evaluate((node) => {
+    const style = getComputedStyle(node)
+    return [style.fontFamily, style.textTransform]
+  })
   assert.match(family, /^["']?Wedding Titles/, selector)
+  assert.equal(casing, 'uppercase', selector + ' should use Blair capitals')
   await checkDownloadedFace(selector, 'Wedding Titles', /blair/i)
 }
 async function checkDownloadedFace(selector, family, expected) {
@@ -280,13 +286,12 @@ try {
     .locator('[data-photo="bhujia"]')
     .evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await shot('messages')
-  const cartIcon = page.locator('.shop-cart-icon')
-  await cartIcon.waitFor()
-  assert.equal(await cartIcon.getAttribute('aria-label'), 'View cart, 0 items')
+  const cartBar = page.locator('.shop-cart-bar button')
+  assert.equal(await cartBar.count(), 0)
   await tap('Add Crocin')
-  assert.equal((await cartIcon.innerText()).trim(), '1')
+  assert.equal(await cartBar.getAttribute('aria-label'), 'View cart, 1 item')
   await tap('Add Powerbank')
-  assert.equal((await cartIcon.innerText()).trim(), '2')
+  assert.equal(await cartBar.getAttribute('aria-label'), 'View cart, 2 items')
   await tap('View cart, 2 items')
   await shot('cart')
   await bodyFont('.shop-cart h3')
@@ -356,6 +361,7 @@ try {
   await tab('Explore')
   await page.locator('.pin-label').first().waitFor({ state: 'attached' })
   await page.locator('.model.loaded').waitFor({ timeout: 30000 })
+  if (wk) assert.equal(await page.locator('.world').getAttribute('data-thread'), 'main')
   await titleFont('.pin[aria-label="Reception"] .pin-label')
   await shot('map')
   await tab('Home')

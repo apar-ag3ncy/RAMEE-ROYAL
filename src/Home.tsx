@@ -1,5 +1,5 @@
 import { inUdaipur, type Page } from './guide'
-import { MapIcon, Profile, ServiceBell, UsersThree, landmarkIcons, line } from './icons'
+import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons, line } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import type { GuestSnapshot } from './service/model'
 
@@ -24,11 +24,10 @@ export function Home({ guest, go, night, now }: HomeProps) {
             <span>Udaipur, Rajasthan</span>
           </div>
           <button
-            className="glass-chip"
             onClick={() => go('stay')}
             aria-label={name || 'Guest sign in'}
           >
-            <Profile size={19} />
+            <Profile size={18} aria-hidden />
             <span>{name ? name.split(' ')[0] : 'Sign in'}</span>
           </button>
         </header>
@@ -53,7 +52,7 @@ export function Home({ guest, go, night, now }: HomeProps) {
         <span className="preview-marker pool-marker" aria-hidden>
           <landmarkIcons.pool size={16} />
         </span>
-        <span className="preview-action glass-chip">
+        <span className="preview-action">
           <MapIcon size={19} />
           Resort map
           <Expand size={16} />
@@ -61,21 +60,15 @@ export function Home({ guest, go, night, now }: HomeProps) {
       </button>
       <div className="quick-links">
         <button onClick={() => go('directory')}>
-          <span className="glass-chip">
-            <UsersThree size={24} />
-          </span>
+          <GuestBook aria-hidden size={30} />
           Guest directory
         </button>
         <button onClick={() => go('buggy')}>
-          <span className="glass-chip">
-            <Buggy size={24} />
-          </span>
+          <Buggy aria-hidden size={30} />
           Request a buggy
         </button>
         <button onClick={() => go('help')}>
-          <span className="glass-chip">
-            <ServiceBell size={24} />
-          </span>
+          <ServiceBell aria-hidden size={30} />
           Get help
         </button>
       </div>

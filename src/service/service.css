@@ -24,6 +24,7 @@ dialog.rs {
 dialog.rs.mart,
 .rs-order {
   --title: var(--body);
+  --title-case: none;
 }
 dialog.rs[open] {
   display: flex;
@@ -124,7 +125,7 @@ dialog.rs[open] {
   overflow-wrap: anywhere;
 }
 .rs-login {
-  background: var(--navy);
+  background: radial-gradient(ellipse at 94% 68%, #ffffff12, transparent 60%), var(--navy);
   padding-top: clamp(12px, 6dvh, 64px);
 }
 .rs-login form {
@@ -132,10 +133,11 @@ dialog.rs[open] {
   text-align: center;
   background: white;
   border-radius: 28px;
-  box-shadow: 0 12px 30px #15325830;
+  box-shadow: none;
 }
 .rs-login h3 {
-  font-size: clamp(17px, 5.2cqw, 23px);
+  font-size: clamp(15px, 4.7cqw, 21px);
+  letter-spacing: 0.045em;
   margin: 0 auto 10px;
 }
 .rs-login p,
@@ -185,10 +187,9 @@ dialog.rs[open] {
   min-height: 50px;
   width: 100%;
   color: white;
-  background: var(--navy);
+  background: var(--action-gradient);
   font-weight: 620;
   border-radius: 28px;
-  box-shadow: 0 4px 10px #1532581f;
 }
 .rs button:active {
   transform: scale(0.975);

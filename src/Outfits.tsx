@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { CaretRight, Hanger, Rotate } from './icons'
+import { CaretRight, Hanger } from './icons'
 import './outfits.css'
 
 // These are suggestions. Times, locations and event themes come from events.json.
@@ -44,12 +44,12 @@ export type Look = (typeof looks)[number]['photo']
 
 // The poster is a short visual cue. The schedule remains the source for
 // the full title in details, screen readers, reminders and calendar exports.
-type EventCard = { word: string; look?: Look; procession?: string }
+type EventCard = { word: string; look?: Look; procession?: string; portrait?: Look }
 const eventCards: Record<string, EventCard> = {
-  haldi: { word: 'Haldi', look: 'haldi' },
+  haldi: { word: 'Haldi', look: 'haldi', portrait: 'haldi' },
   'mexican-lunch': { word: 'Fiesta', look: 'haldi' },
   'getting-ready': { word: 'Glam', look: 'sangeet' },
-  sangeet: { word: 'Sangeet', look: 'sangeet' },
+  sangeet: { word: 'Sangeet', look: 'sangeet', portrait: 'sangeet' },
   dinner: { word: 'Dinner', look: 'sangeet' },
   retire: { word: 'Rest' },
   breakfast: { word: 'Breakfast', look: 'linen' },
@@ -72,17 +72,15 @@ export function eventArt(id: string): Partial<EventCard> & { cover?: string } {
 }
 
 const count = looks.length
-const turn = 360 / count
 const wrap = (n: number) => ((n % count) + count) % count
 
 export function Outfits({ initial, back }: { initial: Look; back: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
-  const [step, setStep] = useState(() => looks.findIndex(({ photo }) => photo === initial))
-  const index = wrap(step)
+  const [index, setIndex] = useState(() => looks.findIndex(({ photo }) => photo === initial))
   const look = looks[index]
   function advance(by: number) {
-    setStep((s) => s + by)
+    setIndex((i) => wrap(i + by))
   }
   useLayoutEffect(() => {
     const el = dialog.current!
@@ -131,37 +129,27 @@ export function Outfits({ initial, back }: { initial: Look; back: () => void }) 
             <CaretRight />
           </button>
           <h2 tabIndex={-1}>Outfit ideas</h2>
-          <span>
-            {index + 1} / {count}
-          </span>
+          <button className="round" aria-label="Next outfit" onClick={() => advance(1)}>
+            <CaretRight />
+          </button>
         </div>
-        <div className="flower-stage">
-          <div className="outfit-flower" role="group" aria-label="Choose an occasion">
-            <svg className="glass-plate" viewBox="0 0 320 320" aria-hidden>
-              <path d="M107 45C126 -11 194 -11 213 45Q220 69 245 73C304 75 325 143 278 181Q259 196 265 219C281 278 225 317 175 286Q160 277 145 286C95 317 39 278 55 219Q61 196 42 181C-5 143 16 75 75 73Q100 69 107 45Z" />
-            </svg>
-            <div className="petal-ring" style={{ transform: 'rotate(' + -step * turn + 'deg)' }}>
-              {looks.map(({ photo, title }, i) => (
-                <button
-                  key={photo}
-                  aria-pressed={i === index}
-                  aria-label={title}
-                  className="petal"
-                  style={{ transform: 'rotate(' + i * turn + 'deg) translateY(-119%)' }}
-                  onClick={() => advance(wrap(i - index + 2) - 2)}
-                >
-                  <img
-                    draggable={false}
-                    alt=""
-                    src={'/looks/' + photo + '.webp'}
-                    style={{ transform: 'rotate(' + (step - i) * turn + 'deg)' }}
-                  />
-                </button>
-              ))}
-            </div>
-            <button className="round turn" aria-label="Next outfit" onClick={() => advance(1)}>
-              <Rotate size={26} />
-            </button>
+        <div className="look-spread">
+          <div className="look-photo">
+            <img key={look.photo} draggable={false} alt="" src={'/looks/' + look.photo + '.webp'} />
+            <span>Look {String(index + 1).padStart(2, '0')}</span>
+          </div>
+          <div className="look-strip" role="group" aria-label="Choose an occasion">
+            {looks.map(({ photo, title }, i) => (
+              <button
+                key={photo}
+                aria-pressed={i === index}
+                aria-label={title}
+                className="look-thumb"
+                onClick={() => setIndex(i)}
+              >
+                <img draggable={false} alt="" src={'/looks/' + photo + '.webp'} />
+              </button>
+            ))}
           </div>
         </div>
         <div className="look-note" aria-live="polite" aria-atomic>

@@ -2,7 +2,7 @@ import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 're
 import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
 import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
-import { CartIcon, Heart, type Line } from './ShopControls'
+import { CartBar, Heart, type Line } from './ShopControls'
 import ShopMenu, { type Filter } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
 import { Cart, AddressSheet, defaults, labelFor, deliverTo, type Address } from './Cart'
@@ -462,7 +462,6 @@ function Storefront({
             )}
           </>
         )}
-        {browsing && <CartIcon count={count} open={() => go('Cart')} />}
       </header>
       {(browsing || tab === 'Cart') && (hours.closed || count >= 25) && (
         <div className="mart-hours" role="status">
@@ -496,6 +495,7 @@ function Storefront({
           scrollY={scrollY}
         />
       )}
+      {browsing && <CartBar count={count} open={() => go('Cart')} />}
       {tab === 'Cart' && (
         <Cart
           closed={deliveryClosed}
