@@ -30,6 +30,7 @@ export default function handler(req, res) {
       service = createService({
         db,
         adminSecret,
+        adminPin: process.env.ROOM_SERVICE_ADMIN_PIN?.trim(),
         teamSecrets,
         otpProvider: twilioVerify(process.env),
       })

@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ServiceBell, X, Phone } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
-import { clearStaffSetup, staffSetup } from './phone'
 import './service.css'
 
 function unavailable() {
@@ -99,9 +98,7 @@ export function useService(staff: boolean) {
         if (command || !actor || status === 401) {
           setError(
             status === 401 && command?.action === 'login' && command.staff
-              ? command.setup
-                ? 'Check your short code. If you used this link in another browser, sign in there or use your full staff code.'
-                : 'For a short code, open your private setup link in this browser first. You can also enter your full staff code.'
+              ? 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
                 : command?.action === 'order'
@@ -150,15 +147,16 @@ function Login({
   busy,
   send,
   mart,
+  staff = false,
 }: {
   data: Snapshot
   busy: boolean
   send: Send
   mart?: boolean
+  staff?: boolean
 }) {
   const [code, setCode] = useState('')
   const demo = data.demoCodes
-  const staff = location.hash === '#admin'
   const [step, setStep] = useState<'room' | 'mobile' | 'verify' | 'code'>(
     mart && !staff ? 'room' : !staff && data.smsAvailable ? 'mobile' : 'code',
   )
@@ -196,10 +194,7 @@ function Login({
       setStep('verify')
     }
   }
-  const login = async (value: string) => {
-    const result = await send({ action: 'login', code: value.trim(), setup: staffSetup(), staff })
-    if (result?.role === 'admin') clearStaffSetup()
-  }
+  const login = (value: string) => send({ action: 'login', code: value.trim(), staff })
   return (
     <div className="rs-login">
       <form
@@ -317,11 +312,7 @@ function Login({
         ) : (
           <>
             <p>
-              {staffSetup()
-                ? 'Enter your short code to pair this browser for 90 days.'
-                : staff
-                  ? 'Use your full staff code or open a private setup link to pair this phone.'
-                  : 'Use the private code from hospitality.'}
+              {staff ? 'Enter your team’s access code.' : 'Use the private code from hospitality.'}
             </p>
             <label htmlFor="rs-code">Access code</label>
             <input
@@ -398,6 +389,7 @@ function Login({
 export default function Service({
   close,
   session,
+  staff,
   mart,
   directory,
   wrongRoom,
@@ -405,13 +397,13 @@ export default function Service({
 }: {
   close: () => void
   session: Session
+  staff: boolean
   mart: boolean
   directory: () => void
   wrongRoom: () => void
   label: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const staff = location.hash === '#admin'
   const { data, busy, error, offline, sync, dismiss } = session
   const shopping = mart && data && data.role !== 'admin'
   const showLogin =
@@ -491,7 +483,7 @@ export default function Service({
           )}
         </div>
       )}
-      {showLogin && <Login data={data} busy={busy} send={sync} />}
+      {showLogin && <Login data={data} busy={busy} send={sync} staff={staff} />}
       {shopping && (
         <Suspense fallback={<div className="rs-empty">Opening MJ Mart…</div>}>
           <GuestShop

@@ -97,7 +97,7 @@ export type Snapshot = (
 }
 export type Command =
   | WeddingCommand
-  | { action: 'login'; code: string; setup?: string; staff?: boolean; roomLogin?: boolean; name?: string }
+  | { action: 'login'; code: string; staff?: boolean; roomLogin?: boolean; name?: string }
   | { action: 'logout' }
   | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }

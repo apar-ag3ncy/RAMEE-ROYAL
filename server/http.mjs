@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto'
 import { ServiceError } from './validation.mjs'
 import { requestOtp, verifyOtp } from './otp.mjs'
 import { RoomService } from './room-service.mjs'
-import { phoneSeconds } from './staff-phone.mjs'
 
 const MAX_BODY = 16 * 1024
 const localClient = /^(::ffff:)?127\.0\.0\.1$|^::1$/
@@ -52,17 +51,13 @@ async function jsonBody(req) {
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, demo, teamSecrets, otpProvider }) {
-  const store = new RoomService(db, adminSecret, demo, teamSecrets, otpProvider)
+export function createService({ db, adminSecret, adminPin, demo, teamSecrets, otpProvider }) {
+  const store = new RoomService(db, adminSecret, demo, teamSecrets, otpProvider, adminPin)
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
-  const phoneCookie = '__Host-royal_phone'
-  const setCookie = (res, value, seconds, device) => {
+  const setCookie = (res, value, seconds) => {
     const flags = 'Path=/; HttpOnly; SameSite=Strict' + (demo ? '' : '; Secure')
     const session = `${cookie}=${value}; Max-Age=${seconds}; ${flags}`
-    res.setHeader(
-      'Set-Cookie',
-      device ? [session, `${phoneCookie}=${device}; Max-Age=${phoneSeconds}; ${flags}`] : session,
-    )
+    res.setHeader('Set-Cookie', session)
   }
 
   return async function handle(req, res) {
@@ -102,9 +97,9 @@ export function createService({ db, adminSecret, demo, teamSecrets, otpProvider 
         const login =
           data.action === 'verifyOtp'
             ? await verifyOtp(store, data, key, newToken, token)
-            : await store.login(data, key, newToken, token, readCookie(phoneCookie))
+            : await store.login(data, key, newToken, token)
         if (login.needsGuestName) return send(res, 200, { role: null, needsGuestName: true })
-        setCookie(res, newToken, login.seconds, login.device)
+        setCookie(res, newToken, login.seconds)
         result = (await store.snapshot(newToken)).body
       } else if (data) {
         const extra = await store.write(token, data, req.headers['x-service-actor'])

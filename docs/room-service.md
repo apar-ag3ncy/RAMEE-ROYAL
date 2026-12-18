@@ -24,19 +24,19 @@ The local code shortcuts only appear when the loopback API supplies sample crede
 
 Anyone who knows a single guest's room number can submit an order for that room. Confirm the recipient on delivery. Room sign-in never lists occupants or opens private stay details. Use distinct registered names for shared rooms. If two names match exactly, issue private guide codes instead. Register a new profile for each new guest and revoke the previous guest at checkout.
 
-1. Open `/#admin` and enter the assigned team credential. Only the owner has access to every tab. See [SMS and team setup](otp.md). Staff sessions last eight hours.
+1. Open `/#admin` and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [SMS and team setup](otp.md). Staff sessions last eight hours.
 2. Under **Guests**, select **Add guest** and enter a name and registered mobile. You can register guests before check-in. Assign a numbered room, suite, cottage or villa to enable ordering. Examples include `204`, `A-204` and `Suite 42`. Give the displayed code privately to that guest. The desk only displays it at issue time. **Reset code** invalidates older sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest's name or room removes the shared listing until the guest opts in again.
 3. Under **Products**, add an item with a name, description, category and optional image. The [product illustrations](shop-photos.md) are examples. Staff can mark a product unavailable at any time. The server rechecks names and availability at checkout.
 4. Under **Orders**, check the guest name, assigned room, requested time and item preferences, then tap **Start packing**, **Send for delivery** and **Mark delivered**. Staff can cancel an active order. Completed and cancelled tickets move to **History**. The desk checks for changes every six seconds and guest screens every ten seconds while visible. These are in-app updates, without background push notifications.
 5. Confirm stock, room assignments, reception contact and staffing with the resort. Use a dedicated event database and agree on a deletion date with the organizers. Revoking a guest stops access and removes their listing. The underlying records and historical orders remain until the operator deletes them.
 
-## Staff phone setup
+## Admin sign-in
 
-The operator can generate a one-use invitation offline with `createStaffSetup(secret, pin)` from `server/staff-phone.mjs`. Use the full staff secret and a short code chosen privately. Append the result to `https://majanilife.vercel.app/#admin/` and deliver the link privately. Keep it out of logs and source control. It expires after seven days.
+Open [the staff dashboard](https://majanilife.vercel.app/#admin) and enter the shared admin code. Each browser receives a separate eight-hour session. Signing out of one browser leaves the others signed in. A successful staff sign-in replaces a guest session in the same browser. Use a separate browser or private tab to test checkout at the same time.
 
-Open the private link directly or scan its QR on your phone. Use your regular browser and enter the short code. The staff form opens even if a guest is signed in. Successful staff sign-in replaces the guest session in that browser. Use a private window for guest testing. The pending link survives a refresh in the same tab for up to ten minutes when session storage is available. If setup is interrupted, reopen the original link. Only the first successful claim pairs a browser.
+The shared code gives full owner access, including private guest requests, contact information and room assignments. Keep it separate from guest invitations. Use a strong code and distribute it only to authorized admins. Individual team credentials still work for staff who need fewer permissions.
 
-After signing out, use the same browser at `/#admin` and enter the short code again. Pairing lasts up to 90 days. Clearing this site's cookies on the phone removes its local pairing. A new browser requires a new invitation or the full code. Rotate the full staff secret if a phone is lost to invalidate all active staff and guest sessions, pairings and outstanding invitations.
+To replace or disable the shared code, change or remove the production secret named ROOM_SERVICE_ADMIN_PIN and redeploy. The updated deployment rejects previous shared-code sessions. Keep the independent owner secret unchanged for recovery. After five failed staff attempts on one IP address, staff sign-in pauses for up to five minutes. Guest attempts have a separate limit.
 
 ## Production setup
 
@@ -49,6 +49,7 @@ Configure the three core server variables below and the [team and SMS settings](
 | `BLOB_READ_WRITE_TOKEN` | Provided by the dedicated private Blob store connection |
 | `ROOM_SERVICE_DB_KEY` | Independent 32-byte encryption key as 64 hexadecimal characters. Keep a secure backup outside Git |
 | `ROOM_SERVICE_ADMIN_SECRET` | Random 24–256 character secret shared only with authorized staff, for example the output of `openssl rand -hex 32` |
+| `ROOM_SERVICE_ADMIN_PIN` | Optional server-only shared admin code, 6–256 characters. Choose a value distinct from all team credentials and room numbers. |
 
 Keep all service secrets sensitive and production-only. Isolate preview deployments from the live store. The first sign-in initializes the tables. The first upgrade adds the original ten wedding products and sets menu prices to ₹0. The next upgrade adds ORS and Crocin once, skipping existing names. A third migration adds water, dental kits, personal care items and quick fixes. The next migration updates the original Crocin description and Powerbank name. Subsequent restarts preserve staff edits and availability. Previously placed orders keep their original receipts. A new guest directory starts empty. Missing configuration returns HTTP 503 for room service, leaving the public guide usable. The API uses same-origin JSON writes, server-side role checks, rate-limited sign-in and expiring HttpOnly cookies. The production cookie requires HTTPS. Conditional polling checks the session before returning an unchanged result. Rotating the admin secret invalidates all active sessions. Check sign-in, a test order and sign-out on the deployed origin before inviting guests.
 

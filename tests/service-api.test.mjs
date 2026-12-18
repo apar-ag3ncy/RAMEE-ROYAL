@@ -8,7 +8,6 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@libsql/client'
 import { createService } from '../server/http.mjs'
-import { createStaffSetup } from '../server/staff-phone.mjs'
 import production from '../api/service.mjs'
 import { twilioVerify } from '../server/otp.mjs'
 import { teams } from '../server/wedding.mjs'
@@ -272,65 +271,84 @@ test('moving or revoking a guest invalidates room sign-in without transferring a
   await phone.send(moved, 401)
 })
 
-test('a private staff setup requires the correct code and can only pair one phone', async (t) => {
-  const { adminSecret, handler } = fixture(t)
-  const code = randomUUID().slice(0, 6)
-  const login = { action: 'login', code }
-  const setup = createStaffSetup(adminSecret, code)
-  const expired = createStaffSetup(adminSecret, code, Date.now() - 7 * 86400000 - 1000)
-  const tampered = setup.slice(0, -2) + (setup.at(-2) === 'A' ? 'B' : 'A') + setup.at(-1)
+test('shared admin PIN opens the full desk directly on independent browsers only in staff mode', async (t) => {
+  const adminPin = 'desk-' + randomUUID().slice(0, 6)
+  const { handler, guest, staff, client, code, adminSecret, id, order } = await setup(t, { adminPin })
+  const login = { action: 'login', staff: true, code: adminPin }
   for (const attempt of [
-    login,
-    { ...login, setup, code: code + 'x' },
-    { ...login, setup: expired },
-    { ...login, setup: tampered },
+    { ...login, staff: undefined },
+    { ...login, staff: false },
+    { ...login, roomLogin: true },
+    { ...login, code: '42' },
+    { ...login, code },
+    { ...login, code: adminPin + 'x' },
+    { ...login, staff: false, code: adminSecret },
   ]) {
     const denied = await request(handler, attempt)
     assert.equal(denied.status, 401)
     assert.equal(denied.cookie, undefined)
-    assert.deepEqual(Object.keys(denied.body), ['error'])
   }
-
-  const pair = () => request(handler, { ...login, setup })
-  const results = await Promise.all([pair(), pair()])
-  assert.deepEqual(results.map((r) => r.status).sort(), [200, 401])
-  assert.equal(results.find((r) => r.status === 401).cookie, undefined)
-  assert.equal((await pair()).status, 401)
-  assert.equal((await request(handler, login)).status, 401)
+  await guest.send(order)
+  const one = client()
+  const two = client()
+  for (const browser of [one, two]) {
+    const signedIn = await browser.send(login)
+    assert.equal(signedIn.role, 'admin')
+    assert.equal(signedIn.team, 'owner')
+    assert.equal(signedIn.guests[0].id, id)
+    assert.equal(signedIn.orders[0].name, 'Guest one')
+    assert.ok(!JSON.stringify(signedIn).includes(adminPin))
+  }
+  assert.notEqual(one.cookie, two.cookie)
+  await one.send({ action: 'logout' })
+  assert.equal((await one.send()).role, null)
+  assert.equal((await two.send()).team, 'owner')
+  const signedIn = await one.send(login)
+  await one.send({ action: 'status', id: signedIn.orders[0].id, status: 'Preparing' })
+  assert.equal((await staff.send()).orders[0].status, 'Preparing')
+  assert.equal((await guest.send()).role, 'guest')
 })
 
-test('a paired staff phone needs its code after logout and loses trust at expiry', async (t) => {
-  const { adminSecret, db, handler, client } = fixture(t)
-  const code = randomUUID().slice(0, 6)
-  const login = { action: 'login', code }
-  const setup = createStaffSetup(adminSecret, code)
-  const paired = await request(handler, { ...login, setup })
-  assert.equal(paired.body.role, 'admin')
-  assert.ok(Array.isArray(paired.cookie))
-  const [session, phone] = paired.cookie
-  assert.match(session, /^__Host-royal_service=/)
-  assert.match(
-    phone,
-    /^__Host-royal_phone=[\w-]+; Max-Age=7776000; Path=\/; HttpOnly; SameSite=Strict; Secure$/,
-  )
-  const trusted = { cookie: phone.split(';')[0] }
-  const both = { cookie: session.split(';')[0] + '; ' + trusted.cookie }
-  assert.equal((await request(handler, undefined, trusted)).body.role, null)
-  assert.equal((await request(handler, undefined, both)).body.role, 'admin')
-  const logout = await request(
-    handler,
-    { action: 'logout' },
-    { ...both, 'x-service-actor': 'admin' },
-  )
-  assert.equal(logout.status, 200)
-  assert.match(logout.cookie, /^__Host-royal_service=; Max-Age=0;/)
-  assert.equal((await request(handler, undefined, both)).body.role, null)
-  assert.equal((await request(handler, { ...login, code: code + 'x' }, trusted)).status, 401)
-  const cold = createService({ db, adminSecret })
-  assert.equal((await request(cold, login, trusted)).body.role, 'admin')
-  await db.execute('UPDATE staffPhones SET expires=0')
-  assert.equal((await request(cold, login, trusted)).status, 401)
-  assert.equal((await client().login()).role, 'admin')
+test('rotating or disabling the shared code revokes its sessions but preserves owner recovery', async (t) => {
+  const adminPin = 'staff-' + randomUUID()
+  const { db, adminSecret, client, handler } = fixture(t, { adminPin })
+  const owner = client()
+  await owner.login()
+  const login = { action: 'login', code: adminPin, staff: true }
+  const response = await request(handler, login)
+  assert.equal(response.status, 200)
+  assert.equal(typeof response.cookie, 'string')
+  assert.match(response.cookie, /^__Host-royal_service=[\w-]{43}; Max-Age=28800; Path=\/; HttpOnly; SameSite=Strict; Secure$/)
+  const cookie = response.cookie.split(';')[0]
+  const before = await request(handler, undefined, { cookie })
+  for (const newPin of [undefined, 'changed-' + randomUUID()]) {
+    const fresh = createService({ db, adminSecret, adminPin: newPin })
+    assert.equal((await request(fresh, login)).status, 401)
+    const after = await request(fresh, undefined, { cookie, 'if-none-match': before.etag })
+    assert.equal(after.body.role, null)
+    const write = { action: 'saveGuest', name: 'Example', room: '112' }
+    assert.equal((await request(fresh, write, { cookie, 'x-service-actor': 'admin' })).status, 401)
+    assert.equal((await request(fresh, undefined, { cookie: owner.cookie })).body.team, 'owner')
+    if (newPin) assert.equal((await request(fresh, { ...login, code: newPin })).body.team, 'owner')
+  }
+})
+
+test('staff and guest failure limits are independent on shared resort Wi-Fi', async (t) => {
+  const adminPin = 'staff-' + randomUUID()
+  const { client, db, handler } = await setup(t, { adminPin })
+  const login = { action: 'login', staff: true, code: adminPin }
+  const room = { action: 'login', roomLogin: true, code: '42' }
+  const browser = client()
+  for (let i = 0; i < 15; i++) await browser.send({ ...room, code: '404' }, 401)
+  await browser.send(room, 429)
+  assert.equal((await browser.send(login)).team, 'owner')
+  await db.execute('UPDATE attempts SET expires=0')
+  for (let i = 0; i < 5; i++) await browser.send({ ...login, code: 'wrong' }, 401)
+  await browser.send(login, 429)
+  assert.equal((await client().send(room)).roomOnly, true)
+  assert.equal((await request(handler, login, {}, '192.0.2.4')).status, 200)
+  await db.execute('UPDATE attempts SET expires=0')
+  assert.equal((await browser.send(login)).team, 'owner')
 })
 
 test('guest opt-in, reassignment, session invalidation and staff-only administration', async (t) => {

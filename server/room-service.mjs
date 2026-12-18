@@ -1,6 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { checkStaffPhone } from './staff-phone.mjs'
 import { isRoomNumber } from '../src/service/room.mjs'
 
 import { flag, requireValue, row, text } from './validation.mjs'
@@ -127,7 +126,6 @@ const schema = [
   )`,
   'CREATE INDEX IF NOT EXISTS receiptsBySession ON martReceipts(martId)',
   'CREATE TABLE IF NOT EXISTS attempts (ipHash TEXT PRIMARY KEY, failures INTEGER NOT NULL, expires INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS staffPhones (invite TEXT PRIMARY KEY, verifier TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS serviceFeed (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)',
   'INSERT OR IGNORE INTO serviceFeed VALUES (1,1)',
   // Convert old menus only. Historical receipts remain as originally placed.
@@ -216,11 +214,24 @@ const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updat
   LEFT JOIN deliveryAssignees ON deliveryAssignees.orderId=orders.id`
 
 export class RoomService {
-  constructor(db, adminSecret, demo, teamSecrets = {}, otpProvider) {
+  constructor(db, adminSecret, demo, teamSecrets = {}, otpProvider, adminPin) {
     this.db = db
     this.demo = demo
     this.secret = adminSecret
     this.teams = {}
+    // PIN sessions use the same revocable verifier as other team credentials.
+    // Keep the independent owner secret for session signing and recovery.
+    if (adminPin) {
+      if (
+        typeof adminPin !== 'string' ||
+        adminPin.trim().length < 6 ||
+        adminPin.length > 256 ||
+        adminPin === adminSecret ||
+        isRoomNumber(adminPin)
+      )
+        throw new Error('Invalid admin PIN configuration')
+      this.teams.owner = adminPin
+    }
     for (const team of teams) {
       const key = teamSecrets[team]
       if (!key) continue
@@ -287,7 +298,7 @@ export class RoomService {
   }
 
   validSession(actor) {
-    if (!actor || actor.guestId || actor.team === 'owner') return actor
+    if (!actor || actor.guestId || (actor.team === 'owner' && actor.verifier === null)) return actor
     const key = this.teams[actor.team]
     return key && actor.verifier === this.sessionHash(key) ? actor : undefined
   }
@@ -424,17 +435,21 @@ export class RoomService {
     return { seconds }
   }
 
-  async login({ code, setup, staff: staffOnly, roomLogin, name }, ipHash, token, previous, phone) {
+  async login({ code, staff: staffOnly, roomLogin, name }, ipHash, token, previous) {
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
+    // Guests and staff often share the resort Wi-Fi. Only the staff form
+    // accepts the shared PIN, so its retry budget is independent of checkout.
+    const staffLogin = staffOnly === true && roomLogin !== true
+    const attemptKey = staffLogin ? 'staff:' + ipHash : ipHash
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
       const [, attempts, guests] = await tx.batch([
         { sql: 'DELETE FROM attempts WHERE expires <= ?', args: [now] },
-        { sql: 'SELECT failures FROM attempts WHERE ipHash=?', args: [ipHash] },
+        { sql: 'SELECT failures FROM attempts WHERE ipHash=?', args: [attemptKey] },
         { sql: 'SELECT id FROM guests WHERE codeHash=? AND active=1', args: [codeHash(code)] },
       ])
       requireValue(
-        (attempts.rows[0]?.failures ?? 0) < 15,
+        (attempts.rows[0]?.failures ?? 0) < (staffLogin ? 5 : 15),
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
@@ -443,25 +458,22 @@ export class RoomService {
         if (room?.needsGuestName) return room
         if (room) return this.startSession(tx, token, previous, room.id, undefined, room)
       } else {
-        const guest = staffOnly === true ? undefined : guests.rows[0]
-        const fullCode = timingSafeEqual(digest(code), digest(this.secret))
-        const team = Object.keys(this.teams).find((key) =>
-          timingSafeEqual(digest(code), digest(this.teams[key])),
-        )
-        const device =
-          !this.demo && !guest && !fullCode && !team
-            ? await checkStaffPhone(tx, this.secret, code, setup, phone, now)
-            : null
-        const staff = fullCode || team || device?.trusted
-        if (staff || guest) {
-          const session = await this.startSession(tx, token, previous, staff ? null : guest.id, team)
-          return { ...session, device: device?.device }
+        if (staffOnly !== false) {
+          const submitted = digest(code)
+          const fullCode = timingSafeEqual(submitted, digest(this.secret))
+          const team = Object.keys(this.teams).find(
+            (key) =>
+              (key !== 'owner' || staffLogin) && timingSafeEqual(submitted, digest(this.teams[key])),
+          )
+          if (fullCode || team) return this.startSession(tx, token, previous, null, team)
         }
+        if (!staffLogin && guests.rows[0])
+          return this.startSession(tx, token, previous, guests.rows[0].id)
       }
       await tx.execute({
         sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
           ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
-        args: [ipHash, now + 300_000],
+        args: [attemptKey, now + 300_000],
       })
       return 0 // Commit the failed attempt before returning a 401.
     })

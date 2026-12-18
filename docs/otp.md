@@ -12,7 +12,7 @@ Run `npm run dev` and use the printed localhost URL. The preview requires both a
 
 ## Production configuration
 
-1. Retain the existing private Blob store, `BLOB_READ_WRITE_TOKEN`, `ROOM_SERVICE_DB_KEY` and `ROOM_SERVICE_ADMIN_SECRET`. Changing the database key prevents access to saved records. Keep full owner credentials and owner-paired phones restricted to the wedding lead.
+1. Retain the existing private Blob store, `BLOB_READ_WRITE_TOKEN`, `ROOM_SERVICE_DB_KEY` and `ROOM_SERVICE_ADMIN_SECRET`. Changing the database key prevents access to saved records. Keep the owner secret restricted to the wedding lead. Configure the shared admin code separately as a sensitive production variable.
 2. Set a separate random server secret for each participating team. Use a distinct 24–256 character value for each, for example one generated with `openssl rand -hex 24`. Leave an unused role unset. Invalid or duplicate credentials prevent the service from starting. Never put credentials in a link, public directory, `VITE_` variable or Git.
 3. For SMS, create a dedicated [Twilio Verify service](https://www.twilio.com/docs/verify/api/verification) with SMS and six-digit codes. Confirm sender setup, destination permissions, guest consent and billing for the countries involved. Set the server environment variables `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID`. Without these credentials SMS sign-in is unavailable. Guests can still sign in with private invitation codes.
 4. Deploy after setting variables. Use the hospitality dashboard to register each guest with their own verified mobile number, name, room and stay details. Use international format such as `+12025550104`. Ten bare digits assume India. Give guests without a unique mobile their own private code. Check the duty numbers before opening sign-in. The hospitality number and event schedule changes are public, including menu and wardrobe links. Keep personal information out of these fields.
@@ -20,6 +20,7 @@ Run `npm run dev` and use the printed localhost URL. The preview requires both a
 
 | Staff secret | Dashboard access |
 | --- | --- |
+| `ROOM_SERVICE_ADMIN_PIN` | Full dashboard, including all records and private requests |
 | `ROOM_SERVICE_PLANNER_SECRET` | Schedule, venues, menus, wardrobe links and announcements |
 | `ROOM_SERVICE_HOSPITALITY_SECRET` | Guest access, rooms, contacts, room corrections, special requests and lost property |
 | `ROOM_SERVICE_HOTEL_SECRET` | Housekeeping, towels, luggage and checkout requests |

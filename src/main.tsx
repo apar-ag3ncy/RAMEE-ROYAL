@@ -21,8 +21,6 @@ import { findPlace, desk, places, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import { Planner, type Bookmark } from './Wedding'
-import { captureStaffLink } from './service/phone'
-
 import { roomLabel } from './service/model'
 import Service, { useService } from './service/Service'
 import { Home } from './Home'
@@ -32,7 +30,12 @@ import { pageFromHash, type Page } from './guide'
 import { Dock, ExploreTabs, MapTools } from './Navigation'
 import './guide.css'
 
-captureStaffLink()
+// Old staff bookmarks can contain a retired pairing token. Never submit it.
+function cleanAdminLink() {
+  if (location.hash.startsWith('#admin/'))
+    history.replaceState(history.state, '', location.pathname + location.search + '#admin')
+}
+cleanAdminLink()
 // Preview the Android fallback on a Mac without changing the guest font stack.
 if (import.meta.env.DEV && isLocalPreview('font', 'android')) {
   document.documentElement.style.setProperty('--body', 'var(--android-body)')
@@ -77,7 +80,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [page, setPage] = useState<Page>(() =>
     preview || (!location.hash && !navigator.onLine) ? 'map' : pageFromHash(location.hash),
   )
-  const [setupRevision, setSetupRevision] = useState(0)
   const session = useService(page === 'admin')
   const guest = session.data?.role === 'guest' && !session.data.roomOnly ? session.data : undefined
   const isMap = page === 'map'
@@ -102,7 +104,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [backPage, setBackPage] = useState<Page>()
   function go(next: Page, push = true) {
     if (push && location.hash !== '#' + next) history.pushState(null, '', '#' + next)
-    captureStaffLink()
     setPage(next)
     setPanel(null)
     setToast('')
@@ -155,8 +156,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   useEffect(() => {
     const openEvents = () => go('events')
     const fromHash = () => {
-      if (location.hash.startsWith('#admin/')) setSetupRevision((n) => n + 1)
-      captureStaffLink()
+      cleanAdminLink()
       go(pageFromHash(location.hash), false)
     }
     window.addEventListener('hashchange', fromHash)
@@ -474,8 +474,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         )}
         {service ? (
           <Service
-            key={page + setupRevision}
+            key={page}
             session={session}
+            staff={page === 'admin'}
             mart={page === 'mart'}
             label={
               page === 'mart'
