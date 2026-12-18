@@ -59,6 +59,7 @@ export const defaults: Options = { note: '' }
 type Props = {
   closed: boolean
   guest?: Guest
+  roomOnly?: boolean
   signIn: () => void
   wrongRoom: () => void
   cart: CartActions
@@ -72,6 +73,7 @@ type Props = {
 export function Cart({
   closed,
   guest,
+  roomOnly,
   signIn,
   wrongRoom,
   cart,
@@ -87,7 +89,7 @@ export function Cart({
   const [reviewedRoom, setReviewedRoom] = useState(guest?.room)
   const assigned = !!guest && isRoomNumber(guest.room)
   const roomChanged = assigned && reviewedRoom !== guest.room
-  const missingName = !!guest && !guest.name.trim()
+  const missingName = !!guest && !roomOnly && !guest.name.trim()
   const { count, lines, update } = cart
   const { scheduledFor, note } = options
   const find = (id: string) => products.find((p) => p.id === id)
@@ -177,7 +179,7 @@ export function Cart({
             <RoomKey size={23} aria-hidden />
             <div>
               <strong>{assigned ? roomLabel(guest.room) : 'Room pending'}</strong>
-              <span>{guest.name.trim() || 'Guest name pending'}</span>
+              <span>{guest.name.trim() || (roomOnly ? 'Room delivery' : 'Guest name pending')}</span>
             </div>
             <button
               className="wrong-room"

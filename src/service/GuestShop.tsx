@@ -319,7 +319,8 @@ function Storefront({
   const cart = { lines, count, update }
   async function place() {
     if (
-      !guest?.name.trim() ||
+      !guest ||
+      (!data?.roomOnly && !guest.name.trim()) ||
       !isRoomNumber(guest.room) ||
       deliveryClosed ||
       !count ||
@@ -390,7 +391,7 @@ function Storefront({
           {browsing && !searching && guest && (
             <div className="shop-room">
               <span>{isRoomNumber(guest.room) ? roomLabel(guest.room) : 'Room pending'}</span>
-              <span>{guest.name}</span>
+              {guest.name && <span>{guest.name}</span>}
             </div>
           )}
         </div>
@@ -484,6 +485,7 @@ function Storefront({
         <Cart
           closed={deliveryClosed}
           guest={guest}
+          roomOnly={data?.roomOnly}
           signIn={signIn}
           wrongRoom={wrongRoom}
           cart={cart}

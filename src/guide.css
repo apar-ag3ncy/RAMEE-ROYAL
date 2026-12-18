@@ -832,6 +832,10 @@
 }
 .rs-login form button[type='button'],
 .rs-login .guest-phone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: auto;
   min-height: 42px;
   font-size: 14px;
   color: var(--royal);

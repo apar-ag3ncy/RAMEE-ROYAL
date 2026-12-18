@@ -47,7 +47,7 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
       <p className="rs-location">
         <VenuePin size={17} aria-hidden />
         <span>
-          <strong>{order.destination}</strong> · {order.name}
+          <strong>{order.destination}</strong>{order.name && ' · ' + order.name}
         </span>
       </p>
       {order.scheduledFor && <p>Requested for {time.format(order.scheduledFor)} IST</p>}

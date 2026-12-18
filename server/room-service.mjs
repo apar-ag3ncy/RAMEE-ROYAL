@@ -117,6 +117,15 @@ const schema = [
   `CREATE TABLE IF NOT EXISTS sessions (
     tokenHash TEXT PRIMARY KEY, guestId TEXT REFERENCES guests(id), expires INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS martSessions (
+    tokenHash TEXT PRIMARY KEY REFERENCES sessions(tokenHash) ON DELETE CASCADE,
+    id TEXT UNIQUE NOT NULL, named INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS martReceipts (
+    orderId TEXT PRIMARY KEY REFERENCES orders(id),
+    martId TEXT NOT NULL REFERENCES martSessions(id) ON DELETE CASCADE
+  )`,
+  'CREATE INDEX IF NOT EXISTS receiptsBySession ON martReceipts(martId)',
   'CREATE TABLE IF NOT EXISTS attempts (ipHash TEXT PRIMARY KEY, failures INTEGER NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS staffPhones (invite TEXT PRIMARY KEY, verifier TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS serviceFeed (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)',
@@ -155,6 +164,26 @@ const invitation = () =>
     .join('')
     .match(/.{4}/g)
     .join('-')
+
+// Keep wing letters, suffixes and leading zeroes. A key marked "Suite 42"
+// can be entered as 42. Equal keys always require disambiguation by name.
+function roomKey(value) {
+  if (!isRoomNumber(value)) return ''
+  return value.replace(/^(?:room|suite|cottage|villa)[ -]/i, '').replace(/[ #-]/g, '').toUpperCase()
+}
+
+async function roomGuest(tx, code, name) {
+  const key = roomKey(code.trim())
+  if (!key || (name !== undefined && (typeof name !== 'string' || name.length > 70))) return
+  const { rows } = await tx.execute("SELECT id,room,name FROM guests WHERE active=1 AND room<>''")
+  const matches = rows.filter((g) => roomKey(g.room) === key && g.name.trim())
+  if (matches.length > 1 && !name?.trim()) return { needsGuestName: true }
+  if (!name?.trim()) return matches[0]
+  const normalize = (s) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const named = matches.filter((g) => normalize(g.name) === normalize(name))
+  if (named.length === 1) return { ...named[0], named: true }
+}
+
 // libSQL may signal contention at transaction creation or at the first statement.
 // Only retry an explicit busy error, never an ambiguous network failure.
 async function retryBusy(start) {
@@ -170,13 +199,17 @@ async function retryBusy(start) {
 
 // Keep reads on one database snapshot. None of the client-provided role or
 // directory fields participate in access decisions.
-const sessionQuery = `SELECT s.guestId, g.name, g.room, g.listed, g.active, st.profile, st.mobile,
+// The prefix keeps older deployments from interpreting a room token as full guest access.
+const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS martId, m.named,
+    g.name, g.room, g.listed, g.active, st.profile, st.mobile,
     CASE WHEN s.guestId IS NULL THEN coalesce(t.team,'owner') END AS team, t.verifier,
     (SELECT revision FROM serviceFeed WHERE id=1) AS revision
   FROM sessions s LEFT JOIN guests g ON g.id=s.guestId
   LEFT JOIN stays st ON st.guestId=s.guestId
   LEFT JOIN teamSessions t ON t.tokenHash=s.tokenHash
-  WHERE s.tokenHash=? AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
+  LEFT JOIN martSessions m ON m.tokenHash=s.tokenHash
+  WHERE (s.tokenHash=? OR (s.tokenHash=? AND m.id IS NOT NULL))
+    AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
 const orderFields = 'id,guestId,name,room,destination,note,items,total,status,createdAt'
 const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updatedAt FROM orders
   LEFT JOIN deliveryRequests ON deliveryRequests.orderId=orders.id
@@ -218,6 +251,11 @@ export class RoomService {
     return createHmac('sha256', this.secret).update(token).digest('hex')
   }
 
+  sessionKeys(token) {
+    const hash = this.sessionHash(token)
+    return [hash, 'mart:' + hash]
+  }
+
   // This read never depends on a session, even when the browser sends a staff cookie.
   async publicCatalog() {
     await this.ready()
@@ -257,7 +295,7 @@ export class RoomService {
   async snapshot(token, validator) {
     if (!token) return { body: await this.anonymous() }
     await this.ready()
-    const args = [this.sessionHash(token), Date.now()]
+    const args = [...this.sessionKeys(token), Date.now()]
     // Scope validators to a single login. The first query always checks expiry
     // and revocation. A matching revision makes the larger queries empty.
     const tag = digest(token).toString('base64url').slice(0, 22)
@@ -275,9 +313,11 @@ export class RoomService {
         query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile
         FROM me CROSS JOIN guests g LEFT JOIN stays st ON st.guestId=g.id
         WHERE me.team IN ('owner','hospitality') OR (me.team='transport' AND g.active=1)
-          OR (me.guestId IS NOT NULL AND g.listed=1 AND g.active=1)
+          OR (me.guestId IS NOT NULL AND me.martId IS NULL AND g.listed=1 AND g.active=1)
         ORDER BY g.name COLLATE NOCASE`),
         query(`${orderHistory} WHERE guestId = (SELECT guestId FROM me)
+        AND ((SELECT martId FROM me) IS NULL OR id IN
+          (SELECT orderId FROM martReceipts WHERE martId=(SELECT martId FROM me)))
         UNION ALL ${orderHistory} WHERE EXISTS (SELECT 1 FROM me WHERE team IN ('owner','mart'))
         ORDER BY createdAt DESC`),
         ...weddingStatements(query),
@@ -288,18 +328,39 @@ export class RoomService {
     if (!actor) return { body: await this.anonymous() }
     const etag = `"${tag}.${actor.revision}"`
     if (actor.revision === revision) return { etag }
+    const guide = weddingSnapshot(wedding)
+    const orders = history.rows.map(({ scheduledFor, priority, assignee, updatedAt, ...o }) => ({
+      updatedAt: updatedAt ?? undefined,
+      assignee: assignee || undefined,
+      ...o,
+      items: JSON.parse(o.items),
+      scheduledFor: scheduledFor ?? undefined,
+      priority: !!priority,
+    }))
+    if (actor.martId) {
+      const { martOpen, martClose, martPaused, contacts } = guide.settings
+      const name = actor.named ? actor.name : ''
+      return {
+        etag,
+        body: {
+          role: 'guest',
+          roomOnly: true,
+          demo: !!this.demo,
+          smsAvailable: !!(this.demo || this.otpProvider),
+          guest: { id: actor.martId, room: actor.room, name, active: true, listed: false },
+          products: menuProducts(catalog.rows),
+          orders: orders.map((o) => ({ ...o, guestId: actor.martId, name, assignee: undefined })),
+          directory: [],
+          settings: { martOpen, martClose, martPaused, contacts: { hospitality: contacts?.hospitality } },
+          updates: guide.updates,
+        },
+      }
+    }
     const common = {
       demo: !!this.demo,
-      ...weddingSnapshot(wedding),
+      ...guide,
       products: menuProducts(catalog.rows, !actor.guestId),
-      orders: history.rows.map(({ scheduledFor, priority, assignee, updatedAt, ...o }) => ({
-        updatedAt: updatedAt ?? undefined,
-        assignee: assignee || undefined,
-        ...o,
-        items: JSON.parse(o.items),
-        scheduledFor: scheduledFor ?? undefined,
-        priority: !!priority,
-      })),
+      orders,
     }
     const body = !actor.guestId
       ? {
@@ -335,21 +396,26 @@ export class RoomService {
     })
   }
 
-  async startSession(tx, token, previous, guestId, team) {
+  async startSession(tx, token, previous, guestId, team, room) {
     const seconds = guestId ? 72 * 3600 : 8 * 3600
-    const hash = this.sessionHash(token)
+    const hash = this.sessionKeys(token)[room ? 1 : 0]
     const now = Date.now()
     await tx.batch([
       {
-        sql: 'DELETE FROM sessions WHERE tokenHash=? OR expires<=?',
-        args: [this.sessionHash(previous), now],
+        sql: 'DELETE FROM sessions WHERE tokenHash IN (?,?) OR expires<=?',
+        args: [...this.sessionKeys(previous), now],
       },
       {
         sql: 'INSERT INTO sessions(tokenHash, guestId, expires) VALUES(?,?,?)',
         args: [hash, guestId, now + seconds * 1000],
       },
     ])
-    if (team) {
+    if (room) {
+      await tx.execute({
+        sql: 'INSERT INTO martSessions(tokenHash,id,named) VALUES(?,?,?)',
+        args: [hash, randomUUID(), Number(!!room.named)],
+      })
+    } else if (team) {
       await tx.execute({
         sql: 'INSERT INTO teamSessions(tokenHash,team,verifier) VALUES(?,?,?)',
         args: [hash, team, this.sessionHash(this.teams[team])],
@@ -358,7 +424,7 @@ export class RoomService {
     return { seconds }
   }
 
-  async login({ code, setup, staff: staffOnly }, ipHash, token, previous, phone) {
+  async login({ code, setup, staff: staffOnly, roomLogin, name }, ipHash, token, previous, phone) {
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
@@ -372,38 +438,49 @@ export class RoomService {
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      const guest = staffOnly === true ? undefined : guests.rows[0]
-      const fullCode = timingSafeEqual(digest(code), digest(this.secret))
-      const team = Object.keys(this.teams).find((key) =>
-        timingSafeEqual(digest(code), digest(this.teams[key])),
-      )
-      const device =
-        !this.demo && !guest && !fullCode && !team
-          ? await checkStaffPhone(tx, this.secret, code, setup, phone, now)
-          : null
-      const staff = fullCode || team || device?.trusted
-      if (!staff && !guest) {
-        await tx.execute({
-          sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
-            ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
-          args: [ipHash, now + 300_000],
-        })
-        return 0 // Commit the failed attempt before returning a 401.
+      if (roomLogin === true) {
+        const room = !staffOnly && (await roomGuest(tx, code, name))
+        if (room?.needsGuestName) return room
+        if (room) return this.startSession(tx, token, previous, room.id, undefined, room)
+      } else {
+        const guest = staffOnly === true ? undefined : guests.rows[0]
+        const fullCode = timingSafeEqual(digest(code), digest(this.secret))
+        const team = Object.keys(this.teams).find((key) =>
+          timingSafeEqual(digest(code), digest(this.teams[key])),
+        )
+        const device =
+          !this.demo && !guest && !fullCode && !team
+            ? await checkStaffPhone(tx, this.secret, code, setup, phone, now)
+            : null
+        const staff = fullCode || team || device?.trusted
+        if (staff || guest) {
+          const session = await this.startSession(tx, token, previous, staff ? null : guest.id, team)
+          return { ...session, device: device?.device }
+        }
       }
-      const session = await this.startSession(tx, token, previous, staff ? null : guest.id, team)
-      return { ...session, device: device?.device }
+      await tx.execute({
+        sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
+          ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
+        args: [ipHash, now + 300_000],
+      })
+      return 0 // Commit the failed attempt before returning a 401.
     })
-    requireValue(login, 'That access code is invalid or expired.', 401)
+    requireValue(
+      login,
+      roomLogin === true
+        ? 'Check your room number and guest details, or contact hospitality.'
+        : 'That access code is invalid or expired.',
+      401,
+    )
     return login
   }
 
   async write(token, data, expectedActor) {
     requireValue(token, 'Please sign in again.', 401)
     return this.transaction(async (tx) => {
-      const hash = this.sessionHash(token)
       // Every change to the feed and its revision commits or rolls back together.
       const [session] = await tx.batch([
-        { sql: sessionQuery, args: [hash, Date.now()] },
+        { sql: sessionQuery, args: [...this.sessionKeys(token), Date.now()] },
         ...(data.action === 'logout'
           ? []
           : ['UPDATE serviceFeed SET revision=revision+1 WHERE id=1']),
@@ -411,12 +488,12 @@ export class RoomService {
       const me = this.validSession(session.rows[0])
       requireValue(me, 'Please sign in again.', 401)
       requireValue(
-        (me.guestId || 'admin') === expectedActor,
+        (me.martId || me.guestId || 'admin') === expectedActor,
         'The signed-in account changed. Refresh to continue.',
         409,
       )
       if (data.action === 'logout') {
-        await tx.execute({ sql: 'DELETE FROM sessions WHERE tokenHash=?', args: [hash] })
+        await tx.execute({ sql: 'DELETE FROM sessions WHERE tokenHash=?', args: [me.tokenHash] })
         return
       }
       if (data.action === 'status') {
@@ -424,6 +501,7 @@ export class RoomService {
         return changeStatus(tx, me, data)
       }
       if (me.guestId && data.action === 'order') return placeOrder(tx, me, data)
+      requireValue(!me.martId, 'Sign in privately to access your guest guide.', 403)
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
       if (data.action === 'saveProduct') {
         assertAccess(me, 'mart')
@@ -494,7 +572,13 @@ async function saveGuest(tx, data, team) {
       sql: 'UPDATE guests SET name=?,room=?,listed=CASE WHEN room=? AND name=? THEN listed ELSE 0 END WHERE id=?',
       args: [name, room, room, name, id],
     })
-    if (name !== guest.name || room !== guest.room) await resetSharing(tx, id)
+    if (name !== guest.name || room !== guest.room) {
+      await resetSharing(tx, id)
+      await tx.execute({
+        sql: 'DELETE FROM sessions WHERE guestId=? AND tokenHash IN (SELECT tokenHash FROM martSessions)',
+        args: [id],
+      })
+    }
     if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
     return
   }
@@ -557,7 +641,8 @@ async function placeOrder(tx, me, data) {
   ).toString('hex')
   const [history, catalog] = await tx.batch([
     {
-      sql: 'SELECT id,requestHash FROM orders WHERE guestId=? AND retryKey=?',
+      sql: `SELECT id,requestHash,martId FROM orders
+        LEFT JOIN martReceipts ON martReceipts.orderId=orders.id WHERE guestId=? AND retryKey=?`,
       args: [me.guestId, key],
     },
     {
@@ -568,7 +653,7 @@ async function placeOrder(tx, me, data) {
   const previous = history.rows[0]
   if (previous) {
     requireValue(
-      previous.requestHash === requestHash,
+      (!me.martId || previous.martId === me.martId) && previous.requestHash === requestHash,
       'This order reference was already used. Review your orders.',
       409,
     )
@@ -610,6 +695,12 @@ async function placeOrder(tx, me, data) {
       requestHash,
     ],
   })
+  if (me.martId) {
+    await tx.execute({
+      sql: 'INSERT INTO martReceipts(orderId,martId) VALUES(?,?)',
+      args: [orderId, me.martId],
+    })
+  }
   if (scheduledFor !== undefined || priority) {
     await tx.execute({
       sql: 'INSERT INTO deliveryRequests(orderId,scheduledFor,priority) VALUES (?,?,?)',
@@ -620,8 +711,16 @@ async function placeOrder(tx, me, data) {
 }
 
 async function changeStatus(tx, me, { id, status }) {
-  const order = await row(tx, 'SELECT guestId,status FROM orders WHERE id=?', text(id, 64))
-  requireValue(order && (!me.guestId || order.guestId === me.guestId), 'Order not found.', 404)
+  const order = await row(
+    tx,
+    'SELECT guestId,status,martId FROM orders LEFT JOIN martReceipts ON orderId=id WHERE id=?',
+    text(id, 64),
+  )
+  requireValue(
+    order && (!me.guestId || order.guestId === me.guestId) && (!me.martId || order.martId === me.martId),
+    'Order not found.',
+    404,
+  )
   if (me.guestId)
     requireValue(
       status === 'Cancelled' && order.status === 'Placed',

@@ -81,6 +81,8 @@ export function useService(staff: boolean) {
         if (active.current !== controller) return null
         setOffline(false)
         if (!response) return null
+        // A shared-room prompt or an SMS challenge hasn't changed the signed-in account.
+        if (response.data.needsGuestName || response.data.otpSent) return response.data
         const { issuedCode, orderId, demoOtp, otpSent, ...snapshot } = response.data
         revision.current = !command && snapshot.role ? response.etag : ''
         // One-time codes and placement confirmations belong only to the initiating screen.
@@ -157,9 +159,12 @@ function Login({
   const [code, setCode] = useState('')
   const demo = data.demoCodes
   const staff = location.hash === '#admin'
-  const [step, setStep] = useState<'mobile' | 'verify' | 'code'>(
-    !staff && data.smsAvailable ? 'mobile' : 'code',
+  const [step, setStep] = useState<'room' | 'mobile' | 'verify' | 'code'>(
+    mart && !staff ? 'room' : !staff && data.smsAvailable ? 'mobile' : 'code',
   )
+  const [room, setRoom] = useState('')
+  const [shared, setShared] = useState(false)
+  const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
   const [sample, setSample] = useState('')
   const [resendAfter, setResendAfter] = useState(0)
@@ -169,6 +174,19 @@ function Login({
     return () => clearTimeout(timer)
   }, [resendAfter])
   const hospitality = data.settings?.contacts?.hospitality
+  function switchMethod(method: 'room' | 'mobile' | 'code') {
+    setCode('')
+    setStep(method)
+  }
+  async function enterRoom() {
+    const result = await send({
+      action: 'login',
+      roomLogin: true,
+      code: room.trim(),
+      name: shared ? name.trim() : undefined,
+    })
+    if (result?.needsGuestName) setShared(true)
+  }
   async function requestCode() {
     const result = await send({ action: 'requestOtp', mobile: mobile.trim() })
     if (result?.otpSent) {
@@ -187,7 +205,8 @@ function Login({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (step === 'mobile') void requestCode()
+          if (step === 'room') void enterRoom()
+          else if (step === 'mobile') void requestCode()
           else if (step === 'verify')
             void send({ action: 'verifyOtp', mobile: mobile.trim(), code })
           else if (code.trim()) void login(code)
@@ -196,7 +215,58 @@ function Login({
         <h3>
           {staff ? 'Staff sign in' : step === 'verify' ? 'Check your phone' : 'Guest sign in'}
         </h3>
-        {step === 'mobile' ? (
+        {!staff && data.role === 'guest' && data.roomOnly && (
+          <p>Room access covers MJ Mart. Sign in privately for your guest guide.</p>
+        )}
+        {step === 'room' ? (
+          <>
+            <p aria-live="polite">
+              {shared
+                ? 'This room is shared. Enter your name as registered at check-in.'
+                : 'Your room number is your MJ Mart code.'}
+            </p>
+            <label htmlFor="rs-room">Room number</label>
+            <input
+              id="rs-room"
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              enterKeyHint="go"
+              required
+              maxLength={32}
+              placeholder="e.g. 204 or A-204"
+              value={room}
+              readOnly={busy}
+              onChange={(e) => {
+                setRoom(e.target.value)
+                setShared(false)
+                setName('')
+              }}
+            />
+            {shared && (
+              <>
+                <label htmlFor="rs-name">Guest name</label>
+                <input
+                  id="rs-name"
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  autoCorrect="off"
+                  enterKeyHint="go"
+                  autoFocus
+                  required
+                  maxLength={70}
+                  placeholder="Full name"
+                  value={name}
+                  readOnly={busy}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </>
+            )}
+            <button className="rs-action" disabled={busy || !room.trim() || (shared && !name.trim())}>
+              {busy ? 'Checking…' : 'Sign in'}
+            </button>
+          </>
+        ) : step === 'mobile' ? (
           <>
             <p>
               {mart
@@ -273,16 +343,19 @@ function Login({
         )}
         {!staff && (
           <>
-            {data.smsAvailable && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setCode('')
-                  setStep(step === 'mobile' ? 'code' : 'mobile')
-                }}
-              >
-                {step === 'mobile' ? 'Use a private guest code' : 'Change mobile number'}
+            {mart && step !== 'room' && (
+              <button type="button" disabled={busy} onClick={() => switchMethod('room')}>
+                Use room number
+              </button>
+            )}
+            {step !== 'code' && (mart || data.smsAvailable) && (
+              <button type="button" disabled={busy} onClick={() => switchMethod('code')}>
+                Use a private guest code
+              </button>
+            )}
+            {data.smsAvailable && step !== 'mobile' && (
+              <button type="button" disabled={busy} onClick={() => switchMethod('mobile')}>
+                {step === 'verify' ? 'Change mobile number' : 'Use mobile number'}
               </button>
             )}
             <a className="guest-phone" href={hospitality ? 'tel:' + hospitality : desk}>
@@ -341,7 +414,8 @@ export default function Service({
   const staff = location.hash === '#admin'
   const { data, busy, error, offline, sync, dismiss } = session
   const shopping = mart && data && data.role !== 'admin'
-  const showLogin = !mart && (data?.role === null || (staff && data?.role === 'guest'))
+  const showLogin =
+    !mart && (data?.role === null || (data?.role === 'guest' && (staff || data.roomOnly)))
   useLayoutEffect(() => {
     const el = dialog.current!
     if (!staff) return

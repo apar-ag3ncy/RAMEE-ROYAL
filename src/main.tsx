@@ -79,7 +79,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   )
   const [setupRevision, setSetupRevision] = useState(0)
   const session = useService(page === 'admin')
-  const guest = session.data?.role === 'guest' ? session.data : undefined
+  const guest = session.data?.role === 'guest' && !session.data.roomOnly ? session.data : undefined
   const isMap = page === 'map'
   const planner = page === 'events' || page === 'meals'
   const requiresGuest = !['home', 'map', 'events', 'meals'].includes(page)

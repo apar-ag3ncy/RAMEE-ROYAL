@@ -48,11 +48,12 @@ export function weddingStatements(query) {
   return [
     query(`SELECT r.*, g.name, g.room FROM me CROSS JOIN stayRequests r
       JOIN guests g ON g.id=r.guestId
-      WHERE r.guestId=me.guestId OR me.team='owner' OR r.team=me.team
+      WHERE (me.martId IS NULL AND r.guestId=me.guestId) OR me.team='owner' OR r.team=me.team
       ORDER BY r.createdAt DESC, r.rowid DESC`),
     query('SELECT settings FROM me CROSS JOIN weddingSettings WHERE id=1'),
     query('SELECT event FROM me CROSS JOIN eventUpdates'),
     query(`SELECT id,message,createdAt FROM me CROSS JOIN announcements
+      WHERE me.martId IS NULL
       ORDER BY createdAt DESC, announcements.rowid DESC LIMIT 30`),
   ]
 }

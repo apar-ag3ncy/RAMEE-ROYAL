@@ -480,13 +480,14 @@ function Issued({
     <div className="desk-issued">
       <landmarkIcons.rooms size={34} aria-hidden />
       <h3 tabIndex={-1} ref={focusTitle}>
-        Guest access code
+        Private guide code
       </h3>
       <p>
         {name} · {roomLabel(room)}
       </p>
       <code>{code}</code>
-      <p>Give this code privately to the guest. It only appears here once.</p>
+      <p>Share this code privately for My Stay and the directory. It only appears once.</p>
+      {isRoomNumber(room) && <p>For MJ Mart, the guest code is the room number.</p>}
       <div className="desk-actions">
         <button className="desk-light" onClick={copy} aria-live="polite">
           {copyLabel}
@@ -559,12 +560,12 @@ function GuestForm({
           <small id="room-guidance" className={invalidRoom ? 'desk-error' : undefined}>
             {invalidRoom
               ? 'Enter a room number such as 204 or Suite 42.'
-              : 'MJ Mart orders require an assigned room number.'}
+              : 'This is the MJ Mart code. Guests sharing a room also enter their registered name.'}
           </small>
           <GuestDetails guest={guest} onEdit={() => setStayEdited(true)} />
           {!guest && (
             <p>
-              Saving creates a private sign-in code. Guests choose whether to share their room in
+              Saving creates a private guide code. Guests choose whether to share their room in
               the directory.
             </p>
           )}
@@ -587,7 +588,7 @@ function GuestForm({
                 {confirm === 'revoke'
                   ? 'Sign this guest out and remove them from the shared directory?'
                   : guest.active
-                    ? 'Sign this guest out and replace their current code?'
+                    ? 'Sign this guest out and replace their private guide code? The MJ Mart room code stays the same.'
                     : 'Create a new code so this guest can sign in again?'}
               </p>
               <div className="desk-actions">

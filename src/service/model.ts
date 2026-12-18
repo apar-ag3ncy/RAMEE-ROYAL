@@ -76,6 +76,7 @@ type Shared = WeddingData & { products: Product[]; orders: Order[] }
 export type AdminSnapshot = Shared & { role: 'admin'; team?: Team | 'owner'; guests: Guest[] }
 export type GuestSnapshot = Shared & {
   role: 'guest'
+  roomOnly?: boolean
   guest: Guest
   directory: DirectoryEntry[]
 }
@@ -85,6 +86,7 @@ export type Snapshot = (
   | { role: null; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
 ) & {
   smsAvailable?: boolean
+  needsGuestName?: boolean
   otpSent?: boolean
   demoOtp?: string
   demoMobile?: string
@@ -95,7 +97,7 @@ export type Snapshot = (
 }
 export type Command =
   | WeddingCommand
-  | { action: 'login'; code: string; setup?: string; staff?: boolean }
+  | { action: 'login'; code: string; setup?: string; staff?: boolean; roomLogin?: boolean; name?: string }
   | { action: 'logout' }
   | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }

@@ -114,6 +114,36 @@ test('simultaneous cold starts initialize one store and retain both logins', asy
   assert.equal(store.writes, writes, 'Reading an initialized database must not rewrite it')
 })
 
+test('encrypted storage preserves room checkout and isolates receipts across sign-ins', async () => {
+  const { instance, adminSecret } = fixture()
+  const desk = client()
+  await desk(instance(), { action: 'login', code: adminSecret })
+  await desk(instance(), { action: 'saveGuest', name: 'Kept private', room: 'A-007' })
+  const phone = client()
+  const login = { action: 'login', roomLogin: true, code: 'a007' }
+  await phone(instance(), { ...login, code: '007' }, 401)
+  const { guest, products } = await phone(instance(), login)
+  assert.equal(guest.room, 'A-007')
+  const { id, name, price } = products[0]
+  const result = await phone(instance(), {
+    action: 'order',
+    key: randomUUID(),
+    room: guest.room,
+    items: [{ id, name, price, quantity: 1 }],
+    note: '',
+  })
+  const ticket = (await desk(instance())).orders[0]
+  assert.equal(ticket.name, 'Kept private')
+  assert.equal(ticket.id, result.orderId)
+  await desk(instance(), { action: 'status', id: ticket.id, status: 'Preparing' })
+  const current = await phone(instance())
+  assert.equal(current.orders[0].status, 'Preparing')
+  assert.ok(!JSON.stringify(current).includes(ticket.name))
+  await phone(instance(), { action: 'logout' })
+  assert.deepEqual((await phone(instance(), login)).orders, [])
+  assert.equal((await desk(instance())).orders[0].id, ticket.id)
+})
+
 test('the first free order and later menu edits survive a cold start of the encrypted store', async () => {
   const { instance, adminSecret, store } = fixture()
   const staff = client()

@@ -99,11 +99,12 @@ export function createService({ db, adminSecret, demo, teamSecrets, otpProvider 
         const key = createHash('sha256').update(String(ip).split(',')[0].trim()).digest('hex')
         if (data.action === 'requestOtp') return send(res, 200, await requestOtp(store, data, key))
         const newToken = randomBytes(32).toString('base64url')
-        const { seconds, device } =
+        const login =
           data.action === 'verifyOtp'
             ? await verifyOtp(store, data, key, newToken, token)
             : await store.login(data, key, newToken, token, readCookie(phoneCookie))
-        setCookie(res, newToken, seconds, device)
+        if (login.needsGuestName) return send(res, 200, { role: null, needsGuestName: true })
+        setCookie(res, newToken, login.seconds, login.device)
         result = (await store.snapshot(newToken)).body
       } else if (data) {
         const extra = await store.write(token, data, req.headers['x-service-actor'])

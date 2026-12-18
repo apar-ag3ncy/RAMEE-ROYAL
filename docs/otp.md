@@ -5,6 +5,7 @@
 Run `npm run dev` and use the printed localhost URL. The preview requires both a loopback connection and a loopback Host header. It stores data in `.room-service/local.db` and never sends an SMS.
 
 - Use `+12025550104` to request a six-digit preview code for Anaya. The code appears only in the local preview. Kabir's test number is `+12025550107`.
+- In MJ Mart, use room number `204` or `307` for a room order. To test shared rooms, add a second guest to the same room and sign in again. Enter the registered name only when asked.
 - To exercise private-code sign-in, use `ROYAL-204` for Anaya or `ROYAL-307` for Kabir.
 - In a separate browser profile, open `/#admin` with `ROYAL-DESK` for owner access. Use `ROYAL-PLANNER`, `ROYAL-HOSPITALITY`, `ROYAL-HOTEL`, `ROYAL-MART`, `ROYAL-TRANSPORT` or `ROYAL-MEDICAL` to check individual team permissions.
 - Run `node --test tests/service-api.test.mjs tests/blob-orders.test.mjs` to test disposable SQLite and encrypted Blob storage, access limits, concurrent requests and a mocked SMS provider.
