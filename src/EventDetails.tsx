@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  ArrowUpRight,
   BellSimple,
   CalendarPlus,
   CaretRight,
@@ -20,9 +19,14 @@ function WhatToWear({ item, open }: { item: ResortEvent; open: (look: Look) => v
   const { look } = eventArt(item.id)
   if (item.wardrobeUrl?.startsWith('https://'))
     return (
-      <a rel="noopener noreferrer" target="_blank" href={item.wardrobeUrl}>
+      <a
+        rel="noopener noreferrer"
+        target="_blank"
+        href={item.wardrobeUrl}
+        aria-description="Opens in a new tab"
+      >
         <Hanger size={20} />
-        What to wear <ArrowUpRight size={13} />
+        What to wear
       </a>
     )
   if (!look) return null

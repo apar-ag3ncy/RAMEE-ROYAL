@@ -287,10 +287,18 @@ test('room delivery is free, idempotent and visible only to the placing guest an
   const invite = await staff.send({ action: 'saveGuest', name: 'Roommate', room: 'Suite 42' })
   const roommate = client()
   await roommate.login(invite.issuedCode)
-  const placed = await guest.send({ ...order, guestId: 'someone-else', total: 180, fee: 100 })
+  const placed = await guest.send({
+    ...order,
+    guestId: 'someone-else',
+    name: 'Roommate',
+    total: 180,
+    fee: 100,
+  })
   const saved = placed.orders[0]
   assert.equal(saved.id, placed.orderId)
   assert.equal(saved.guestId, id)
+  assert.equal(saved.name, 'Guest one')
+  assert.equal(saved.room, 'Suite 42')
   assert.equal(saved.total, 0)
   assert.equal(saved.items[0].price, 0)
   assert.equal(saved.priority, false)
@@ -509,13 +517,46 @@ test('priority and scheduled requests reach the desk for free and retry exactly 
   assert.equal((await staff.send()).orders.length, 3)
 })
 
-test('simultaneous retries create one venue order and cancellation closes it', async (t) => {
+test('only a named guest with an assigned room number can order', async (t) => {
+  const { guest, staff, order, db, id } = await setup(t)
+  const update = { action: 'saveGuest', id, name: 'Guest one', room: order.room }
+  await staff.send({ ...update, name: '   ' }, 400)
+  for (const room of ['Infinity Pool', 'Infinity Pool 4', 'Table 2', 'Room 204 · lobby']) {
+    await staff.send({ ...update, room }, 400)
+  }
+  // Check old records too, even when a client supplies its own guest details.
+  for (const [name, room] of [
+    ['  ', '101'],
+    ['Guest one', 'Infinity Pool 4'],
+  ]) {
+    await db.execute({ sql: 'UPDATE guests SET name=?, room=? WHERE id=?', args: [name, room, id] })
+    await guest.send({ ...order, name: 'Other guest', room }, 409)
+  }
+  assert.deepEqual((await staff.send()).orders, [])
+  for (const room of ['Cottage 3', 'Villa 5', '307B', 'A-204']) {
+    await staff.send({ ...update, room })
+  }
+  await guest.send(order, 409)
+  const placed = await guest.send({ ...order, room: 'A-204' })
+  assert.equal(placed.orders[0].destination, 'Room A-204')
+  assert.equal(placed.orders[0].name, 'Guest one')
+})
+
+test('rejects venue delivery and keeps room retries idempotent across app versions', async (t) => {
   const { guest, staff, order } = await setup(t)
-  const venue = { ...order, destination: 'Infinity Pool · Lounger 3' }
-  const placed = await Promise.all([guest.send(venue), guest.send(venue)])
+  for (const destination of ['Infinity Pool · Lounger 3', 'Aravali Lawns', '204', '', null]) {
+    const error = await guest.send({ ...order, destination }, 400)
+    assert.match(error.error, /assigned room/)
+  }
+  await guest.send({ ...order, destination: 'Pool', scheduledFor: Date.now() + 60_000 }, 400)
+  assert.deepEqual((await staff.send()).orders, [])
+  const placed = await Promise.all([
+    guest.send(order),
+    guest.send({ ...order, destination: undefined }),
+  ])
   assert.equal(placed[0].orderId, placed[1].orderId)
   const [saved] = placed[0].orders
-  assert.equal(saved.destination, venue.destination)
+  assert.equal(saved.destination, 'Suite 42')
   assert.equal((await staff.send()).orders.length, 1)
   await guest.send({ action: 'status', id: saved.id, status: 'Cancelled' })
   assert.equal((await staff.send()).orders[0].status, 'Cancelled')

@@ -5,7 +5,8 @@ import { roomLabel, type GuestSnapshot, type Send } from './model'
 import { CartBar, Heart, type Line } from './ShopControls'
 import ShopMenu, { type Filter } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
-import { Cart, AddressSheet, defaults, labelFor, deliverTo, type Address } from './Cart'
+import { Cart, defaults } from './Cart'
+import { isRoomNumber } from './room.mjs'
 import './shop.css'
 
 type Tab = 'Menu' | 'Orders' | 'Directory' | 'Cart' | 'Favourites' | 'Buy Again'
@@ -228,22 +229,11 @@ function Storefront({
   const [searching, setSearching] = useState(false)
   const [options, setOptions] = useState(draft?.options ?? defaults)
   const deliveryClosed = martHours(menu.settings, options.scheduledFor ?? now).closed
-  const [chooseAddress, setChooseAddress] = useState(false)
   const [confirmed, setConfirmed] = useState('')
   const scrollY = useRef(0)
   const head = useRef<HTMLElement>(null)
   const favourites = tab === 'Favourites'
   const browsing = tab === 'Menu' || favourites || tab === 'Buy Again'
-  const initialAddress = {
-    venue: 'room',
-    room: guest?.room ?? '',
-    detail: '',
-  }
-  const [address, setAddress] = useState<Address | undefined>(
-    draft?.checkout ? initialAddress : undefined,
-  )
-  const roomChanged = !!address && address.room !== guest?.room
-  const current = address || initialAddress
   const { lines } = basket
   const count = lines.reduce((n, l) => n + l.quantity, 0)
 
@@ -272,7 +262,6 @@ function Storefront({
   }
   function go(next: Tab) {
     if (next === 'Directory') return directory()
-    if (guest && next === 'Cart' && !address) setAddress(initialAddress)
     if (next === 'Favourites' || next === 'Buy Again') {
       setReturnTo(tab === 'Cart' ? 'Cart' : 'Menu')
       reset()
@@ -325,27 +314,23 @@ function Storefront({
     const items = next.filter((l) => l.quantity > 0)
     if (items.reduce((n, l) => n + l.quantity, 0) > 25) return
     setBasket(newBasket(items))
-    if (!items.length) {
-      setOptions(defaults)
-      setAddress(undefined)
-    }
+    if (!items.length) setOptions(defaults)
   }
   const cart = { lines, count, update }
   async function place() {
     if (
-      !guest?.room ||
+      !guest?.name.trim() ||
+      !isRoomNumber(guest.room) ||
       deliveryClosed ||
       !count ||
       busy ||
-      !address ||
-      roomChanged ||
       lines.some((l) => !products.some((p) => l.id === p.id && l.name === p.name))
     )
       return
     const result = await send({
       action: 'order',
       room: guest.room,
-      destination: deliverTo(address),
+      destination: 'room',
       key: basket.key,
       items: lines,
       ...options,
@@ -355,7 +340,6 @@ function Storefront({
       return
     }
     setBasket(newBasket())
-    setAddress(undefined)
     setOptions(defaults)
     reset()
     go('Orders')
@@ -404,10 +388,10 @@ function Storefront({
             {title}
           </h2>
           {browsing && !searching && guest && (
-            <button className="shop-room" onClick={() => setChooseAddress(true)}>
-              <span>{roomChanged ? roomLabel(guest.room) : labelFor(current)}</span>
-              <CaretRight size={13} aria-hidden />
-            </button>
+            <div className="shop-room">
+              <span>{isRoomNumber(guest.room) ? roomLabel(guest.room) : 'Room pending'}</span>
+              <span>{guest.name}</span>
+            </div>
           )}
         </div>
         {browsing && searching ? (
@@ -499,14 +483,11 @@ function Storefront({
       {tab === 'Cart' && (
         <Cart
           closed={deliveryClosed}
-          signIn={guest ? undefined : signIn}
+          guest={guest}
+          signIn={signIn}
           wrongRoom={wrongRoom}
           cart={cart}
           products={products}
-          address={current}
-          addressReady={!!address && !roomChanged}
-          roomChanged={roomChanged}
-          openAddress={() => setChooseAddress(true)}
           options={options}
           change={(v) => {
             setOptions((prev) => ({ ...prev, ...v }))
@@ -534,18 +515,6 @@ function Storefront({
             <OrderCard key={order.id} order={order} send={send} busy={busy} />
           ))}
         </div>
-      )}
-      {guest && chooseAddress && (
-        <AddressSheet
-          guest={guest}
-          initial={current}
-          save={(a) => {
-            setAddress(a)
-            setChooseAddress(false)
-            changed()
-          }}
-          close={() => setChooseAddress(false)}
-        />
       )}
     </div>
   )

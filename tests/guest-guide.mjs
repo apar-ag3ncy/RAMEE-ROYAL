@@ -57,7 +57,7 @@ async function shot(name) {
   await page.evaluate(() => document.fonts.ready)
   const issues = await page
     .locator(
-      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.home-map,.rs-checkout',
+      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.home-map,.rs-checkout,.shop-recipient',
     )
     .evaluateAll((nodes) =>
       nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
@@ -295,7 +295,13 @@ try {
   await tap('View cart, 2 items')
   await shot('cart')
   await bodyFont('.shop-cart h3')
+  const recipient = await page.locator('.shop-recipient').innerText()
+  assert.match(recipient, /Anaya Mehta/)
+  assert.match(recipient, /Room 204/)
+  assert.equal(await page.getByLabel('Deliver to').count(), 0)
   const order = (await write(() => tap('Place order'))).orders[0]
+  assert.equal(order.name, 'Anaya Mehta')
+  assert.equal(order.room, '204')
   assert.equal(order.destination, 'Room 204')
   assert.equal(order.total, 0)
   assert.deepEqual(

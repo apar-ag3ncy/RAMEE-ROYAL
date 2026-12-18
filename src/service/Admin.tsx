@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { CaretRight, landmarkIcons } from '../icons'
+import { isRoomNumber } from './room.mjs'
 import {
   categories,
   photos,
@@ -507,17 +508,20 @@ function GuestForm({
 }: Pick<Props, 'send' | 'busy'> & { guest?: Guest; guests: Guest[]; close: () => void }) {
   const [name, setName] = useState(guest?.name ?? '')
   const [room, setRoom] = useState(guest?.room ?? '')
+  const assigned = room.trim().replace(/\s+/g, ' ')
+  const invalidRoom = !!assigned && !isRoomNumber(assigned)
   const [code, setCode] = useState('')
   const [confirm, setConfirm] = useState<'resetCode' | 'revoke' | null>(null)
   const [stayEdited, setStayEdited] = useState(false)
   const modified = stayEdited || name !== guest?.name || room !== guest?.room
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (invalidRoom || !name.trim()) return
     const result = await send({
       action: 'saveGuest',
       id: guest?.id,
       name: name.trim(),
-      room: room.trim(),
+      room: assigned,
       stay: guestStay(new FormData(e.currentTarget)),
     })
     if (result?.issuedCode) setCode(result.issuedCode)
@@ -548,8 +552,15 @@ function GuestForm({
               onChange={(e) => setRoom(e.target.value)}
               maxLength={32}
               placeholder="Leave blank if unassigned"
+              aria-invalid={invalidRoom}
+              aria-describedby="room-guidance"
             />
           </label>
+          <small id="room-guidance" className={invalidRoom ? 'desk-error' : undefined}>
+            {invalidRoom
+              ? 'Enter a room number such as 204 or Suite 42.'
+              : 'MJ Mart orders require an assigned room number.'}
+          </small>
           <GuestDetails guest={guest} onEdit={() => setStayEdited(true)} />
           {!guest && (
             <p>
@@ -561,7 +572,7 @@ function GuestForm({
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}
           {modified && (
-            <button className="desk-primary" type="submit">
+            <button className="desk-primary" type="submit" disabled={invalidRoom || !name.trim()}>
               Save guest
             </button>
           )}

@@ -14,7 +14,7 @@
   min-height: 0;
   flex-direction: column;
   color: var(--navy);
-  background: #f6f8fb;
+  background: var(--page-wash);
   letter-spacing: -0.012em;
   line-height: 1.32;
 }
@@ -43,8 +43,8 @@
   flex: none;
   padding: env(safe-area-inset-top, 0px) 10px 0 6px;
   min-height: calc(61px + env(safe-area-inset-top, 0px));
-  background: linear-gradient(120deg, #f6f9fd, white 76%);
-  border-bottom: 1px solid #15325812;
+  background: var(--action-gradient);
+  color: white;
 }
 .shop-heading,
 .shop-head > h2 {
@@ -77,35 +77,46 @@
 .shop-sheet header button {
   border-radius: 50%;
   border: 4px solid transparent;
-  background: #1532580b padding-box;
+  background: var(--pearl) padding-box;
+}
+.shop-head > button:not(.shop-back) {
+  background: var(--glass-light) padding-box;
+}
+.shop-head > button:focus-visible {
+  outline-color: white;
+  outline-offset: -2px;
 }
 .shop-head .shop-favs[aria-pressed='true'] svg {
-  fill: var(--navy);
+  fill: currentColor;
 }
 .shop-room {
-  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #e7eef9;
   font-size: 12px;
+  margin-top: 2px;
   white-space: nowrap;
-  max-width: 100%;
-  position: relative;
-}
-.shop-room::before {
-  content: '';
-  position: absolute;
-  inset: -24px -6px -4px;
 }
 .shop-room span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.shop-room svg {
-  transform: rotate(90deg);
+.shop-room span:first-child {
+  flex: none;
+  max-width: 64%;
+  font-weight: 600;
+}
+.shop-room span + span::before {
+  content: '·';
+  margin-right: 6px;
 }
 .shop-head input {
   flex: 1;
   min-width: 0;
   font-size: 16px;
-  background: var(--rs-surface);
+  color: var(--navy);
+  background: var(--porcelain);
   border: 0;
   border-radius: 24px;
   padding: 10px 15px;
@@ -123,7 +134,7 @@
   clip-path: inset(50%);
 }
 .shop-browser {
-  background: white;
+  background: var(--porcelain);
   display: flex;
   flex: 1;
   min-height: 0;
@@ -143,7 +154,7 @@
 }
 .shop-rail {
   border-right: 1px solid #1532580d;
-  background: linear-gradient(170deg, #f5f8fc, #fbfcfe 76%);
+  background: linear-gradient(165deg, #e4ecf8, #f8faff 40%, #eaf0f9);
   width: clamp(71px, 20.6cqw, 92px);
   flex: none;
   padding: 9px 3px 16px;
@@ -164,7 +175,7 @@
 .shop-rail button[aria-pressed='true'] {
   position: relative;
   font-weight: 635;
-  background: linear-gradient(110deg, #15325812, #15325806);
+  background: linear-gradient(135deg, #ffffffdb, #cfdff4);
 }
 .shop-rail button[aria-pressed='true']::before {
   content: '';
@@ -297,7 +308,7 @@
   display: inline-flex;
   align-items: center;
   line-height: 1;
-  background: var(--mist-blue);
+  background: var(--pearl);
   border-radius: 12px;
   color: var(--navy);
   font-variant-numeric: tabular-nums;
@@ -313,9 +324,7 @@
   scroll-margin-block: 8px;
 }
 .rs-quantity[data-empty='true'] {
-  background: #fffffff5;
-  color: var(--navy);
-  outline: 1px solid #15325842;
+  outline: 1px solid #ffffff61;
   outline-offset: -1px;
 }
 .rs-quantity svg {
@@ -344,9 +353,6 @@
 }
 .rs-quantity button:active {
   background: #ffffff26;
-}
-.rs-quantity[data-empty='true'] button:active {
-  background: var(--mist-blue);
 }
 .rs-quantity strong {
   font-size: 14px;
@@ -401,7 +407,7 @@
 .shop-sticker {
   display: inline-block;
   max-width: 100%;
-  background: #1532580a;
+  background: linear-gradient(110deg, #e8eff9, #f1f5fc);
   color: #334f71;
   border-radius: 7px;
   padding: 4px 6px;
@@ -427,8 +433,7 @@
 .shop-cart-bar {
   flex: none;
   padding: 7px clamp(12px, 3.3cqw, 18px) 8px;
-  background: white;
-  border-top: 1px solid #15325812;
+  background: linear-gradient(white, var(--rs-surface));
 }
 .shop-cart-bar .shop-cta {
   gap: 8px;
@@ -463,7 +468,7 @@
   margin: 0;
 }
 .shop-card {
-  background: white;
+  background: var(--porcelain);
   border-radius: 20px;
   border: 1px solid var(--rs-line);
   overflow: hidden;
@@ -551,8 +556,7 @@
   max-width: 40%;
 }
 .shop-change button,
-.shop-warning,
-.shop-destination {
+.shop-warning {
   font-size: 13px;
   min-height: 42px;
   font-weight: 600;
@@ -560,8 +564,7 @@
 }
 .shop-change button,
 .shop-warning,
-.shop-more b,
-.shop-destination b {
+.shop-more b {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -571,8 +574,7 @@
   font-size: clamp(12px, 3.6cqw, 15px);
   font-weight: 550;
 }
-.shop-more b,
-.shop-destination b {
+.shop-more b {
   color: var(--navy);
   font-weight: 650;
 }
@@ -602,34 +604,50 @@
 }
 .rs-checkout {
   flex: none;
-  background: white;
+  background: linear-gradient(white, var(--rs-surface));
   padding: 4px 4.4cqw 10px;
   border-top: 1px solid var(--rs-line);
-}
-.rs-checkout:has(.shop-destination) {
-  padding-top: 2px;
 }
 .rs-checkout p {
   color: var(--navy);
   font-weight: 600;
   margin-bottom: 6px;
 }
-.shop-destination {
-  color: var(--ink);
-  text-align: left;
-  width: 100%;
-  font-size: 14px;
+.shop-recipient {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 10px;
 }
-.shop-destination span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.shop-recipient div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.shop-destination b {
-  margin-left: auto;
+.shop-recipient strong,
+.shop-recipient span {
+  display: block;
+}
+.shop-recipient strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.shop-recipient span {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.shop-recipient .wrong-room {
+  flex: none;
+  border-radius: 22px;
+  padding: 0 12px;
+  background: var(--pearl);
+  font-size: 12px;
+  font-weight: 560;
+  min-height: 44px;
 }
 
-/* Modal detail and delivery controls */
+/* Product details and delivery times */
 .shop-sheet {
   inset: auto 0 0;
   width: 100%;
@@ -653,7 +671,7 @@
   max-height: 90dvh;
   overflow: auto;
   padding: 12px 20px max(21px, env(safe-area-inset-bottom));
-  background: white;
+  background: var(--porcelain);
 }
 .shop-sheet header {
   display: flex;
@@ -665,9 +683,6 @@
 }
 .shop-sheet header h3 {
   font-size: 18px;
-}
-.shop-sheet .rs-delivery label {
-  margin: 8px 0 21px;
 }
 .shop-sheet .shop-cta {
   flex: none;
@@ -780,14 +795,8 @@
   align-items: center;
   gap: 10px;
   color: white;
-  background: var(--navy);
+  background: var(--shop-ink);
   padding: 10px 14px;
   font-size: clamp(11px, 3cqw, 13px);
   line-height: 1.5;
-}
-.rs-shop .wrong-room {
-  font-size: 11px;
-  min-height: 44px;
-  color: var(--royal);
-  width: 100%;
 }

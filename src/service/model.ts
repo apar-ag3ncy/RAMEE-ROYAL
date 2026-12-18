@@ -106,7 +106,7 @@ export type Command =
       action: 'order'
       key: string
       room: string
-      destination: string
+      destination: 'room'
       note: string
       scheduledFor?: number
       items: Order['items']

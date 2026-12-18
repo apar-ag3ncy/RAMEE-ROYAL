@@ -14,7 +14,7 @@
 .directory .field,
 .directory .categories button span,
 .resort-tour .tour-gallery {
-  background: var(--soft);
+  background: var(--pearl);
   border: 1px solid transparent;
 }
 
@@ -166,7 +166,7 @@
 }
 .resort-tour .player + .film-choices [aria-pressed='true'] {
   color: white;
-  background: var(--navy);
+  background: var(--action-gradient);
 }
 .resort-tour .tour-gallery {
   width: 100%;

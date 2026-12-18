@@ -8,13 +8,11 @@ import {
   Sunrise,
   BellRinging,
   BellSimple,
-  ArrowUpRight,
   CalendarDays,
   CaretRight,
   ServiceBell,
 } from './icons'
 import type { Place } from './places'
-import { February } from './February'
 import { Outfits, eventArt, type Look } from './Outfits'
 import { EventDetails } from './EventDetails'
 import type { Announcement } from './service/weddingModel'
@@ -81,7 +79,7 @@ function timeIcon(label: string) {
 
 // Native lazy loading can request the entire itinerary on a fast connection.
 // Prefetch a couple of cards in either direction inside the actual scroll pane.
-function EventCover({ src, portrait }: { src: string; portrait?: Look }) {
+function EventCover({ src }: { src: string }) {
   const photo = useRef<HTMLImageElement>(null)
   const [nearby, setNearby] = useState(() => !('IntersectionObserver' in window))
   useLayoutEffect(() => {
@@ -97,70 +95,70 @@ function EventCover({ src, portrait }: { src: string; portrait?: Look }) {
     return () => observer.disconnect()
   }, [nearby])
   return (
-    <>
-      <img
-        ref={photo}
-        className="event-cover"
-        src={nearby ? src : undefined}
-        alt=""
-        decoding="async"
-      />
-      {portrait && nearby && (
-        <img className="cover-portrait" src={'/looks/' + portrait + '.webp'} alt="" decoding="async" />
-      )}
-    </>
+    <img
+      ref={photo}
+      className="event-cover"
+      src={nearby ? src : undefined}
+      alt=""
+      decoding="async"
+    />
   )
 }
 
 function Entry({
   item,
-  number,
   live,
   saved,
   details,
 }: {
   item: ResortEvent
-  number: number
   live: boolean
   saved: boolean
   details: () => void
 }) {
-  const { cover, word = item.title.split(/\s+/)[0], procession, portrait } = eventArt(item.id)
+  const { cover, word = item.title.split(/\s+/)[0], procession } = eventArt(item.id)
   const Time = timeIcon(item.timeLabel)
   const id = useId()
   return (
     <article className="event" data-event={item.id}>
-      <h3>
-        <button
-          className="event-more"
-          aria-label={'Event details for ' + item.title}
-          aria-describedby={id + '-time ' + id + '-place'}
-          aria-haspopup="dialog"
-          onClick={details}
-        >
-          <span className={portrait ? 'event-body paired' : 'event-body'}>
-            {cover && <EventCover src={cover} portrait={portrait} />}
-            <span className="event-time" id={id + '-time'}>
-              {saved ? (
-                <BellRinging size={15} weight="fill" aria-hidden />
-              ) : (
-                <Time size={15} aria-hidden />
-              )}
-              {procession && <strong>{procession} ·</strong>}
-              <span>{item.timeLabel}</span>
-            </span>
-            {live && <b className="event-live">Happening now</b>}
+      <div className="event-body">
+        {cover && <EventCover src={cover} />}
+        <div className="event-bar">
+          <div className="event-time" id={id + '-time'}>
+            {saved ? (
+              <BellRinging size={15} weight="fill" aria-hidden />
+            ) : (
+              <Time size={15} aria-hidden />
+            )}
+            {procession && <strong>{procession} ·</strong>}
+            <span>{item.timeLabel}</span>
+          </div>
+          <span className="event-dots" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <circle cx="4" cy="10" r="1.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <circle cx="16" cy="10" r="1.5" />
+            </svg>
+          </span>
+        </div>
+        <span id={id + '-place'} hidden>
+          {item.venue}
+        </span>
+        {live && <b className="event-live">Happening now</b>}
+        <h3>
+          <button
+            className="event-more"
+            aria-label={'Event details for ' + item.title}
+            aria-describedby={id + '-time ' + id + '-place'}
+            aria-haspopup="dialog"
+            onClick={details}
+          >
             <span className="event-word" data-letters={word.length}>
               {word}
             </span>
-          </span>
-          <span className="event-caption">
-            <span className="event-number" aria-hidden>{String(number).padStart(2, '0')}</span>
-            <span id={id + '-place'}>{item.venue}</span>
-            <ArrowUpRight size={19} aria-hidden />
-          </span>
-        </button>
-      </h3>
+          </button>
+        </h3>
+      </div>
     </article>
   )
 }
@@ -229,9 +227,10 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
   }
   return (
     <>
-      <February />
       <div className="programme-title">
-        <h3 aria-label="Udaipur, February 2027">Udaipur · 2027</h3>
+        <h3>
+          February <span>2027</span>
+        </h3>
         <button className="looks-link" onClick={() => openLook(days[current].look)}>
           <Hanger size={21} aria-hidden /> Outfit ideas
         </button>
@@ -374,11 +373,10 @@ export function Planner({
                   <time dateTime={date}>{date.slice(-2)} Feb</time>
                   <h3>{name}</h3>
                 </div>
-                {entries.map((item, index) => (
+                {entries.map((item) => (
                   <Entry
                     key={item.id}
                     item={item}
-                    number={index + 1}
                     live={live?.id === item.id}
                     saved={data.reminders.includes(item.id)}
                     details={() => setDetail(item.id)}

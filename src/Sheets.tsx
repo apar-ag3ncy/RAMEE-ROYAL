@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowUpRight,
   BookmarkSimple,
   CaretRight,
   ForkKnife,
@@ -301,8 +300,13 @@ export function Tour({ retry }: { retry?: () => void }) {
             allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
-          <a href={'https://www.youtube.com/watch?v=' + film} target="_blank" rel="noreferrer">
-            Open on YouTube <ArrowUpRight />
+          <a
+            href={'https://www.youtube.com/watch?v=' + film}
+            target="_blank"
+            rel="noreferrer"
+            aria-description="Opens in a new tab"
+          >
+            Open on YouTube
           </a>
           <button aria-label="Close video" onClick={() => setFilm('')}>
             <X size={18} />
@@ -333,6 +337,7 @@ export function Tour({ retry }: { retry?: () => void }) {
       </div>
       <a
         className="tour-gallery"
+        aria-description="Opens in a new tab"
         href="https://www.rameehotels.com/ramee-royal-resort-spa-balicha-udaipur-hotels/gallery"
         target="_blank"
         rel="noreferrer"
@@ -342,7 +347,7 @@ export function Tour({ retry }: { retry?: () => void }) {
           <path d="m3 17 4.5-4.5 4 4 5.5-6 4 4" />
           <circle cx="10.5" cy="9" r="1.5" />
         </svg>
-        Official photo gallery <ArrowUpRight />
+        Official photo gallery
       </a>
       <address aria-label="Resort information">
         <p>

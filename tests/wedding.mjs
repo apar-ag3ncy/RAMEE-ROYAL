@@ -67,6 +67,10 @@ async function check(width, height) {
     await row(first).waitFor()
     await settle()
     assert.equal(await rows.count(), count)
+    assert.equal(
+      await sheet.locator('.event-number, .event-caption, .cover-portrait, .issue-month').count(),
+      0,
+    )
     assert.doesNotMatch(await sheet.innerText(), /sample schedule|14(?:th)?\s*Feb/i)
     if (count > 1) {
       const kind = count === 12 ? 'event' : 'meal'
@@ -110,15 +114,13 @@ async function check(width, height) {
         inner.top >= outer.top - 1 &&
         inner.bottom <= outer.bottom + 1
       for (const item of items) {
-        const card = item.querySelector('.event-body').getBoundingClientRect()
+        const cover = item.querySelector('.event-body')
+        const card = cover.getBoundingClientRect()
         const photo = item.querySelector('img.event-cover').getBoundingClientRect()
         const title = item.querySelector('h3 .event-more .event-word')
         const time = item.querySelector('.event-time')
-        const number = item.querySelector('.event-number')
         const issue = (problem) => issues.push(title.textContent + ' — ' + problem)
-        const digits = document.createRange()
-        digits.selectNodeContents(number)
-        if (digits.getClientRects().length !== 1) issue('caption number wrapped')
+        if (!parseFloat(getComputedStyle(cover).borderRadius)) issue('expected a rounded cover')
         if (card.width < item.getBoundingClientRect().width - 3 || !contains(photo, card))
           issue('photo does not fill card')
         if (!/^\S+$/.test(title.textContent.trim())) issue('expected a single cover word')
@@ -185,11 +187,6 @@ async function check(width, height) {
     await verifyList('Fiesta de Haldi', 12)
     const haldi = row('Fiesta de Haldi')
     await haldi.locator('img.event-cover[src]').evaluate((img) => img.decode())
-    await haldi.locator('.cover-portrait').evaluate((img) => img.decode())
-    await haldi.locator('.event-caption').getByText('Santorini Gardens').waitFor()
-    const caption = haldi.locator('.event-caption')
-    await press(caption)
-    await closeDetails(page.getByRole('dialog', { name: 'Fiesta de Haldi', exact: true }))
     assert.equal(
       await row('Checkout & Departures').locator('.event-cover[src]').count(),
       0,
@@ -202,6 +199,10 @@ async function check(width, height) {
     await details.getByText('Mexican Haldi').waitFor()
     await details.getByRole('heading', { name: 'Mexican Lunch' }).waitFor()
     assert.equal(await details.locator('.sheet-cover').getAttribute('src'), cover)
+    for (const action of ['What to wear', 'Remind me', 'Calendar']) {
+      const height = await button(details, action).evaluate((el) => el.offsetHeight)
+      assert.ok(height >= 44, action + ' needs a touch target of at least 44px')
+    }
     await press(button(details, 'What to wear'))
     const looks = page.getByRole('dialog', { name: 'Outfit ideas' })
     await looks.locator('.look-note h3').filter({ hasText: 'Fiesta de Haldi' }).waitFor()

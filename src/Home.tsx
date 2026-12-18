@@ -1,9 +1,7 @@
 import { inUdaipur, type Page } from './guide'
-import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons, line } from './icons'
+import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import type { GuestSnapshot } from './service/model'
-
-const Expand = line('M14 4h6v6m0-6-6.5 6.5M10 20H4v-6m0 6 6.5-6.5')
 
 type HomeProps = {
   guest?: GuestSnapshot
@@ -55,7 +53,6 @@ export function Home({ guest, go, night, now }: HomeProps) {
         <span className="preview-action">
           <MapIcon size={19} />
           Resort map
-          <Expand size={16} />
         </span>
       </button>
       <div className="quick-links">

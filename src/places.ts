@@ -334,9 +334,6 @@ const assisted = new Set(assistance.map(([id]) => id))
 export const mapAnchor = (p: Place) => (assisted.has(p.id) ? reception : p)
 export const mapButtonName = (p: Place) => (assisted.has(p.id) ? 'Reception for ' + p.name : p.name)
 export const mapLabel = (p: Place) => (p.id === 'rooms' ? 'Rooms' : mapAnchor(p).name)
-export const deliveryPlaces = places.filter(
-  (p) => mapAnchor(p) === p && !['rooms', 'cottages', 'support'].includes(p.id),
-)
 // One name per meeting point. The transport team confirms actual buggy access.
 export const buggyPlaces = places.filter((p) => p.rank < 3 && p.id !== 'tanatan')
 export const findPlace = (id: string) => places.find((p) => p.id === id)

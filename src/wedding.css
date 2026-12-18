@@ -2,10 +2,23 @@
   --navy: #153258;
   --royal: var(--navy);
   --ink: var(--navy);
-  --action-gradient: linear-gradient(125deg, #29496f, #153258 70%, #102b50);
+  /* Reuse the same sweep of light on large surfaces and compact controls. */
+  --action-gradient:
+    radial-gradient(ellipse 60% 160% at 22% -38%, #ffffff35, transparent 76%),
+    linear-gradient(116deg, #102846, #294e79 40%, var(--navy) 72%, #0d2443);
+  --glass-navy: linear-gradient(116deg, #274971ee, #102c51df 64%, #19395ee8);
+  --glass-light: linear-gradient(117deg, #ffffff30, #ffffff0c 65%, #ffffff1c);
+  --pearl: linear-gradient(125deg, #f5f8fe, #e4ebf5 65%, #edf2f8);
+  --porcelain: linear-gradient(125deg, #fff 32%, #f5f8fd);
+  --page-wash:
+    radial-gradient(ellipse 90% 50% at 110% 2%, #ccdbee, transparent 90%),
+    linear-gradient(152deg, #f4f7fc, white 46%, #e5edf7);
+  --night-wash:
+    radial-gradient(ellipse 95% 45% at 105% 93%, #284b7385, transparent 86%),
+    linear-gradient(158deg, var(--navy), #09192f 68%);
 }
 .scene {
-  background: linear-gradient(#e7ebef, white);
+  background: var(--page-wash);
 }
 .app {
   --text: var(--ink);
@@ -43,7 +56,7 @@
 .pin-label,
 .toast {
   color: white;
-  background-color: #153258ed;
+  background: var(--glass-navy);
 }
 .pin-label {
   border-color: #ffffff4a;
@@ -51,7 +64,7 @@
 .pin:active .pin-label,
 .focus-pin .pin-label {
   color: var(--navy);
-  background-color: white;
+  background: var(--porcelain);
   border-color: #fff;
 }
 .pin:active .pin-label svg,
@@ -64,7 +77,7 @@
 }
 .searchbar {
   color: var(--ink);
-  background: rgb(255 255 255 / 97%);
+  background: var(--porcelain);
   border: 1px solid #fff;
   box-shadow: 0 2px 9px #00152f23;
 }
@@ -122,14 +135,14 @@
   }
 }
 
-/* Keep map details and the utility sheets on white. */
+/* Map details and utility sheets share a light reading surface. */
 .detail {
   bottom: var(--search-edge);
   max-height: calc((100% - var(--dock-height)) * 0.6);
 }
 .sheet,
 .detail {
-  background: white;
+  background: var(--porcelain);
   color: var(--ink);
   border-color: #fff;
   box-shadow: 0 6px 24px #00142829;
@@ -144,9 +157,10 @@
 .panel-heading h2:focus {
   outline: none;
 }
+.soft,
 .sheet header .round {
   color: var(--navy);
-  background: var(--soft);
+  background: var(--pearl);
   border: 0;
 }
 .detail h2 {
@@ -175,7 +189,7 @@
 }
 .primary,
 .sheet .toast {
-  background: var(--navy);
+  background: var(--action-gradient);
   color: white;
 }
 .like[aria-pressed='true'] {
@@ -188,41 +202,50 @@
 .app dialog.planner.tab-panel {
   bottom: 0;
 }
-.planner.tab-panel::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: calc(var(--dock-height) + 8px);
-  pointer-events: none;
-  background: linear-gradient(transparent, #fff 12px);
-}
 .app:has(.planner[open]) .wedding-dock {
   --dock-text: #d8e2ef;
   --dock-active: white;
-  --dock-tint: #ffffff1a;
-  background: #0d223cf7;
+  --dock-tint: var(--glass-light);
+  background: var(--glass-navy);
   border-color: #ffffff24;
 }
 
 .planner .sheet {
-  --gutter: clamp(14px, 4.6cqw, 23px);
+  --gutter: clamp(12px, 3.8cqw, 20px);
+  --mist: #102746;
+  --muted: #d0dced;
+  --line: #ffffff29;
+  --frost: inset 0 0 0 1px #ffffff25;
   height: 100%;
   max-height: 100%;
   container-type: inline-size;
   border-radius: 0;
   border: 0;
+  background: linear-gradient(var(--mist) 0 190px, transparent 55%), var(--night-wash);
+  color: white;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
 .planner .sheet header {
-  padding: max(7px, env(safe-area-inset-top)) calc(var(--gutter) - 10px) 5px;
+  background:
+    radial-gradient(ellipse 80% 125% at 16% -30%, #ffffff2b, transparent 92%),
+    linear-gradient(176deg, #214671, var(--mist) 82%);
+  padding: max(15px, env(safe-area-inset-top)) var(--gutter) 4px;
 }
 .planner .sheet header::before {
-  display: none;
+  background: var(--line);
+  top: max(6px, env(safe-area-inset-top) - 12px);
+}
+.planner .sheet header .round,
+.planner .planner-tabs {
+  color: white;
+  background: var(--glass-light);
+  box-shadow: var(--frost);
 }
 .planner .sheet header .round {
-  background: transparent;
+  width: 44px;
+  height: 44px;
 }
 .planner .panel-heading h2,
 .programme:has(.dates) .celebration-day:first-of-type .day-heading {
@@ -235,48 +258,31 @@
 }
 .planner-tabs {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  padding: 3px;
+  border-radius: 26px;
 }
 .planner-tabs button {
-  position: relative;
   gap: 6px;
-  min-height: 44px;
-  padding-inline: 9px;
-  font-size: clamp(14px, 3.95cqw, 16px);
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  color: var(--muted);
-}
-.planner-tabs button + button::before {
-  content: '';
-  position: absolute;
-  left: -4px;
-  width: 1px;
-  height: 16px;
-  background: var(--line);
+  border-radius: 24px;
+  height: 41px;
+  min-width: clamp(83px, 25cqw, 112px);
+  padding-inline: 7px;
+  font-size: clamp(13px, 3.7cqw, 15px);
+  font-weight: 570;
+  letter-spacing: -0.01em;
 }
 .planner-tabs button svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
 }
-.planner-tabs button[aria-pressed='true'] {
-  color: var(--navy);
-  font-weight: 700;
-}
-.planner-tabs button[aria-pressed='true']::after {
-  content: '';
-  position: absolute;
-  inset: auto 10px 2px;
-  height: 1px;
-  background: currentColor;
-}
+.planner-tabs button[aria-pressed='true'],
 .planner .sheet header .reminder-filter[aria-pressed='true'] {
-  background: var(--tint);
+  background: var(--porcelain);
+  color: var(--ink);
 }
 .planner button:focus-visible {
-  outline-color: var(--navy);
-  outline-offset: -2px;
+  outline-color: currentColor;
+  outline-offset: -3px;
 }
 .reminder-filter {
   position: relative;
@@ -293,9 +299,9 @@
   font-weight: 660;
   padding-inline: 4px;
   border-radius: 10px;
-  background: var(--navy);
-  color: white;
-  border: 2px solid white;
+  background: white;
+  color: var(--ink);
+  border: 2px solid var(--mist);
 }
 .planner .sheet-content {
   flex: 1;
@@ -322,82 +328,75 @@
   margin: 0;
   letter-spacing: 0.025em;
 }
-.issue-month {
-  width: 100%;
-  display: block;
-  margin-top: 4px;
-}
 .programme-title {
   display: flex;
   align-items: center;
-  gap: 13px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 3px 0;
 }
-.programme-title h3 {
-  font-size: clamp(11px, 3.2cqw, 15px);
-  letter-spacing: 0.1em;
-}
-.programme-title::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
+.programme-title h3,
 .reminder-heading h3 {
-  font-size: clamp(14px, 4.35cqw, 22px);
+  font-size: clamp(13px, 4.35cqw, 22px);
+}
+.programme-title h3 span {
+  color: var(--muted);
 }
 .looks-link {
-  order: 1;
   flex-shrink: 0;
-  font-size: clamp(13px, 3.5cqw, 15px);
+  font-size: clamp(12px, 3.5cqw, 14px);
   font-weight: 510;
+  letter-spacing: -0.012em;
   min-height: 44px;
   gap: 6px;
 }
 .dates {
+  --date-gap: 6px;
   position: sticky;
   top: 0;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-block: 1px solid var(--line);
-  background: #fff;
-  margin-bottom: 12px;
+  gap: var(--date-gap);
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) 10px;
+  background: var(--mist);
 }
 .dates::before {
   position: absolute;
   content: '';
   pointer-events: none;
-  width: calc(100% / 3);
-  bottom: -1px;
-  height: 2px;
-  background: var(--navy);
+  border-radius: 25px;
+  left: var(--gutter);
+  width: calc((100% - 2 * var(--gutter) - 2 * var(--date-gap)) / 3);
+  top: 3px;
+  bottom: 13px;
+  background: var(--glass-light);
+  box-shadow: var(--frost);
   transition: transform 0.24s var(--ease);
 }
 .dates[data-day='1']::before {
-  transform: translateX(100%);
+  transform: translateX(calc(100% + var(--date-gap)));
 }
 .dates[data-day='2']::before {
-  transform: translateX(200%);
+  transform: translateX(calc(200% + var(--date-gap) * 2));
 }
 .dates button {
+  position: relative;
   min-height: 44px;
   color: var(--muted);
-  font-size: 12px;
+  border-radius: 25px;
+  font-size: 14px;
   font-weight: 510;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  gap: 7px;
+  gap: 6px;
   transition: color 0.16s ease;
 }
 .dates time {
-  font-weight: 530;
-  font-size: 17px;
-  letter-spacing: 0;
+  font-weight: 620;
+  font-size: 16px;
 }
-.dates button[aria-pressed='true'],
-.dates button[aria-pressed='true'] time {
-  font-weight: 680;
-  color: var(--navy);
+.dates button[aria-pressed='true'] {
+  color: white;
 }
 .day-heading {
   display: flex;
@@ -418,132 +417,104 @@
 .day-heading h3 {
   font-size: clamp(14px, 4.1cqw, 19px);
 }
-/* The cover and its caption are one continuous touch target. */
+/* The photograph clips only the lower edge of the display word. */
 .event {
   container-type: inline-size;
-  margin-bottom: clamp(12px, 4cqw, 20px);
-}
-.event-more {
-  display: block;
-  width: 100%;
-  font: 500 14px/1.3 var(--body);
-  text-transform: none;
-  text-align: left;
-}
-.event-more:active {
-  transform: none;
+  margin-bottom: clamp(12px, 3.5cqw, 17px);
 }
 .event-body {
+  --pad: clamp(12px, 4.8cqw, 20px);
   position: relative;
-  display: block;
   isolation: isolate;
-  min-height: 61cqw;
-  padding: 4.5cqw 4.5cqw 27cqw;
+  min-height: 62cqw;
+  padding: var(--pad) var(--pad) 32cqw;
+  border-radius: clamp(22px, 7.6cqw, 34px);
   overflow: hidden;
-  background: var(--navy);
+  background: linear-gradient(145deg, #436283, var(--navy));
   color: white;
 }
-.event-body.paired {
-  min-height: 72cqw;
-}
 .event-cover,
-.cover-portrait,
-.event-body::before {
+.event-body::before,
+.event-more {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.event-cover,
-.cover-portrait {
+.event-cover {
   z-index: -2;
   object-fit: cover;
-}
-.cover-portrait {
-  left: auto;
-  width: min(52%, 100% - 153px);
-  border-left: 3px solid white;
-  object-position: 66% center;
+  transition: transform 0.48s var(--spring);
 }
 .event-body::before {
   content: '';
   z-index: -1;
-  background:
-    radial-gradient(ellipse 91% 52% at top left, #031024b8, #03102482 48%, transparent),
-    linear-gradient(transparent 54%, #0411240a 65%, #0310229e);
+  background: linear-gradient(180deg, #0412243b, #05101b08 28%, #030b1644 54%, #040914af);
+  box-shadow: inset 0 0 0 1px #ffffff1c;
+  border-radius: inherit;
 }
-.event-time {
+.event-bar {
   display: flex;
   align-items: center;
-  width: fit-content;
+  justify-content: space-between;
   gap: 6px;
-  font-weight: 560;
-  font-size: clamp(12px, 3.75cqw, 15px);
-  line-height: 1.3;
-  letter-spacing: 0;
-  text-shadow: 0 1px 4px #0310226e;
+}
+.event-time,
+.event-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 24px;
+  color: white;
+  background: linear-gradient(115deg, #153258bd, #071c37a1);
+  border: 1px solid #ffffff55;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  text-shadow: 0 1px 3px #03142870;
+}
+.event-time {
+  gap: 6px;
+  min-height: 33px;
+  padding: 6px 12px;
+  font-weight: 550;
+  font-size: clamp(12px, 3.65cqw, 14px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-.event-time strong {
+.event-time svg,
+.event-dots {
   flex: none;
 }
-.paired .event-time {
-  max-width: max(40cqw, 127px);
+.event-dots {
+  width: 34px;
+  height: 34px;
 }
 .event-live {
-  display: block;
-  width: fit-content;
+  display: inline-block;
   font-size: 12px;
-  padding: 4px 9px;
-  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  margin-top: 6px;
   color: var(--navy);
   background: white;
 }
-.event-caption {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 0 3px;
-  font-size: clamp(13px, 4cqw, 16px);
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
+.event-more {
+  display: block;
+  border-radius: inherit;
 }
-.event-number {
-  display: flex;
-  flex: none;
-  white-space: nowrap;
-  align-items: center;
-  gap: 11px;
-  color: var(--muted);
-  font: 500 12px/1 var(--title);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.event-number::after {
-  content: '';
-  width: clamp(15px, 8cqw, 42px);
-  height: 1px;
-  background: currentColor;
-}
-.event-caption svg {
-  margin-left: auto;
-}
-.planner .event-more:focus-visible {
-  outline-offset: 3px;
+.event-more:active {
+  transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .event-cover,
-  .cover-portrait {
-    transition: scale 0.45s var(--spring);
-  }
-  .cover-portrait {
-    transform-origin: left;
-  }
-  .event-more:active :is(.event-cover, .cover-portrait) {
-    scale: 1.03;
+  .event-body:has(.event-more:active) .event-cover {
+    transform: scale(1.035);
     transition-duration: 0.18s;
   }
+}
+.event-body:has(.event-more:focus-visible) {
+  outline: 3px solid white;
+  outline-offset: -3px;
 }
 .event-word {
   position: absolute;
@@ -587,7 +558,7 @@
 }
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .event-word {
-    background: linear-gradient(170deg, #fff 18%, #ffffffd6 41%, #ffffff54 77%);
+    background: linear-gradient(117deg, #ffffffba 3%, #ffffff87 50%, #ffffff47 94%);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-stroke: 0.65px #ffffff42;
@@ -632,8 +603,8 @@
   font-size: 12px;
 }
 .planner .updates {
-  border-radius: 8px;
-  background: var(--tint);
+  color: white;
+  background: var(--action-gradient);
 }
 .meal-service {
   width: 100%;
@@ -643,32 +614,42 @@
   justify-content: flex-start;
   font-size: 14px;
   font-weight: 550;
-  border-radius: 6px;
-  background: var(--action-gradient);
+  border-radius: 23px;
+  box-shadow: var(--frost);
+  background: var(--glass-light);
   color: white;
 }
 .meal-service svg:last-child {
   margin-left: auto;
 }
 @media (orientation: landscape) and (max-height: 600px) {
-  .programme {
-    max-width: min(420px, 98dvh);
+  .event {
+    max-width: 420px;
     margin-inline: auto;
   }
-  .issue-month {
-    height: 50px;
+  .photo-sheet .panel-heading h2 {
+    font-size: 25px;
   }
-  .programme-title h3 {
-    font-size: 11px;
+}
+@container (max-width: 348px) {
+  .looks-link {
+    font-size: 13px;
+  }
+  .event-time {
+    padding-inline: 9px;
+    gap: 4px;
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root {
     --navy: #08244c;
   }
-  .event-time {
-    padding: 6px 9px;
+  .app:has(.planner[open]) .wedding-dock,
+  .event-time,
+  .event-dots {
     background: var(--navy);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .event .event-body .event-word {
     bottom: 0;

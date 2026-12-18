@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { checkStaffPhone } from './staff-phone.mjs'
+import { isRoomNumber } from '../src/service/room.mjs'
 
 import { flag, requireValue, row, text } from './validation.mjs'
 import {
@@ -464,6 +465,10 @@ async function saveGuest(tx, data, team) {
   if (data.action === 'saveGuest') {
     const name = text(data.name, 70)
     const room = text(data.room, 32, false)
+    requireValue(
+      !room || isRoomNumber(room),
+      'Enter a room number such as 204 or Suite 42, or leave it blank until check-in.',
+    )
     if (data.id === undefined) {
       const issuedCode = invitation()
       const id = randomUUID()
@@ -509,21 +514,19 @@ async function saveGuest(tx, data, team) {
 }
 
 async function placeOrder(tx, me, data) {
-  const { key, items, scheduledFor, priority = false } = data
+  const { key, items, scheduledFor, priority = false, destination = 'room' } = data
   requireValue(typeof priority === 'boolean')
   requireValue(scheduledFor === undefined || Number.isSafeInteger(scheduledFor))
   requireValue(typeof key === 'string' && /^[\w-]{8,80}$/.test(key))
   requireValue(Array.isArray(items) && items.length > 0 && items.length <= 25)
-  requireValue(me.room, 'Ask hospitality to confirm your room before ordering.', 409)
+  requireValue(
+    me.name?.trim() && isRoomNumber(me.room),
+    'Ask hospitality to confirm your name and room number before ordering.',
+    409,
+  )
+  // Older clients may send a venue. Reject it rather than silently rerouting the order.
+  requireValue(destination === 'room', 'Orders can only be delivered to your assigned room.')
   const room = text(data.room, 32)
-  const destination = text(data.destination, 96)
-  if (destination !== 'room') {
-    const roomNumber =
-      /^\d+[a-z]?$/i.test(destination) ||
-      /^(?:room|suite|cottage|villa)(?:\b|\d)/i.test(destination) ||
-      /\b(?:room|suite|cottage|villa)\s*#?\s*\d/i.test(destination)
-    requireValue(!roomNumber, 'Choose your assigned room or a public place at the resort.')
-  }
   const note = text(data.note, 180, false)
   const cart = items.map((item) => {
     requireValue(
@@ -598,7 +601,7 @@ async function placeOrder(tx, me, data) {
       me.guestId,
       me.name,
       me.room,
-      destination === 'room' ? assigned : destination,
+      assigned,
       note,
       JSON.stringify(lines),
       0,

@@ -4,11 +4,10 @@
   --rs-line: #15325824;
   --rs-hint: var(--muted);
   --rs-gutter: 18px;
-  --rs-surface: #f6f7f9;
+  --rs-surface: #edf2f9;
   --rs-tint: var(--tint);
-  --tint: #edf0f3;
+  --tint: #e8eef6;
   --card-shadow: 0 0 0 1px #1532580c;
-  --glass-navy: linear-gradient(118deg, #24456bee, #112e53e6);
   accent-color: var(--navy);
 }
 .app dialog.tab-panel,
@@ -33,9 +32,9 @@
 .wedding-dock {
   --edge: clamp(10px, 3.6cqw, 19px);
   --inset: 4px;
-  --dock-text: #52657c;
-  --dock-active: var(--navy);
-  --dock-tint: #1532580f;
+  --dock-text: #3c5678;
+  --dock-active: white;
+  --dock-tint: var(--action-gradient);
   position: absolute;
   bottom: var(--dock-edge);
   left: max(var(--edge), env(safe-area-inset-left));
@@ -46,9 +45,9 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: var(--inset);
   border-radius: 40px;
-  background: linear-gradient(115deg, #fffffff5, #f5f8fcef);
+  background: linear-gradient(114deg, #ffffffee, #f2f6fdde 46%, #ffffffeb);
   border: 1px solid #15325819;
-  box-shadow: 0 4px 16px #1532580c;
+  box-shadow: 0 3px 14px #1532580d;
 }
 .wedding-dock button {
   z-index: 1;
@@ -99,7 +98,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   color: var(--navy);
-  background: var(--rs-surface);
+  background: var(--page-wash);
   font-size: 15px;
   line-height: 1.46;
   overflow-wrap: anywhere;
@@ -155,7 +154,7 @@
   color: var(--muted);
 }
 .guide-head button {
-  background: white;
+  background: var(--porcelain);
   color: var(--navy);
   gap: 7px;
   border-radius: 24px;
@@ -166,7 +165,7 @@
 .guide-card,
 .updates {
   border-radius: 24px;
-  background: white;
+  background: var(--porcelain);
   padding: var(--space);
   color: var(--ink);
   box-shadow: var(--card-shadow);
@@ -202,7 +201,7 @@
   min-height: 44px;
   border-radius: 24px;
   color: var(--navy);
-  background: var(--tint);
+  background: var(--pearl);
   padding: 6px 8px;
 }
 .guide-action {
@@ -215,11 +214,13 @@
   font-size: 15px;
 }
 /* A soft, asymmetric navy-to-white wash frames the invitation. */
-.app:has(.guide-home),
-.guide-home {
-  background: white;
+.app:has(.guide-home) {
+  background: #e9eff8;
 }
 .guide-home {
+  background:
+    radial-gradient(ellipse 96% 19% at 0 81%, #d7e3f470, transparent),
+    linear-gradient(white 64%, #e9eff8);
   padding-block: 0 18px;
 }
 .home-masthead {
@@ -230,11 +231,10 @@
   display: grid;
   grid-template-rows: auto 1fr;
   background:
-    linear-gradient(0deg, white, #ffffff00 32%),
-    radial-gradient(ellipse 122% 52% at 108% 116%, #ffffff14 63%, #ffffff37 92%, #ffffff0a 100%, transparent 100.5%),
-    radial-gradient(ellipse 145% 70% at 112% 135%, #ffffff00 57%, #ffffff2b 94%, #ffffff12 99.8%, transparent 100.5%),
-    radial-gradient(ellipse 100% 88% at 100% 5%, #ffffff14, transparent 78%),
-    linear-gradient(166deg, #102a4b 2%, var(--navy) 54%, #506d90 72%, #e6ecf3 96%);
+    linear-gradient(0deg, white, transparent 27%),
+    radial-gradient(ellipse 160% 79% at -39% -8%, transparent 83%, #ffffff1f 98%, #ffffff08 100%, transparent 104%),
+    radial-gradient(ellipse 140% 57% at 117% 114%, #ffffff24 57%, #ffffff55 87%, transparent 100%),
+    linear-gradient(156deg, #0d2444 14%, var(--navy) 42%, #365981 69%, #dbe6f5 94%);
 }
 .home-masthead .guide-head {
   gap: 8px;
@@ -254,7 +254,7 @@
 }
 .home-masthead .guide-head button {
   color: white;
-  background: #ffffff12;
+  background: var(--glass-light);
   border: 1px solid #ffffff47;
   padding-inline: 15px;
   font-size: 13px;
@@ -306,7 +306,7 @@
   display: flex;
   gap: 3px;
   border-radius: 28px;
-  background: #1532580f;
+  background: var(--pearl);
   padding: 4px;
 }
 .side-filter button {
@@ -388,7 +388,7 @@
   font-weight: 510;
   color: white;
   border-radius: 24px;
-  background: #102b4ab8;
+  background: var(--glass-navy);
   border: 1px solid #ffffff4d;
 }
 .quick-links {
@@ -398,27 +398,22 @@
   margin: clamp(22px, 5.5dvh, 52px) calc(-0.45 * var(--space)) 0;
 }
 .quick-links button {
-  position: relative;
   flex-direction: column;
-  gap: 11px;
+  gap: 8px;
   padding: 4px;
   font-weight: 490;
   font-size: clamp(12px, 3.3cqw, 14px);
   text-wrap: balance;
 }
-.quick-links button + button::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 1px;
-  height: 36px;
-  background: var(--line);
-}
 .quick-links svg {
-  width: 32px;
-  height: 32px;
-  stroke-width: 1.18;
+  width: 50px;
+  height: 50px;
+  padding: 10px;
+  stroke-width: 1.32;
   color: var(--navy);
+  border-radius: 50%;
+  border: 1px solid #ffffffcf;
+  background: linear-gradient(140deg, #fff, #d6e3f4);
 }
 
 .updates {
@@ -468,8 +463,9 @@
     gap: 7px;
   }
   .quick-links svg {
-    width: 28px;
-    height: 28px;
+    width: 40px;
+    height: 40px;
+    padding: 7px;
   }
 }
 @container (max-width: 355px) {
@@ -481,19 +477,20 @@
     grid-template-columns: 1fr 1.18fr 0.78fr;
   }
 }
-/* Event detail keeps the cover photo above a white programme page. */
+/* Keep the same scene in view when a guest opens an event. */
 .sheet.photo-sheet {
   container-type: inline-size;
-  border: 0;
-  border-radius: 22px;
-  max-height: 90dvh;
+  --muted: #c9d7ea;
+  --accent: white;
+  border-color: #ffffff45;
+  background: linear-gradient(#0a192e 0 195px, transparent), var(--night-wash);
+  color: white;
 }
 .sheet.photo-sheet header {
-  min-height: clamp(122px, min(27dvh, 62cqw), 240px);
-  padding: 56px 20px 15px;
+  min-height: clamp(116px, 22dvh, 195px);
+  padding: 58px 20px 10px;
   isolation: isolate;
   align-items: flex-end;
-  color: white;
 }
 .sheet-cover,
 .photo-sheet header::after {
@@ -503,132 +500,92 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: var(--navy);
 }
 .photo-sheet header::before {
-  background: #ffffffa6;
+  background: #ffffff80;
 }
 .photo-sheet header::after {
   z-index: -1;
   content: '';
-  background: linear-gradient(#04122438, transparent 20%, #03102447 50%, #031024e3);
+  background: linear-gradient(#04122438, transparent 20%, #0a192e66 55%, #0a192e);
 }
 .sheet.photo-sheet header .round {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  background: #09192d9e;
+  top: 12px;
+  right: 12px;
+  background: var(--glass-navy);
   color: white;
+  box-shadow: inset 0 0 0 1px #ffffff45;
 }
 .photo-sheet h2 {
-  line-height: 1.14;
-  letter-spacing: -0.01em;
-  font-size: clamp(18px, 6.1cqw, 28px);
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  font-size: clamp(17px, 5.2cqw, 25px);
 }
 .photo-sheet .sheet-content {
   overflow-wrap: anywhere;
   min-height: 0;
-  padding: 0 clamp(15px, 5.3cqw, 22px) var(--safe-b);
 }
 .event-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(9px, 1.4dvh, 13px);
+  gap: 12px;
+  padding-bottom: 6px;
 }
 .event-details h3 {
-  font-size: clamp(12px, 3.8cqw, 17px);
-  letter-spacing: 0.035em;
-  margin: 0;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
+  font-size: clamp(14px, 4.15cqw, 17px);
+  letter-spacing: 0;
+  margin-top: 4px;
 }
 .event-details p {
   margin: 0;
+  color: var(--muted);
 }
 .event-details .agenda-intro {
   flex-wrap: wrap;
-  justify-content: space-between;
-  padding-top: 16px;
-  gap: 5px 12px;
-}
-.event-details .agenda-intro b {
-  font-size: 15px;
-  font-weight: 620;
+  gap: 4px 14px;
 }
 .event-details .agenda-intro p {
   gap: 6px;
   font-size: 14px;
   color: inherit;
 }
-.event-details .guide-action {
-  border-radius: 9px;
-  padding-inline: 14px;
-  justify-content: start;
-  text-align: left;
-  margin-bottom: 3px;
-}
-.event-details .guide-action svg:last-child {
-  margin-left: auto;
-}
 .event-details .guide-actions {
-  margin-top: 5px;
-  gap: 7px;
+  margin-top: 4px;
 }
 .photo-sheet .guide-actions > * {
-  padding-inline: 5px;
-  font-size: clamp(12px, 3.7cqw, 15px);
-  border-radius: 9px;
-  gap: 5px;
+  background: var(--glass-light);
+  color: white;
 }
 .photo-sheet .calendar-action {
   flex: 0 0 44px;
 }
-@container (max-width: 330px) {
+.photo-sheet .guide-action,
+.photo-sheet .guide-actions [aria-pressed='true'] {
+  background: var(--porcelain);
+  color: var(--ink);
+}
+.palette {
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.palette i {
+  box-shadow: inset 0 0 0 1px #ffffff59;
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+}
+@container (max-width: 360px) {
   .photo-sheet .guide-actions {
     gap: 4px;
   }
   .photo-sheet .guide-actions > * {
+    font-size: clamp(12px, 3.95cqw, 14px);
     padding-inline: 2px;
     gap: 3px;
   }
   .photo-sheet .guide-actions svg {
     width: 17px;
-  }
-}
-.photo-sheet .guide-actions [aria-pressed='true'] {
-  background: var(--navy);
-  color: white;
-}
-.palette {
-  gap: 5px;
-}
-.palette span {
-  flex: 1;
-  min-width: 0;
-  display: block;
-  font-size: 12px;
-  font-weight: 520;
-}
-.palette i {
-  display: block;
-  background: var(--tint);
-  height: 14px;
-  margin-bottom: 5px;
-  border: 1px solid #15325812;
-}
-@media (max-height: 635px) {
-  .sheet.photo-sheet header {
-    min-height: 112px;
-    padding: 54px 15px 10px;
-  }
-  .event-details h3 {
-    padding-top: 9px;
-  }
-  .event-details .agenda-intro {
-    padding-top: 12px;
-  }
-  .event-details .guide-actions {
-    margin-top: 2px;
   }
 }
 .explore-tabs {
@@ -650,7 +607,7 @@
   white-space: nowrap;
 }
 .explore-tabs [aria-pressed='true'] {
-  background: #ffffffed;
+  background: var(--porcelain);
   color: var(--ink);
 }
 .map-layer > .explore-tabs {
@@ -668,7 +625,7 @@
   gap: 9px;
 }
 .map-tools .round {
-  background: #153258ed;
+  background: var(--glass-navy);
   color: white;
   border: 1px solid #ffffff60;
 }
@@ -716,7 +673,7 @@
   cursor: pointer;
 }
 .sharing input:checked {
-  background: var(--navy);
+  background: var(--action-gradient);
 }
 .sharing input:before {
   content: '';
@@ -762,7 +719,7 @@
 }
 .guest-rows button,
 .guest-rows a {
-  background: var(--soft);
+  background: var(--pearl);
   border-radius: 18px;
   min-height: 40px;
   padding: 6px 10px;
@@ -809,7 +766,7 @@
 .room-actions button,
 .stay-contacts a,
 .stay-contacts button {
-  background: var(--tint);
+  background: var(--pearl);
   border-radius: 14px;
   text-align: left;
   min-height: 46px;
@@ -868,7 +825,7 @@
   z-index: 6;
   width: 92%;
   font-size: 12px;
-  background: var(--navy);
+  background: var(--action-gradient);
   color: white;
   border-radius: 20px;
   padding: 13px 18px;

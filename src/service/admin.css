@@ -10,7 +10,7 @@
   min-height: 0;
   flex: 1;
   color: var(--ink);
-  background: white;
+  background: var(--page-wash);
   font-family: var(--body);
   font-size: clamp(13px, 3.5cqw, 15px);
   line-height: 1.55;
@@ -47,7 +47,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border-radius: 19px;
-  background: var(--soft);
+  background: var(--pearl);
   margin: 12px var(--inset) 8px;
   padding: 4px;
   gap: 2px;

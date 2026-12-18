@@ -75,10 +75,17 @@ async function addOne(page, name) {
   await tap(page, 'Add ' + name)
   await tap(page, /View cart/)
 }
-async function confirmRoom(page) {
-  await tap(page, /Change$/)
-  assert.equal(await page.getByLabel('Deliver to').inputValue(), 'room')
-  await tap(page, 'Confirm address')
+async function checkHeader(page, name, room) {
+  await page.locator('.shop-room').filter({ hasText: name }).filter({ hasText: room }).waitFor()
+  assert.equal(await page.locator('button.shop-room, .shop-room button').count(), 0)
+}
+async function checkRoom(page, name, room) {
+  const recipient = page.locator('.shop-recipient')
+  await recipient.filter({ hasText: name }).filter({ hasText: room }).waitFor()
+  assert.equal(await recipient.locator('input, select').count(), 0)
+  assert.equal(await page.getByLabel('Deliver to').count(), 0)
+  assert.equal(await button(page, /Change$|Select Address|Confirm address/i).count(), 0)
+  await button(page, 'Wrong room? Contact hospitality').waitFor()
 }
 async function cartCount(page, count) {
   if (!count) {
@@ -122,6 +129,12 @@ async function placeFreeOrder(page) {
   const result = await response.json()
   const order = result.orders.find((o) => o.id === result.orderId)
   assert.ok(order)
+  assert.equal(payload.room, result.guest.room)
+  assert.equal(payload.destination, 'room')
+  assert.equal(payload.name, undefined)
+  assert.equal(order.guestId, result.guest.id)
+  assert.equal(order.name, result.guest.name)
+  assert.equal(order.room, result.guest.room)
   assert.equal(order.total, 0)
   assert.ok(result.products.every((p) => p.price === 0))
   assert.ok(payload.items.every((item) => item.price === 0))
@@ -129,7 +142,9 @@ async function placeFreeOrder(page) {
   assert.equal(order.scheduledFor, payload.scheduledFor)
   assert.equal(payload.priority ?? false, false)
   assert.equal(order.priority, false)
-  await visible(page, 'Received')
+  const receipt = page.locator('.rs-order').filter({ hasText: '#' + order.id.slice(0, 6) })
+  await visible(receipt, 'Received')
+  await receipt.filter({ hasText: order.name }).filter({ hasText: order.destination }).waitFor()
   await shopScreen(page)
   return order
 }
@@ -272,7 +287,7 @@ async function staffLinks() {
   await publicMenu(page)
   await tap(page, 'Sign in')
   await tap(page, 'Try as guest')
-  await visible(page, 'Room 204')
+  await checkHeader(page, 'Anaya Mehta', 'Room 204')
   await go('#admin')
   await visible(page, 'Staff sign in')
   assert.equal(await page.locator('.rs-shop').count(), 0)
@@ -286,7 +301,7 @@ async function staffLinks() {
     await tap(page, 'Dismiss message')
   }
   await go('#mart')
-  await visible(page, 'Room 204')
+  await checkHeader(page, 'Anaya Mehta', 'Room 204')
   await go('#admin')
   await visible(page, 'Staff sign in')
 
@@ -326,7 +341,7 @@ async function run() {
   await guest.locator('.rs-alert').waitFor()
   await tap(guest, 'Try as guest')
   await tap(staff, 'Try as staff')
-  await visible(guest, 'Room 204')
+  await checkHeader(guest, 'Anaya Mehta', 'Room 204')
   // Decode off-screen catalogue images too, without waiting for a user scroll.
   await guest.locator('.rs-shop img').evaluateAll((nodes) =>
     Promise.all(
@@ -345,14 +360,30 @@ async function run() {
   await shot(staff, 'assignments')
   await tap(staff, 'Add guest')
   await field(staff, 'Guest name').fill('Test Guest')
-  await field(staff, 'Room or suite').fill('Suite 509')
   await tap(staff, 'Save guest')
   const code = await staff.locator('.desk-issued code').textContent()
   await tap(staff, 'Done')
   await publicMenu(suite)
   await tap(suite, 'Sign in')
   await login(suite, code)
-  await visible(suite, 'Suite 509')
+  await button(suite, 'Sign out').waitFor()
+  await addOne(suite, 'Kurkure')
+  assert.ok(await button(suite, 'Awaiting room assignment').isDisabled())
+  assert.equal(await button(suite, 'Place order').count(), 0)
+  // Assigning a room must not submit the cart or skip review while it is open.
+  await tap(staff, /Test Guest/)
+  await field(staff, 'Room or suite').fill('Suite 509')
+  await tap(staff, 'Save guest')
+  await button(staff, /Test Guest/).filter({ hasText: 'Suite 509' }).waitFor()
+  await refresh(suite)
+  await button(suite, 'Confirm room').waitFor()
+  assert.equal(await button(suite, 'Place order').count(), 0)
+  await tap(suite, 'Confirm room')
+  await checkRoom(suite, 'Test Guest', 'Suite 509')
+  assert.ok(await button(suite, 'Place order').isEnabled())
+  await tap(suite, 'Decrease Kurkure')
+  await tap(suite, 'Add More Items')
+  await checkHeader(suite, 'Test Guest', 'Suite 509')
   await fits(suite)
   await tap(suite, 'Explore')
   await tap(suite, 'Directory')
@@ -403,7 +434,7 @@ async function run() {
   await field(guest, 'Search food, drinks and essentials').fill('lime')
   assert.equal(await button(guest, 'Add Masala chai').count(), 0)
   await addOne(guest, 'Fresh lime soda')
-  await confirmRoom(guest)
+  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   await toggle.tap()
   await staff.locator('[aria-label="Available · Fresh lime soda"][aria-checked=false]').waitFor()
   await tap(guest, 'Place order')
@@ -436,12 +467,8 @@ async function run() {
   await guest.getByRole('radio').nth(2).check()
   await shot(guest, 'schedule')
   await tap(guest, 'Confirm time')
-  await tap(guest, /Change$/)
-  await guest.getByLabel('Deliver to').selectOption('Infinity Pool')
-  assert.ok(await button(guest, 'Confirm address').isDisabled())
-  await field(guest, 'Meeting point').fill('Lounger 4')
-  await shot(guest, 'address')
-  await tap(guest, 'Confirm address')
+  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
+  await visible(guest, 'Scheduled request')
   await guest.locator('.rs-shop textarea').fill('No ice please')
   await fits(guest)
   await shot(guest, 'checkout')
@@ -450,17 +477,18 @@ async function run() {
   assert.ok(
     order.scheduledFor > order.createdAt && order.scheduledFor <= order.createdAt + 86_400_000,
   )
-  assert.equal(order.destination, 'Infinity Pool · Lounger 4')
+  assert.equal(order.destination, 'Room 204')
   assert.deepEqual(Object.fromEntries(order.items.map((item) => [item.name, item.quantity])), {
     'Fresh lime soda': 1,
     'Garden tacos': 2,
   })
   await shot(guest, 'orders')
-  await visible(staff, 'Infinity Pool · Lounger 4')
-  await visible(staff, 'No ice please')
   const ticket = staff.getByRole('article', {
     name: 'Order #' + order.id.slice(0, 6).toUpperCase(),
   })
+  await visible(ticket, 'Room 204')
+  await visible(ticket, 'Anaya Mehta')
+  await visible(ticket, 'No ice please')
   assert.equal(
     await ticket.locator('time').getAttribute('datetime'),
     new Date(order.scheduledFor).toISOString(),
@@ -478,7 +506,7 @@ async function run() {
   await refresh(guest)
   await visible(guest, 'Delivered')
   console.log(
-    'Favourites, search, availability, cart, scheduling, resort delivery and staff queue passed.',
+    'Favourites, search, availability, cart, scheduled room delivery and staff queue passed.',
   )
   await tap(suite, /^Orders/)
   await suite.getByText(/You haven’t ordered yet/).waitFor()
@@ -487,12 +515,12 @@ async function run() {
   await tap(suite, 'Essentials')
   await addOne(suite, 'Fresh towels')
   await fits(suite)
-  await confirmRoom(suite)
+  await checkRoom(suite, 'Test Guest', 'Suite 509')
   const towels = await placeFreeOrder(suite)
   assert.equal(towels.destination, 'Suite 509')
-  await visible(suite, 'Suite 509')
   await refresh(staff)
   await visible(staff, 'Suite 509')
+  await visible(staff, 'Test Guest')
   await tap(suite, 'Cancel order')
   await tap(suite, 'Confirm cancellation')
   await visible(suite, 'Cancelled')
@@ -506,12 +534,11 @@ async function run() {
   assert.equal(await button(guest, 'Add Fresh lime soda').count(), 0)
   await button(guest, 'Add Garden tacos').waitFor()
   await addOne(guest, 'Garden tacos')
-  await confirmRoom(guest)
+  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   const repeat = await placeFreeOrder(guest)
   assert.equal(repeat.scheduledFor, undefined)
   assert.equal(repeat.destination, 'Room 204')
   assert.equal(repeat.note, '')
-  await visible(guest, 'Room 204')
   await refresh(staff)
   await visible(staff, 'Room 204')
   await tap(staff, 'Guests')
@@ -524,7 +551,7 @@ async function run() {
   await tap(staff, 'Sign out')
   await field(staff, 'Access code').waitFor()
   await guest.reload()
-  await visible(guest, 'Room 204')
+  await checkHeader(guest, 'Anaya Mehta', 'Room 204')
   const resources = await guest.evaluate(() =>
     performance.getEntriesByType('resource').map((e) => e.name),
   )
@@ -577,13 +604,7 @@ async function run() {
   await tap(guest, 'Try as guest')
   await button(guest, 'Place order').waitFor()
   await button(guest, 'Decrease Masala chai').waitFor()
-  await tap(guest, /Change$/)
-  const destination = guest.getByLabel('Deliver to')
-  assert.equal(await destination.inputValue(), 'room')
-  await destination.selectOption('Santorini Garden')
-  assert.equal(await destination.inputValue(), 'Santorini Garden')
-  assert.ok(await button(guest, 'Confirm address').isDisabled())
-  await guest.keyboard.press('Escape')
+  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   await tap(guest, 'Back to menu')
   await tap(guest, 'Close MJ Mart')
   // Start signed out on narrow WebKit. Only explicit confirmation after
@@ -628,7 +649,7 @@ async function run() {
   await login(phone, 'ROYAL-307')
   await button(phone, 'Place order').waitFor()
   await visible(phone, names.length + ' items')
-  await confirmRoom(phone)
+  await checkRoom(phone, 'Kabir Rao', 'Suite 307')
   assert.equal(submitted.length, 0)
   const full = await placeFreeOrder(phone)
   assert.equal(submitted.length, 1)
@@ -642,6 +663,7 @@ async function run() {
     name: 'Order #' + full.id.slice(0, 6).toUpperCase(),
   })
   await visible(receipt, 'Suite 307')
+  await visible(receipt, 'Kabir Rao')
   assert.deepEqual(
     await receipt.locator('li').allTextContents(),
     names.map((n) => '1 × ' + n),

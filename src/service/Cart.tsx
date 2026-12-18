@@ -1,85 +1,8 @@
 import { useEffect, useState } from 'react'
-import { CalendarPlus, Clock, VenuePin } from '../icons'
-import { deliveryPlaces as stops } from '../places'
+import { CalendarPlus, Clock, RoomKey } from '../icons'
+import { isRoomNumber } from './room.mjs'
 import { roomLabel, type Guest, type Product } from './model'
 import { Sheet, Photo, Quantity, time, type CartActions } from './ShopControls'
-
-export type Address = { venue: string; detail: string; room: string }
-export const labelFor = (address: Address) =>
-  address.venue === 'room'
-    ? roomLabel(address.room)
-    : address.venue === 'other'
-      ? address.detail
-      : address.venue
-export const deliverTo = (address: Address) =>
-  address.venue === 'room'
-    ? 'room'
-    : address.venue === 'other'
-      ? address.detail
-      : address.venue + ' · ' + address.detail
-
-export function AddressSheet({
-  guest,
-  initial,
-  save,
-  close,
-}: {
-  guest: Guest
-  initial: Address
-  save: (a: Address) => void
-  close: () => void
-}) {
-  const [venue, setVenue] = useState(initial.venue)
-  const [detail, setDetail] = useState(initial.detail)
-  const other = venue === 'other'
-  return (
-    <Sheet title="Select Address" close={close}>
-      <form
-        className="rs-delivery"
-        onSubmit={(e) => {
-          e.preventDefault()
-          save({ venue, detail: detail.trim(), room: guest.room })
-        }}
-      >
-        <label>
-          Deliver to
-          <select
-            value={venue}
-            onChange={(e) => {
-              setVenue(e.target.value)
-              setDetail('')
-            }}
-          >
-            <option value="room">{roomLabel(guest.room)} · My stay</option>
-            {stops.map((p) => (
-              <option key={p.id} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-            <option value="other">Another resort location</option>
-          </select>
-        </label>
-        {venue !== 'room' && (
-          <label>
-            {other ? 'Where are you?' : 'Meeting point'}
-            <input
-              required
-              maxLength={other ? 96 : 93 - venue.length}
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              placeholder={
-                other ? 'e.g. West garden, near the fountain' : 'e.g. Table 3, near the steps'
-              }
-            />
-          </label>
-        )}
-        <button className="shop-cta" disabled={venue !== 'room' && !detail.trim()}>
-          Confirm address
-        </button>
-      </form>
-    </Sheet>
-  )
-}
 
 function useExpired(when?: number) {
   const [, refresh] = useState(0)
@@ -135,14 +58,11 @@ type Options = { note: string; scheduledFor?: number }
 export const defaults: Options = { note: '' }
 type Props = {
   closed: boolean
-  signIn?: () => void
+  guest?: Guest
+  signIn: () => void
   wrongRoom: () => void
   cart: CartActions
   products: Product[]
-  address: Address
-  addressReady: boolean
-  openAddress: () => void
-  roomChanged: boolean
   options: Options
   change: (value: Partial<Options>) => void
   back: () => void
@@ -151,14 +71,11 @@ type Props = {
 }
 export function Cart({
   closed,
+  guest,
   signIn,
   wrongRoom,
   cart,
   products,
-  address,
-  addressReady,
-  openAddress,
-  roomChanged,
   options,
   change,
   back,
@@ -166,6 +83,11 @@ export function Cart({
   busy,
 }: Props) {
   const [schedule, setSchedule] = useState(false)
+  // A live refresh can change the assignment while the cart is open.
+  const [reviewedRoom, setReviewedRoom] = useState(guest?.room)
+  const assigned = !!guest && isRoomNumber(guest.room)
+  const roomChanged = assigned && reviewedRoom !== guest.room
+  const missingName = !!guest && !guest.name.trim()
   const { count, lines, update } = cart
   const { scheduledFor, note } = options
   const find = (id: string) => products.find((p) => p.id === id)
@@ -190,13 +112,7 @@ export function Cart({
                 <Clock size={22} aria-hidden />
               </span>
               <div>
-                <h3>
-                  {scheduledFor
-                    ? 'Scheduled request'
-                    : addressReady
-                      ? 'Delivering to ' + labelFor(address)
-                      : 'Resort delivery'}
-                </h3>
+                <h3>{scheduledFor ? 'Scheduled request' : 'Room delivery'}</h3>
                 <p>
                   {count} {count === 1 ? 'item' : 'items'}
                   {scheduledFor ? ' · ' + time.format(scheduledFor) + ' IST' : ''}
@@ -247,7 +163,7 @@ export function Cart({
               <textarea
                 value={note}
                 rows={2}
-                placeholder="Any requests for the team?"
+                placeholder="Item preferences, e.g. no ice"
                 maxLength={180}
                 onChange={(e) => change({ note: e.target.value })}
               />
@@ -256,10 +172,22 @@ export function Cart({
         </fieldset>
       </div>
       <footer className="rs-checkout">
-        {!signIn && (
-          <button className="wrong-room" onClick={wrongRoom} disabled={busy}>
-            Wrong room? Contact hospitality
-          </button>
+        {guest && (
+          <div className="shop-recipient">
+            <RoomKey size={23} aria-hidden />
+            <div>
+              <strong>{assigned ? roomLabel(guest.room) : 'Room pending'}</strong>
+              <span>{guest.name.trim() || 'Guest name pending'}</span>
+            </div>
+            <button
+              className="wrong-room"
+              aria-label="Wrong room? Contact hospitality"
+              onClick={wrongRoom}
+              disabled={busy}
+            >
+              {assigned && !missingName ? 'Wrong room?' : 'Get help'}
+            </button>
+          </div>
         )}
         {stale && <p role="status">An item changed. Review your cart.</p>}
         {expired && (
@@ -267,33 +195,25 @@ export function Cart({
             That time has passed. Choose another time.
           </button>
         )}
-        {roomChanged && <p role="status">Your room changed. Confirm your new address.</p>}
-        {addressReady && (
-          <button className="shop-destination" disabled={busy} onClick={openAddress}>
-            <VenuePin size={18} aria-hidden />
-            <span>
-              {labelFor(address)}
-              {address.venue !== 'room' && address.venue !== 'other' ? ' · ' + address.detail : ''}
-            </span>
-            <b>Change</b>
-          </button>
-        )}
+        {roomChanged && <p role="status">Your room has changed. Check the new number above.</p>}
         <button
           className="shop-cta"
-          disabled={(!signIn && !address.room) || closed || busy || stale || expired}
-          onClick={signIn ?? (addressReady ? place : openAddress)}
+          disabled={(!!guest && (!assigned || missingName)) || closed || busy || stale || expired}
+          onClick={!guest ? signIn : roomChanged ? () => setReviewedRoom(guest.room) : place}
         >
-          {!signIn && !address.room
-            ? 'Awaiting room assignment'
-            : closed
-              ? 'Delivery closed'
-              : signIn
-                ? 'Sign in to order'
-                : busy
-                  ? 'Sending…'
-                  : addressReady
-                    ? 'Place order'
-                    : 'Select Address'}
+          {missingName
+            ? 'Awaiting guest name'
+            : guest && !assigned
+              ? 'Awaiting room assignment'
+              : closed
+                ? 'Delivery closed'
+                : !guest
+                  ? 'Sign in to order'
+                  : busy
+                    ? 'Sending…'
+                    : roomChanged
+                      ? 'Confirm room'
+                      : 'Place order'}
         </button>
       </footer>
       {schedule && (
