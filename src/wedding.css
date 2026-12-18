@@ -35,15 +35,6 @@
   --search-edge: calc(var(--dock-height) + 9px);
   color: var(--ink);
 }
-@media (min-width: 621px) {
-  .app {
-    box-shadow:
-      0 28px 65px -24px #15325844,
-      0 5px 15px #15325814,
-      0 0 0 1px #15325812;
-  }
-}
-
 /* Keep labels above the search bar and wedding navigation. */
 .app:not(.selected) .terrain {
   padding-bottom: calc(var(--search-edge) - 9px);
@@ -211,7 +202,7 @@
 }
 
 .planner .sheet {
-  --gutter: clamp(12px, 3.8cqw, 20px);
+  --gutter: max(clamp(12px, 3.8cqw, 20px), var(--side-inset), (100cqw - 1040px) / 2);
   --mist: #102746;
   --muted: #d0dced;
   --line: #ffffff29;
@@ -398,7 +389,13 @@
 .dates button[aria-pressed='true'] {
   color: white;
 }
+.celebration-day {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(45%, 290px, 100%), 1fr));
+  column-gap: 17px;
+}
 .day-heading {
+  grid-column: 1 / -1;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -623,8 +620,14 @@
   margin-left: auto;
 }
 @media (orientation: landscape) and (max-height: 600px) {
+  .planner .sheet header {
+    padding-block: max(6px, env(safe-area-inset-top)) 2px;
+  }
+  .celebration-day {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
+  }
   .event {
-    max-width: 420px;
+    width: min(100%, 420px);
     margin-inline: auto;
   }
   .photo-sheet .panel-heading h2 {

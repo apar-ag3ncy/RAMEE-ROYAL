@@ -1,7 +1,7 @@
 import { inUdaipur, type Page } from './guide'
 import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons, line } from './icons'
 import { buggy as Buggy } from './MapIcons'
-import type { GuestSnapshot } from './service/model'
+import { roomLabel, type GuestSnapshot } from './service/model'
 
 type HomeProps = {
   guest?: GuestSnapshot
@@ -18,6 +18,7 @@ const Lock = line(
 export function Home({ guest, staff, go, night, now }: HomeProps) {
   const date = inUdaipur(now).slice(0, 10)
   const name = guest?.guest.name
+  const account = guest ? roomLabel(guest.guest.room) : undefined
   return (
     <div className="guide-page guide-home">
       <div className="home-masthead">
@@ -27,9 +28,9 @@ export function Home({ guest, staff, go, night, now }: HomeProps) {
             <span>Udaipur, Rajasthan</span>
           </div>
           {!staff && (
-            <button onClick={() => go('stay')} aria-label={name || 'Guest sign in'}>
+            <button onClick={() => go('stay')} aria-label={name || account || 'Guest sign in'}>
               <Profile size={18} aria-hidden />
-              <span>{name ? name.split(' ')[0] : 'Sign in'}</span>
+              <span>{name ? name.split(' ')[0] : account || 'Sign in'}</span>
             </button>
           )}
         </header>

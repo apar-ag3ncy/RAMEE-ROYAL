@@ -114,16 +114,20 @@ try {
     executablePath: safari ? process.env.WEBKIT : process.env.CHROMIUM,
   })
   const guest = await engine.newContext()
+  let actor = ''
   const request = async (data) => {
     const res = await guest.request.post(base + 'api/service', {
       data,
-      headers: { Origin: base.slice(0, -1), 'X-Service-Actor': 'guest-204' },
+      headers: { Origin: base.slice(0, -1), 'X-Service-Actor': actor },
     })
     const result = await res.json()
     if (!res.ok()) throw Error(JSON.stringify(result))
+    actor = result.guest.id
     return result
   }
-  const guestData = await request({ action: 'login', code: 'ROYAL-204' })
+  const guestData = await request({ action: 'login', code: '204' })
+  assert.equal(guestData.roomOnly, true)
+  assert.equal(guestData.guest.name, '')
   const { name, id } = guestData.products.find((p) => p.available)
   await request({
     action: 'order',
@@ -182,13 +186,20 @@ try {
   await fill('Introduction', 'Friend of Jay')
   const newGuest = await save('Save guest')
   assert.equal(newGuest.guests.find((g) => g.name === 'Test User').stay.family, 'Test')
-  await page.locator('.desk-issued').waitFor()
-  await fits('issued')
-  await tap('Done')
+  assert.equal(newGuest.issuedCode, undefined)
   await tap(/Test User/)
+  assert.equal(await page.locator('.desk-issued').count(), 0)
   await page.getByText('Directory profile', { exact: true }).tap()
   await fill('Family', 'New family')
   await save('Save guest')
+  await tap(/Test User/)
+  await tap('Revoke access')
+  await save('Yes, revoke')
+  await tap(/Test User/)
+  await tap('Restore access')
+  const restored = await save('Restore')
+  assert.equal(restored.guests.find((g) => g.name === 'Test User').active, true)
+  assert.equal(restored.issuedCode, undefined)
   await tap('Events')
   await tap(/Aina-e-Ishq/)
   await fits('planner')
@@ -229,8 +240,17 @@ try {
     arrival.guests.find((g) => g.name === 'Anaya Mehta').stay.arrival.driver,
     'Driver Two',
   )
+  const limited = await request({ action: 'requestAccess' })
+  assert.equal(limited.roomOnly, true)
+  assert.equal(limited.guest.stay?.arrival, undefined)
+  assert.equal(limited.requests.find((r) => r.kind === 'buggy').status, 'Completed')
+  assert.equal(limited.orders[0].status, 'Delivered')
   await role('hospitality')
   await tap('Guests')
+  await tap(/Anaya Mehta/)
+  await tap('Approve device')
+  await fits('confirm-device')
+  await save('Confirm approval')
   await page.getByText('Duty contacts', { exact: true }).tap()
   await fill('Hospitality', '+12025550115')
   assert.equal((await save('Save contacts')).settings.contacts.hospitality, '+12025550115')
@@ -239,6 +259,7 @@ try {
   await role('hotel')
   await role('medical')
   const verify = await (await guest.request.get(base + 'api/service')).json()
+  assert.equal(verify.guest.name, 'Anaya Mehta')
   assert.equal(verify.guest.stay.arrival.driver, 'Driver Two')
   assert.equal(verify.announcements[0].message, 'Welcome')
   assert.equal(verify.updates[0].timeLabel, '7:30 PM')
@@ -247,7 +268,7 @@ try {
   assert.equal(verify.orders[0].status, 'Delivered')
   assert.deepEqual(errors, [])
   console.log(
-    'Staff permissions, delivery, guest details, announcements and private transfers passed.',
+    'Staff permissions, room delivery, device approval, guest details and private transfers passed.',
   )
 } finally {
   await engine?.close()

@@ -2,7 +2,6 @@ import { get, put } from '@vercel/blob'
 import { createBlobDatabase } from '../server/blob-database.mjs'
 import { createService, unavailable } from '../server/http.mjs'
 
-import { twilioVerify } from '../server/otp.mjs'
 import { teams } from '../server/wedding.mjs'
 
 let service
@@ -32,7 +31,6 @@ export default function handler(req, res) {
         adminSecret,
         adminPin: process.env.ROOM_SERVICE_ADMIN_PIN?.trim(),
         teamSecrets,
-        otpProvider: twilioVerify(process.env),
       })
     } catch {
       return unavailable(res)

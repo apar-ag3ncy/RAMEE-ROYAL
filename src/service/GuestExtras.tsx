@@ -1,9 +1,54 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MagnifyingGlass, VenuePin, Phone } from '../icons'
-import { roomLabel, stages, stageLabel, type GuestSnapshot, type Send, type Order } from './model'
+import {
+  requestTime,
+  roomLabel,
+  stages,
+  stageLabel,
+  type GuestSnapshot,
+  type Send,
+  type Order,
+} from './model'
 import { time } from './ShopControls'
 
 type Props = { data: GuestSnapshot; send: Send; busy: boolean }
+
+// No second guest credential. Only the requesting device can see private
+// information once hospitality has checked the guest in person.
+export function PrivateDetails({ data, send, busy }: Props) {
+  const requested = data.accessRequestedAt
+  const [expired, setExpired] = useState<number>()
+  useEffect(() => {
+    if (!requested) return
+    const timer = setTimeout(() => setExpired(requested), requested + 600_000 - Date.now())
+    return () => clearTimeout(timer)
+  }, [requested])
+  return (
+    <section className="guide-card private-details">
+      <h2>Private details</h2>
+      {requested && requested !== expired ? (
+        <p role="status">
+          Show this screen to hospitality within 10 minutes. Requested at{' '}
+          <strong>{requestTime.format(requested)} IST</strong>.
+        </p>
+      ) : (
+        <>
+          <p>
+            To see the guest directory, transfers and past activity, show this device to hospitality.
+          </p>
+          <button
+            className="guide-action"
+            disabled={busy}
+            onClick={() => send({ action: 'requestAccess' })}
+          >
+            Request access
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
 function Search({
   value,
   setValue,
@@ -87,6 +132,13 @@ export function Directory({
 }: Props & { room: (id: string, number: string) => void }) {
   const [term, setTerm] = useState('')
   const [side, setSide] = useState('all')
+  if (data.roomOnly)
+    return (
+      <div className="people">
+        <h2>Guest directory</h2>
+        <PrivateDetails data={data} send={send} busy={busy} />
+      </div>
+    )
   const { guest } = data
   const people = data.directory.filter(
     (g) =>

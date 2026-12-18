@@ -15,9 +15,9 @@ dialog.lookbook {
 }
 @media (min-width: 621px) and (min-height: 601px) {
   dialog.lookbook {
-    height: min(94dvh, 960px);
-    bottom: max(3dvh, 50dvh - 480px);
-    width: clamp(360px, 51dvh, 480px);
+    inset-block: 0;
+    height: min(94dvh, 940px);
+    width: min(92vw, 560px);
     border-radius: 34px;
   }
 }

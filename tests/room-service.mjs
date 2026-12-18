@@ -67,16 +67,40 @@ async function publicMenu(page) {
   await shopScreen(page)
 }
 async function login(page, code) {
-  if (new URL(page.url()).hash !== '#admin') await tap(page, 'Use a private guest code')
-  await field(page, 'Access code').fill(code)
+  const staff = new URL(page.url()).hash === '#admin'
+  await field(page, staff ? 'Access code' : 'Room number').fill(code)
+  if (!staff) {
+    assert.equal(await page.locator('.rs-login input').count(), 1)
+    assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|one-time|mobile/i)
+  }
   await tap(page, 'Sign in')
+}
+async function approveDirectory(page, staff) {
+  const reply = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/service'),
+  )
+  await tap(page, 'Request access')
+  const pending = await (await reply).json()
+  assert.ok(pending.roomOnly)
+  assert.deepEqual(pending.directory, [])
+  assert.equal(await page.getByRole('switch').count(), 0)
+  const approval = await staff.request.post(base + 'api/service', {
+    headers: { Origin: base.slice(0, -1), 'X-Service-Actor': 'admin' },
+    data: { action: 'approveDevice', id: pending.deviceId },
+  })
+  assert.ok(approval.ok(), 'Grant directory access to this device')
+  await refresh(page)
+  await page.getByRole('switch', { name: 'Show me in the directory' }).waitFor()
 }
 async function addOne(page, name) {
   await tap(page, 'Add ' + name)
   await tap(page, /View cart/)
 }
 async function checkHeader(page, name, room) {
-  await page.locator('.shop-room').filter({ hasText: name }).filter({ hasText: room }).waitFor()
+  const header = page.locator('.shop-room').filter({ hasText: room })
+  await header.waitFor()
+  if (name) await header.filter({ hasText: name }).waitFor()
+  else assert.equal(await header.innerText(), room)
   assert.equal(await page.locator('button.shop-room, .shop-room button').count(), 0)
 }
 async function checkRoom(page, name, room) {
@@ -287,7 +311,7 @@ async function staffSignIn() {
   await publicMenu(page)
   await tap(page, 'Sign in')
   await tap(page, 'Try as guest')
-  await checkHeader(page, 'Anaya Mehta', 'Room 204')
+  await checkHeader(page, '', 'Room 204')
   await go('#admin')
   await visible(page, 'Staff sign in')
   assert.equal(await page.locator('.rs-shop').count(), 0)
@@ -303,7 +327,7 @@ async function staffSignIn() {
     await tap(page, 'Dismiss message')
   }
   await go('#mart')
-  await checkHeader(page, 'Anaya Mehta', 'Room 204')
+  await checkHeader(page, '', 'Room 204')
   await go('#admin')
   await visible(page, 'Staff sign in')
 
@@ -341,11 +365,11 @@ async function run() {
   await button(guest, 'Try as guest').waitFor()
   await guest.evaluate(() => document.fonts.ready)
   await shot(guest, 'login')
-  await login(guest, '204')
+  await login(guest, 'ROYAL-204')
   await guest.locator('.rs-alert').waitFor()
-  await tap(guest, 'Try as guest')
+  await login(guest, '204')
   await tap(staff, 'Try as staff')
-  await checkHeader(guest, 'Anaya Mehta', 'Room 204')
+  await checkHeader(guest, '', 'Room 204')
   // Decode off-screen catalogue images too, without waiting for a user scroll.
   await guest.locator('.rs-shop img').evaluateAll((nodes) =>
     Promise.all(
@@ -365,35 +389,34 @@ async function run() {
   await tap(staff, 'Add guest')
   await field(staff, 'Guest name').fill('Test Guest')
   await tap(staff, 'Save guest')
-  const code = await staff.locator('.desk-issued code').textContent()
-  await tap(staff, 'Done')
+  await button(staff, /Test Guest/).waitFor()
+  assert.equal(await staff.locator('.desk-issued').count(), 0)
   await publicMenu(suite)
-  await tap(suite, 'Sign in')
-  await login(suite, code)
-  await button(suite, 'Sign out').waitFor()
   await addOne(suite, 'Kurkure')
-  assert.ok(await button(suite, 'Awaiting room assignment').isDisabled())
+  await tap(suite, 'Sign in to order')
+  await login(suite, '509')
+  await suite.locator('.rs-alert').waitFor()
   assert.equal(await button(suite, 'Place order').count(), 0)
-  // Assigning a room must not submit the cart or skip review while it is open.
+  // A newly registered guest cannot sign in until the desk assigns this room.
   await tap(staff, /Test Guest/)
   await field(staff, 'Room or suite').fill('Suite 509')
   await tap(staff, 'Save guest')
   await button(staff, /Test Guest/).filter({ hasText: 'Suite 509' }).waitFor()
-  await refresh(suite)
-  await button(suite, 'Confirm room').waitFor()
-  assert.equal(await button(suite, 'Place order').count(), 0)
-  await tap(suite, 'Confirm room')
-  await checkRoom(suite, 'Test Guest', 'Suite 509')
+  await login(suite, '509')
+  await checkRoom(suite, 'Room delivery', 'Suite 509')
   assert.ok(await button(suite, 'Place order').isEnabled())
   await tap(suite, 'Decrease Kurkure')
   await tap(suite, 'Add More Items')
-  await checkHeader(suite, 'Test Guest', 'Suite 509')
+  await checkHeader(suite, '', 'Suite 509')
   await fits(suite)
   await tap(suite, 'Explore')
   await tap(suite, 'Directory')
+  await approveDirectory(suite, staff)
   await visible(suite, 'Kabir Rao')
   assert.equal(await suite.getByText('Anaya Mehta').count(), 0)
+  await tap(guest, 'Add Kurkure')
   await tap(guest, 'Directory')
+  await approveDirectory(guest, staff)
   const share = (name) => guest.getByRole('switch', { name })
   await share('Show me in the directory').tap()
   const roomShare = share('Show my room')
@@ -415,11 +438,15 @@ async function run() {
   await fits(suite)
   await shot(guest, 'directory')
   await tap(guest, 'MJ Mart')
+  // Staff approval should preserve this device's existing basket.
+  await cartCount(guest, 1)
+  await tap(guest, 'Decrease Kurkure')
+  await cartCount(guest, 0)
   await tap(suite, 'MJ Mart')
   await refresh(guest)
   assert.equal(await refresh(guest), 304)
   console.log(
-    'Login by issued code, private room assignments, opt-in, search and conditional refresh passed.',
+    'Room-only sign-in, private directory approval, opt-in, search and conditional refresh passed.',
   )
   await tap(staff, 'Products')
   await tap(staff, 'Add product')
@@ -602,15 +629,15 @@ async function run() {
   await shot(guest, 'public-cart')
   await tap(guest, 'Sign in to order')
   await field(guest, 'Room number').waitFor()
-  await tap(guest, 'Use mobile number')
-  await field(guest, 'Registered mobile').waitFor()
+  assert.equal(await guest.locator('.rs-login input').count(), 1)
+  assert.equal(await button(guest, /Use mobile number|Use a private guest code/).count(), 0)
   await tap(guest, 'Back to cart')
   await visible(guest, '2 items')
   await tap(guest, 'Sign in to order')
-  await tap(guest, 'Try as guest')
+  await login(guest, '204')
   await button(guest, 'Place order').waitFor()
   await button(guest, 'Decrease Masala chai').waitFor()
-  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
+  await checkRoom(guest, 'Room delivery', 'Room 204')
   await tap(guest, 'Back to menu')
   await tap(guest, 'Close MJ Mart')
   // Start signed out on narrow WebKit. Only explicit confirmation after
@@ -688,8 +715,10 @@ async function run() {
   assert.equal(await phone.locator('.rs-item').count(), 3)
   await shot(phone, 'buy-again-drinks')
   await tap(phone, 'My Stay')
-  await field(phone, 'Registered mobile').waitFor()
-  assert.equal(await phone.locator('.stay-room').count(), 0)
+  await phone.locator('.stay-room').filter({ hasText: 'Suite 307' }).waitFor()
+  assert.equal(await phone.locator('.rs-login').count(), 0)
+  assert.equal(await phone.getByText('Kabir Rao').count(), 0)
+  await visible(phone, 'Received')
   await tap(phone, 'MJ Mart')
   await tap(phone, 'Sign out')
   await publicMenu(phone)
@@ -699,7 +728,7 @@ async function run() {
   await field(staff, 'Guest name').fill('Second Guest')
   await field(staff, 'Room or suite').fill('Suite 307')
   await tap(staff, 'Save guest')
-  await tap(staff, 'Done')
+  await button(staff, /Second Guest/).waitFor()
   await addOne(phone, 'Kurkure')
   await tap(phone, 'Sign in to order')
   await field(phone, 'Room number').fill('307')
@@ -708,6 +737,16 @@ async function run() {
   await fits(phone)
   await shot(phone, 'shared-room-login')
   assert.doesNotMatch(await phone.locator('.rs-login').innerText(), /Kabir Rao|Second Guest/)
+  await field(phone, 'Guest name').fill('Wrong guest')
+  await tap(phone, 'Sign in')
+  await phone.locator('.rs-alert').waitFor()
+  assert.equal(await button(phone, 'Place order').count(), 0)
+  assert.doesNotMatch(await phone.locator('.rs').innerText(), /Kabir Rao|Second Guest/)
+  // Changing rooms clears the previous room's identity prompt and name.
+  await field(phone, 'Room number').fill('204')
+  assert.equal(await field(phone, 'Guest name').count(), 0)
+  await login(phone, '307')
+  assert.equal(await field(phone, 'Guest name').inputValue(), '')
   await field(phone, 'Guest name').fill('second guest')
   await tap(phone, 'Sign in')
   await checkRoom(phone, 'Second Guest', 'Suite 307')

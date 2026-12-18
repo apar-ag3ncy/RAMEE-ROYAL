@@ -1,11 +1,11 @@
 dialog.rs {
-  --rs-gutter: clamp(13px, 4.5vw, 22px);
+  --rs-gutter: max(clamp(13px, 4.5vw, 22px), var(--side-inset));
   --accent: var(--navy);
   accent-color: var(--navy);
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(100vw, 520px);
+  width: min(100vw, 960px);
   max-width: none;
   height: 100dvh;
   border-radius: 0;
@@ -19,7 +19,21 @@ dialog.rs {
   user-select: text;
   overflow: hidden;
   container-type: inline-size;
-  animation: rise 0.3s var(--spring);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.rs {
+    animation: rise 0.3s var(--spring);
+  }
+  /* Tabs have a dock underneath. Keep the cart inside the content area
+     even on the first frame of a tab change. */
+  dialog.rs.tab-panel {
+    animation: tab-fade 0.2s var(--spring);
+  }
+  @keyframes tab-fade {
+    from {
+      opacity: 0.45;
+    }
+  }
 }
 dialog.rs.mart,
 .rs-order {
@@ -36,9 +50,9 @@ dialog.rs[open] {
 }
 @media (min-width: 621px) and (min-height: 601px) {
   dialog.rs {
-    height: min(94dvh, 960px);
+    height: min(94dvh, 1080px);
     border-radius: 32px;
-    width: clamp(370px, 52dvh, 520px);
+    width: min(94vw, 960px);
   }
 }
 .rs-head {
@@ -136,6 +150,8 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
   padding-top: clamp(12px, 6dvh, 64px);
 }
 .rs-login form {
+  max-width: 470px;
+  margin-inline: auto;
   padding: clamp(18px, 7cqw, 36px);
   text-align: center;
   background: var(--porcelain);
@@ -215,12 +231,7 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
   font-size: 13px;
   margin: 3px 0 12px;
 }
-.rs-example div {
-  display: flex;
-  gap: 10px;
-}
 .rs-example button {
-  flex: 1;
   min-height: 46px;
   font-size: 14px;
   font-weight: 600;
@@ -357,5 +368,25 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
 @media (max-height: 490px) {
   .rs-head {
     padding-block: 5px;
+  }
+  .rs-login {
+    padding-top: 4px;
+  }
+  .rs-login form {
+    padding: 14px 18px;
+  }
+  .rs-login h3 {
+    font-size: 17px;
+    margin-bottom: 4px;
+  }
+  .rs-login label {
+    margin: 8px 0 4px;
+  }
+  .rs-login input {
+    margin-bottom: 8px;
+    padding-block: 9px;
+  }
+  .rs-login .rs-action {
+    min-height: 44px;
   }
 }

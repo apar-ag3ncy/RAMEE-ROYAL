@@ -51,6 +51,9 @@
   min-width: 0;
   margin: 0 auto 0 5px;
 }
+.shop-heading {
+  flex: 1;
+}
 .mart .shop-head h2 {
   font-size: clamp(19px, 5.3cqw, 23px);
   font-weight: 615;
@@ -104,8 +107,10 @@
 }
 .shop-room span:first-child {
   flex: none;
-  max-width: 64%;
+  max-width: 100%;
   font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .shop-room span + span::before {
   content: '·';
@@ -138,6 +143,7 @@
   display: flex;
   flex: 1;
   min-height: 0;
+  padding-inline: max(var(--side-inset), (100cqw - 1280px) / 2);
 }
 .shop-rail,
 .shop-list,
@@ -230,8 +236,8 @@
 }
 .rs-products {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6cqw 3cqw;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 46%), 1fr));
+  gap: min(6cqw, 30px) min(3cqw, 22px);
 }
 .rs-item {
   min-width: 0;
@@ -361,7 +367,7 @@
   font-weight: 600;
 }
 .rs-product-info {
-  padding: 18px 1.05cqw 0;
+  padding: 18px min(1.05cqw, 6px) 0;
   display: flex;
   flex-direction: column;
   align-items: start;
@@ -735,11 +741,22 @@
 }
 @media (min-width: 621px) and (min-height: 601px) {
   .shop-sheet {
-    bottom: max(3dvh, 50dvh - 480px);
+    inset-block: 0;
+    margin-block: auto;
   }
   .shop-sheet section {
-    border-radius: 23px 23px 32px 32px;
+    border-radius: 30px;
     max-height: min(90dvh, 910px);
+  }
+}
+@container (min-width: 540px) {
+  .shop-head {
+    padding-inline: max(10px, var(--side-inset), (100cqw - 1280px) / 2);
+  }
+  .rs-shop .rs-scroll,
+  .rs-checkout,
+  .shop-cart-bar {
+    padding-inline: max(18px, var(--side-inset), (100cqw - 720px) / 2);
   }
 }
 @container (max-width:355px) {

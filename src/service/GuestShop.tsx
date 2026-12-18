@@ -137,11 +137,11 @@ export default function GuestShop(props: Props) {
   const { data, close } = props
   const { catalog, failed, retry } = useCatalog(!data)
   const [draft, setDraft] = useState<Draft>()
-  const guestId = data?.guest.id
+  const deviceId = data?.deviceId
 
   // Only an explicit in-shop sign-in carries a draft across the account boundary.
   useEffect(() => {
-    if (!guestId || !draft) return
+    if (!deviceId || !draft) return
     setDraft(undefined)
     try {
       sessionStorage.removeItem(publicBasket)
@@ -149,7 +149,7 @@ export default function GuestShop(props: Props) {
     } catch {
       // The handoff also works without storage.
     }
-  }, [guestId, draft])
+  }, [deviceId, draft])
 
   const menu = data ?? catalog
   if (!menu)
@@ -180,7 +180,7 @@ export default function GuestShop(props: Props) {
         </div>
       )}
       <Storefront
-        key={guestId ?? 'public'}
+        key={deviceId ?? 'public'}
         {...props}
         menu={menu}
         draft={draft}
@@ -214,8 +214,8 @@ function Storefront({
     return () => clearInterval(tick)
   }, [])
   const hours = martHours(menu.settings, now)
-  const storageKey = guest ? 'royal.basket.' + guest.id : publicBasket
-  const favouritesKey = guest ? 'royal.favourites.' + guest.id : publicFavourites
+  const storageKey = data ? 'royal.basket.' + data.deviceId : publicBasket
+  const favouritesKey = data ? 'royal.favourites.' + data.deviceId : publicFavourites
   const [saved, setSaved] = useState(() => [
     ...new Set([...readFavourites(favouritesKey), ...(draft?.saved ?? [])]),
   ])

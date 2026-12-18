@@ -81,7 +81,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     preview || (!location.hash && !navigator.onLine) ? 'map' : pageFromHash(location.hash),
   )
   const session = useService(page === 'admin')
-  const guest = session.data?.role === 'guest' && !session.data.roomOnly ? session.data : undefined
+  const guest = session.data?.role === 'guest' ? session.data : undefined
   const isMap = page === 'map'
   const planner = page === 'events' || page === 'meals'
   const requiresGuest = !['home', 'map', 'events', 'meals'].includes(page)
@@ -515,7 +515,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 page === 'medical' ||
                 page === 'room') && (
                 <Stay
-                  key={page + guest.guest.id}
+                  key={page + guest.deviceId}
                   data={guest}
                   send={session.sync}
                   busy={session.busy}

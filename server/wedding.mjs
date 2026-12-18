@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import schedule from '../public/events.json' with { type: 'json' }
-import { ServiceError, flag, requireValue, row, text } from './validation.mjs'
-import { mobileNumber } from './otp.mjs'
+import { ServiceError, flag, mobileNumber, requireValue, row, text } from './validation.mjs'
 
 const requestTeams = {
   buggy: 'transport',
@@ -37,6 +36,11 @@ export const weddingSchema = [
   )`,
   'CREATE INDEX IF NOT EXISTS requestsByGuest ON stayRequests(guestId, createdAt DESC)',
   'CREATE INDEX IF NOT EXISTS requestsByTeam ON stayRequests(team, createdAt DESC)',
+  `CREATE TABLE IF NOT EXISTS requestReceipts (
+    requestId TEXT PRIMARY KEY REFERENCES stayRequests(id),
+    martId TEXT NOT NULL REFERENCES martSessions(id) ON DELETE CASCADE
+  )`,
+  'CREATE INDEX IF NOT EXISTS requestsBySession ON requestReceipts(martId)',
   'CREATE TABLE IF NOT EXISTS weddingSettings (id INTEGER PRIMARY KEY, settings TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS eventUpdates (id TEXT PRIMARY KEY, event TEXT NOT NULL)',
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -48,12 +52,13 @@ export function weddingStatements(query) {
   return [
     query(`SELECT r.*, g.name, g.room FROM me CROSS JOIN stayRequests r
       JOIN guests g ON g.id=r.guestId
-      WHERE (me.martId IS NULL AND r.guestId=me.guestId) OR me.team='owner' OR r.team=me.team
+      WHERE (r.guestId=me.guestId AND (me.martId IS NULL OR r.id IN
+        (SELECT requestId FROM requestReceipts WHERE martId=me.martId)))
+        OR me.team='owner' OR r.team=me.team
       ORDER BY r.createdAt DESC, r.rowid DESC`),
     query('SELECT settings FROM me CROSS JOIN weddingSettings WHERE id=1'),
     query('SELECT event FROM me CROSS JOIN eventUpdates'),
     query(`SELECT id,message,createdAt FROM me CROSS JOIN announcements
-      WHERE me.martId IS NULL
       ORDER BY createdAt DESC, announcements.rowid DESC LIMIT 30`),
   ]
 }
@@ -165,7 +170,7 @@ export async function resetSharing(tx, id) {
 }
 
 // A staff form may be older than the guest's consent or RSVP. Merge only
-// staff-editable fields from it. A replacement number must verify afresh.
+// staff-editable fields from it. A contact change ends active sessions.
 export async function patchStay(tx, id, stay, team) {
   record(stay)
   const current = await row(
@@ -216,7 +221,6 @@ export async function patchStay(tx, id, stay, team) {
         }
         profile.shareContact = false
         await tx.batch([
-          { sql: 'DELETE FROM otpChallenges WHERE guestId=?', args: [id] },
           { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
           {
             sql: `INSERT INTO stays(guestId,mobile,profile) VALUES (?,?,'{}')
@@ -241,11 +245,12 @@ async function createRequest(tx, me, request) {
   const pickup = kind === 'buggy' ? text(request.pickup, 120) : null
   const destination = kind === 'buggy' ? text(request.destination, 120) : null
   requireValue(!pickup || pickup !== destination, 'Choose a different destination.')
+  const requestId = randomUUID()
   await tx.execute({
     sql: `INSERT INTO stayRequests(id,guestId,team,kind,note,pickup,destination,createdAt,status)
         VALUES(?,?,?,?,?,?,?,?,'Received')`,
     args: [
-      randomUUID(),
+      requestId,
       me.guestId,
       requestTeams[kind],
       kind,
@@ -255,6 +260,12 @@ async function createRequest(tx, me, request) {
       Date.now(),
     ],
   })
+  if (me.martId) {
+    await tx.execute({
+      sql: 'INSERT INTO requestReceipts(requestId,martId) VALUES(?,?)',
+      args: [requestId, me.martId],
+    })
+  }
 }
 
 async function updateRequest(tx, me, data) {

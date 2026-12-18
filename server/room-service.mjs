@@ -1,6 +1,6 @@
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isRoomNumber } from '../src/service/room.mjs'
+import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
 
 import { flag, requireValue, row, text } from './validation.mjs'
 import {
@@ -17,7 +17,8 @@ import {
   weddingStatements,
   writeWedding,
 } from './wedding.mjs'
-import { otpSchema } from './otp.mjs'
+
+const approvalWindow = 10 * 60_000
 
 const staples = [
   ['kurkure', 'Kurkure', '1 pack', 'Snacks'],
@@ -120,6 +121,10 @@ const schema = [
     tokenHash TEXT PRIMARY KEY REFERENCES sessions(tokenHash) ON DELETE CASCADE,
     id TEXT UNIQUE NOT NULL, named INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS deviceAccess (
+    deviceId TEXT PRIMARY KEY REFERENCES martSessions(id) ON DELETE CASCADE,
+    createdAt INTEGER NOT NULL, approved INTEGER NOT NULL DEFAULT 0
+  )`,
   `CREATE TABLE IF NOT EXISTS martReceipts (
     orderId TEXT PRIMARY KEY REFERENCES orders(id),
     martId TEXT NOT NULL REFERENCES martSessions(id) ON DELETE CASCADE
@@ -149,37 +154,31 @@ const schema = [
     },
   ),
   ...weddingSchema,
-  ...otpSchema,
 ]
 
 const categories = ['Snacks', 'Food', 'Drinks', 'Essentials']
 const photos = [...menuOrder.keys(), 'chai', 'breakfast', 'tacos', 'lunch', 'towels', 'none']
 const stages = ['Placed', 'Preparing', 'On the way', 'Delivered']
 const digest = (value) => createHash('sha256').update(value).digest()
-export const codeHash = (code) => digest(code.replace(/[ -]/g, '').toUpperCase()).toString('hex')
-const invitation = () =>
-  Array.from(randomBytes(16), (i) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[i % 32])
-    .join('')
-    .match(/.{4}/g)
-    .join('-')
 
 // Keep wing letters, suffixes and leading zeroes. A key marked "Suite 42"
 // can be entered as 42. Equal keys always require disambiguation by name.
 function roomKey(value) {
-  if (!isRoomNumber(value)) return ''
-  return value.replace(/^(?:room|suite|cottage|villa)[ -]/i, '').replace(/[ #-]/g, '').toUpperCase()
+  return roomNumber(value).replace(/[ -]/g, '')
 }
 
 async function roomGuest(tx, code, name) {
-  const key = roomKey(code.trim())
-  if (!key || (name !== undefined && (typeof name !== 'string' || name.length > 70))) return
+  const input = code.trim()
+  const key = roomKey(input)
+  if (!key || roomNumber(input) !== input.toUpperCase()) return
+  if (name !== undefined && (typeof name !== 'string' || name.length > 70)) return
   const { rows } = await tx.execute("SELECT id,room,name FROM guests WHERE active=1 AND room<>''")
   const matches = rows.filter((g) => roomKey(g.room) === key && g.name.trim())
   if (matches.length > 1 && !name?.trim()) return { needsGuestName: true }
   if (!name?.trim()) return matches[0]
   const normalize = (s) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
   const named = matches.filter((g) => normalize(g.name) === normalize(name))
-  if (named.length === 1) return { ...named[0], named: true }
+  if (named.length === 1) return { ...named[0], named: matches.length > 1 }
 }
 
 // libSQL may signal contention at transaction creation or at the first statement.
@@ -197,8 +196,10 @@ async function retryBusy(start) {
 
 // Keep reads on one database snapshot. None of the client-provided role or
 // directory fields participate in access decisions.
-// The prefix keeps older deployments from interpreting a room token as full guest access.
-const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS martId, m.named,
+// Only room sessions can authenticate a guest. Older invitation or SMS
+// sessions have no martSessions row. An approval belongs to one device only.
+const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS deviceId,
+    CASE WHEN a.approved IS NOT 1 THEN m.id END AS martId, m.named, a.createdAt AS requestedAt,
     g.name, g.room, g.listed, g.active, st.profile, st.mobile,
     CASE WHEN s.guestId IS NULL THEN coalesce(t.team,'owner') END AS team, t.verifier,
     (SELECT revision FROM serviceFeed WHERE id=1) AS revision
@@ -206,7 +207,8 @@ const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS martId, m.named,
   LEFT JOIN stays st ON st.guestId=s.guestId
   LEFT JOIN teamSessions t ON t.tokenHash=s.tokenHash
   LEFT JOIN martSessions m ON m.tokenHash=s.tokenHash
-  WHERE (s.tokenHash=? OR (s.tokenHash=? AND m.id IS NOT NULL))
+  LEFT JOIN deviceAccess a ON a.deviceId=m.id
+  WHERE ((s.tokenHash=? AND s.guestId IS NULL) OR (s.tokenHash=? AND m.id IS NOT NULL))
     AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
 const orderFields = 'id,guestId,name,room,destination,note,items,total,status,createdAt'
 const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updatedAt FROM orders
@@ -214,7 +216,7 @@ const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updat
   LEFT JOIN deliveryAssignees ON deliveryAssignees.orderId=orders.id`
 
 export class RoomService {
-  constructor(db, adminSecret, demo, teamSecrets = {}, otpProvider, adminPin) {
+  constructor(db, adminSecret, demo, teamSecrets = {}, adminPin) {
     this.db = db
     this.demo = demo
     this.secret = adminSecret
@@ -245,7 +247,6 @@ export class RoomService {
         throw new Error('Invalid team credential configuration')
       this.teams[team] = key
     }
-    this.otpProvider = otpProvider
   }
 
   async ready() {
@@ -290,9 +291,8 @@ export class RoomService {
     const hospitality = JSON.parse(stored.rows[0]?.settings ?? '{}').contacts?.hospitality
     return {
       role: null,
-      ...((this.demo || this.otpProvider) && { smsAvailable: true }),
       ...(events.rows.length && { updates: events.rows.map(({ event }) => JSON.parse(event)) }),
-      ...(this.demo && { demo: true, demoCodes: this.demo.codes, demoMobile: this.demo.mobile }),
+      ...(this.demo && { demo: true, demoCodes: this.demo.codes }),
       ...(hospitality && { settings: { contacts: { hospitality } } }),
     }
   }
@@ -306,17 +306,18 @@ export class RoomService {
   async snapshot(token, validator) {
     if (!token) return { body: await this.anonymous() }
     await this.ready()
-    const args = [...this.sessionKeys(token), Date.now()]
+    const now = Date.now()
+    const args = [...this.sessionKeys(token), now]
     // Scope validators to a single login. The first query always checks expiry
     // and revocation. A matching revision makes the larger queries empty.
     const tag = digest(token).toString('base64url').slice(0, 22)
     const known = /^"([\w-]{22})\.([1-9]\d{0,14})"$/.exec(validator)
     const revision = known?.[1] === tag ? Number(known[2]) : -1
-    const query = (sql) => ({
+    const query = (sql, ...values) => ({
       sql: `WITH me AS (SELECT * FROM (${sessionQuery}) WHERE revision<>?) ${sql}`,
-      args: [...args, revision],
+      args: [...args, revision, ...values],
     })
-    const [session, catalog, directory, history, ...wedding] = await this.db.batch(
+    const [session, catalog, directory, history, pending, ...wedding] = await this.db.batch(
       [
         { sql: sessionQuery, args },
         query(`SELECT p.* FROM me CROSS JOIN products p WHERE me.team IN ('owner','mart') OR (me.guestId IS NOT NULL AND p.available=1)
@@ -331,6 +332,11 @@ export class RoomService {
           (SELECT orderId FROM martReceipts WHERE martId=(SELECT martId FROM me)))
         UNION ALL ${orderHistory} WHERE EXISTS (SELECT 1 FROM me WHERE team IN ('owner','mart'))
         ORDER BY createdAt DESC`),
+        query(`SELECT s.guestId, a.deviceId, a.createdAt FROM me CROSS JOIN deviceAccess a
+          JOIN martSessions m ON m.id=a.deviceId JOIN sessions s ON s.tokenHash=m.tokenHash
+          WHERE me.team IN ('owner','hospitality') AND a.approved=0
+            AND a.createdAt > ? AND s.expires > ?
+          ORDER BY a.createdAt DESC`, now - approvalWindow, now),
         ...weddingStatements(query),
       ],
       'read',
@@ -349,21 +355,26 @@ export class RoomService {
       priority: !!priority,
     }))
     if (actor.martId) {
-      const { martOpen, martClose, martPaused, contacts } = guide.settings
+      const { wing, checkout, roomPlaceId } = JSON.parse(actor.profile ?? '{}')
       const name = actor.named ? actor.name : ''
+      const hideIdentity = (item) => ({ ...item, guestId: actor.martId, name, assignee: undefined })
       return {
         etag,
         body: {
           role: 'guest',
+          deviceId: actor.deviceId,
           roomOnly: true,
           demo: !!this.demo,
-          smsAvailable: !!(this.demo || this.otpProvider),
-          guest: { id: actor.martId, room: actor.room, name, active: true, listed: false },
+          accessRequestedAt: actor.requestedAt ?? undefined,
+          guest: {
+            id: actor.martId, room: actor.room, name, active: true, listed: false,
+            stay: { wing, checkout, roomPlaceId },
+          },
           products: menuProducts(catalog.rows),
-          orders: orders.map((o) => ({ ...o, guestId: actor.martId, name, assignee: undefined })),
+          orders: orders.map(hideIdentity),
           directory: [],
-          settings: { martOpen, martClose, martPaused, contacts: { hospitality: contacts?.hospitality } },
-          updates: guide.updates,
+          ...guide,
+          requests: guide.requests.map(hideIdentity),
         },
       }
     }
@@ -373,20 +384,30 @@ export class RoomService {
       products: menuProducts(catalog.rows, !actor.guestId),
       orders,
     }
+    const requestsByGuest = Map.groupBy(pending.rows, (r) => r.guestId)
     const body = !actor.guestId
       ? {
           ...common,
           role: 'admin',
           team: actor.team,
-          guests: directory.rows.map((g) => guestData(g, actor.team)),
+          guests: directory.rows.map((g) => {
+            const data = guestData(g, actor.team)
+            const devices = requestsByGuest.get(g.id)
+            if (devices)
+              data.accessRequests = devices.map(({ deviceId, createdAt }) => ({ id: deviceId, createdAt }))
+            return data
+          }),
         }
       : {
           ...common,
           role: 'guest',
+          deviceId: actor.deviceId,
           guest: guestData({ ...actor, id: actor.guestId }),
           directory: directory.rows.map(directoryEntry),
         }
-    return { etag, body }
+    // Approval windows expire without a write. Poll the desk until its
+    // pending list clears, even if the database revision has not changed.
+    return pending.rows.length ? { body } : { etag, body }
   }
 
   async transaction(work) {
@@ -443,32 +464,26 @@ export class RoomService {
     const attemptKey = staffLogin ? 'staff:' + ipHash : ipHash
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
-      const [, attempts, guests] = await tx.batch([
+      const [, attempts] = await tx.batch([
         { sql: 'DELETE FROM attempts WHERE expires <= ?', args: [now] },
         { sql: 'SELECT failures FROM attempts WHERE ipHash=?', args: [attemptKey] },
-        { sql: 'SELECT id FROM guests WHERE codeHash=? AND active=1', args: [codeHash(code)] },
       ])
       requireValue(
         (attempts.rows[0]?.failures ?? 0) < (staffLogin ? 5 : 15),
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      if (roomLogin === true) {
-        const room = !staffOnly && (await roomGuest(tx, code, name))
+      if (staffLogin) {
+        const submitted = digest(code)
+        const fullCode = timingSafeEqual(submitted, digest(this.secret))
+        const team = Object.keys(this.teams).find((key) =>
+          timingSafeEqual(submitted, digest(this.teams[key])),
+        )
+        if (fullCode || team) return this.startSession(tx, token, previous, null, team)
+      } else if (!staffOnly) {
+        const room = await roomGuest(tx, code, name)
         if (room?.needsGuestName) return room
         if (room) return this.startSession(tx, token, previous, room.id, undefined, room)
-      } else {
-        if (staffOnly !== false) {
-          const submitted = digest(code)
-          const fullCode = timingSafeEqual(submitted, digest(this.secret))
-          const team = Object.keys(this.teams).find(
-            (key) =>
-              (key !== 'owner' || staffLogin) && timingSafeEqual(submitted, digest(this.teams[key])),
-          )
-          if (fullCode || team) return this.startSession(tx, token, previous, null, team)
-        }
-        if (!staffLogin && guests.rows[0])
-          return this.startSession(tx, token, previous, guests.rows[0].id)
       }
       await tx.execute({
         sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
@@ -479,9 +494,9 @@ export class RoomService {
     })
     requireValue(
       login,
-      roomLogin === true
-        ? 'Check your room number and guest details, or contact hospitality.'
-        : 'That access code is invalid or expired.',
+      staffLogin
+        ? 'That access code is invalid or expired.'
+        : 'Check your room number and guest details, or contact hospitality.',
       401,
     )
     return login
@@ -513,19 +528,55 @@ export class RoomService {
         return changeStatus(tx, me, data)
       }
       if (me.guestId && data.action === 'order') return placeOrder(tx, me, data)
-      requireValue(!me.martId, 'Sign in privately to access your guest guide.', 403)
+      if (me.guestId && data.action === 'request') return writeWedding(tx, me, data)
+      if (data.action === 'requestAccess') {
+        requireValue(me.martId, 'Room sign-in required.', 403)
+        return requestAccess(tx, me)
+      }
+      requireValue(!me.martId, 'Ask hospitality to confirm this device.', 403)
+      if (data.action === 'approveDevice') {
+        assertAccess(me, 'hospitality')
+        const now = Date.now()
+        const result = await tx.execute({
+          sql: `UPDATE deviceAccess SET approved=1 WHERE deviceId=? AND approved=0
+            AND createdAt>? AND deviceId IN (
+              SELECT m.id FROM martSessions m JOIN sessions s ON s.tokenHash=m.tokenHash
+              JOIN guests g ON g.id=s.guestId WHERE g.active=1 AND s.expires>?
+            )`,
+          args: [text(data.id, 64), now - approvalWindow, now],
+        })
+        requireValue(result.rowsAffected, 'Device request expired. Check the guest’s phone.', 409)
+        return
+      }
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
       if (data.action === 'saveProduct') {
         assertAccess(me, 'mart')
         return saveProduct(tx, data.product)
       }
-      if (['saveGuest', 'resetCode', 'revoke'].includes(data.action)) {
+      if (['saveGuest', 'restore', 'revoke', 'signOutGuest'].includes(data.action)) {
         assertAccess(me, 'hospitality')
         return saveGuest(tx, data, me.team)
       }
       return writeWedding(tx, me, data)
     })
   }
+}
+
+// A room number grants service access only. For personal records the desk
+// checks the specific phone in person. Never approve every device in a room.
+async function requestAccess(tx, me) {
+  const now = Date.now()
+  if (me.requestedAt && me.requestedAt > now - approvalWindow) return
+  // The same guest's pending requests must have distinct displayed times.
+  const duplicate = await row(tx, `SELECT 1 FROM deviceAccess a
+    JOIN martSessions m ON m.id=a.deviceId JOIN sessions s ON s.tokenHash=m.tokenHash
+    WHERE s.guestId=? AND a.approved=0 AND a.createdAt>=?`, me.guestId, Math.floor(now / 1000) * 1000)
+  requireValue(!duplicate, 'Please try again in a moment.', 409)
+  await tx.execute({
+    sql: `INSERT INTO deviceAccess(deviceId,createdAt) VALUES(?,?)
+      ON CONFLICT(deviceId) DO UPDATE SET createdAt=excluded.createdAt`,
+    args: [me.martId, now],
+  })
 }
 
 async function saveProduct(tx, p) {
@@ -560,14 +611,13 @@ async function saveGuest(tx, data, team) {
       'Enter a room number such as 204 or Suite 42, or leave it blank until check-in.',
     )
     if (data.id === undefined) {
-      const issuedCode = invitation()
       const id = randomUUID()
       await tx.execute({
-        sql: 'INSERT INTO guests(id,name,room,codeHash) VALUES (?,?,?,?)',
-        args: [id, name, room, codeHash(issuedCode)],
+        sql: 'INSERT INTO guests(id,name,room) VALUES (?,?,?)',
+        args: [id, name, room],
       })
       if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
-      return { issuedCode }
+      return
     }
     const id = text(data.id, 64)
     const guest = await row(tx, 'SELECT room,name FROM guests WHERE id=?', id)
@@ -586,27 +636,25 @@ async function saveGuest(tx, data, team) {
     })
     if (name !== guest.name || room !== guest.room) {
       await resetSharing(tx, id)
-      await tx.execute({
-        sql: 'DELETE FROM sessions WHERE guestId=? AND tokenHash IN (SELECT tokenHash FROM martSessions)',
-        args: [id],
-      })
+      await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     }
     if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
     return
   }
   const id = text(data.id, 64)
-  const issuedCode = data.action === 'resetCode' ? invitation() : undefined
+  if (data.action === 'signOutGuest') {
+    await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
+    return
+  }
   const [updated] = await tx.batch([
     {
-      sql: 'UPDATE guests SET active=?, codeHash=?, listed=0 WHERE id=?',
-      args: [Number(!!issuedCode), issuedCode ? codeHash(issuedCode) : null, id],
+      sql: 'UPDATE guests SET active=?, codeHash=NULL, listed=0 WHERE id=?',
+      args: [Number(data.action === 'restore'), id],
     },
     { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
-    { sql: 'DELETE FROM otpChallenges WHERE guestId=?', args: [id] },
   ])
   requireValue(updated.rowsAffected, 'Guest not found.', 404)
   await resetSharing(tx, id)
-  return { issuedCode }
 }
 
 async function placeOrder(tx, me, data) {

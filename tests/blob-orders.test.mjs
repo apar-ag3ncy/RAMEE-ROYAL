@@ -101,7 +101,7 @@ function client() {
 
 test('simultaneous cold starts initialize one store and retain both logins', async () => {
   const { instance, adminSecret, store } = fixture()
-  const login = { action: 'login', code: adminSecret }
+  const login = { action: 'login', staff: true, code: adminSecret }
   const first = client()
   const second = client()
   raceNextWrites(store)
@@ -117,7 +117,7 @@ test('simultaneous cold starts initialize one store and retain both logins', asy
 test('encrypted storage preserves room checkout and isolates receipts across sign-ins', async () => {
   const { instance, adminSecret } = fixture()
   const desk = client()
-  await desk(instance(), { action: 'login', code: adminSecret })
+  await desk(instance(), { action: 'login', staff: true, code: adminSecret })
   await desk(instance(), { action: 'saveGuest', name: 'Kept private', room: 'A-007' })
   const phone = client()
   const login = { action: 'login', roomLogin: true, code: 'a007' }
@@ -149,14 +149,15 @@ test('the first free order and later menu edits survive a cold start of the encr
   const staff = client()
   const guest = client()
   const first = instance()
-  const signedIn = await staff(first, { action: 'login', code: adminSecret })
+  const signedIn = await staff(first, { action: 'login', staff: true, code: adminSecret })
   assert.equal(signedIn.products.length, 21)
-  const { issuedCode } = await staff(first, {
+  const saved = await staff(first, {
     action: 'saveGuest',
     name: 'Test guest',
     room: '101',
   })
-  const { products } = await guest(instance(), { action: 'login', code: issuedCode })
+  assert.equal(saved.issuedCode, undefined)
+  const { products } = await guest(instance(), { action: 'login', code: '101' })
   assert.deepEqual(products, signedIn.products)
   const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
   assert.equal(items.length, 21)
@@ -188,7 +189,7 @@ test('concurrent guest orders survive a version conflict and stay private across
   const first = instance()
   const second = instance()
   const staff = client()
-  await staff(first, { action: 'login', code: adminSecret })
+  await staff(first, { action: 'login', staff: true, code: adminSecret })
   const product = {
     name: 'Tea',
     category: 'Drinks',
@@ -201,8 +202,8 @@ test('concurrent guest orders survive a version conflict and stay private across
   const { id } = products.find((p) => p.name === product.name)
   async function guest(handler, name, room) {
     const send = client()
-    const { issuedCode } = await staff(handler, { action: 'saveGuest', name, room })
-    await send(handler, { action: 'login', code: issuedCode })
+    await staff(handler, { action: 'saveGuest', name, room })
+    await send(handler, { action: 'login', code: room })
     const order = {
       action: 'order',
       key: randomUUID(),
@@ -245,7 +246,9 @@ test('concurrent guest orders survive a version conflict and stay private across
   for (const value of ['SQLite format 3', 'Guest Alpha', 'Knock once', one.orderId]) {
     assert.equal(store.bytes.includes(value), false)
   }
-  await staff(cold, { action: 'resetCode', id: one.guest.id })
+  const alpha = queue.guests.find((guest) => guest.room === '101')
+  assert.notEqual(alpha.id, one.guest.id)
+  await staff(cold, { action: 'signOutGuest', id: alpha.id })
   assert.deepEqual(await a.send(first), { role: null })
   await a.send(second, a.order, 401)
 })
@@ -254,7 +257,7 @@ test('cold writes use the original storage ETag and reject a weak transfer ETag'
   t.mock.method(console, 'error', () => {})
   const { instance, adminSecret, store } = fixture()
   const staff = client()
-  await staff(instance(), { action: 'login', code: adminSecret })
+  await staff(instance(), { action: 'login', staff: true, code: adminSecret })
   const previous = store.etag
   await staff(instance(), { action: 'saveGuest', name: 'Guest', room: '101' })
   assert.notEqual(store.etag, previous)
@@ -274,7 +277,7 @@ test('a wrong encryption key or modified ciphertext fails closed without replaci
   const { instance, adminSecret, store } = fixture()
   const staff = client()
   const warm = instance()
-  await staff(warm, { action: 'login', code: adminSecret })
+  await staff(warm, { action: 'login', staff: true, code: adminSecret })
   const { writes, bytes } = store
   const wrongKey = instance(randomBytes(32).toString('hex'))
   await staff(wrongKey, { action: 'saveGuest', name: 'Guest', room: '201' }, 503)
@@ -283,51 +286,46 @@ test('a wrong encryption key or modified ciphertext fails closed without replaci
   store.bytes[Math.floor(bytes.length / 2)] ^= 1
   store.etag = randomUUID()
   await staff(warm, undefined, 503)
-  await staff(instance(), { action: 'login', code: adminSecret }, 503)
+  await staff(instance(), { action: 'login', staff: true, code: adminSecret }, 503)
   assert.equal(store.writes, writes)
   store.bytes = bytes
   store.etag = randomUUID()
   assert.deepEqual((await staff(instance())).guests, [])
 })
 
-test('a private stay, team scope and a single OTP redemption persist across Blob workers', async () => {
+test('private stay records and per-device approvals persist across Blob workers', async () => {
   const mobile = '+12025550104'
   const teamSecrets = { transport: randomUUID(), planner: randomUUID() }
-  const otpProvider = { send: async () => {}, verify: async () => true }
-  const { instance, adminSecret, store } = fixture({ teamSecrets, otpProvider })
+  const { instance, adminSecret, store } = fixture({ teamSecrets })
   const owner = client()
-  await owner(instance(), { action: 'login', code: adminSecret })
+  await owner(instance(), { action: 'login', staff: true, code: adminSecret })
   const { guests } = await owner(instance(), {
     action: 'saveGuest',
     name: 'Test Guest',
     room: '101',
     stay: { mobile, wifi: 'Private Wi-Fi' },
   })
-  const visitor = client()
-  await visitor(instance(), { action: 'requestOtp', mobile })
-  const verify = { action: 'verifyOtp', mobile, code: '012345' }
   const first = instance()
   const second = instance()
-  const { promise, resolve } = Promise.withResolvers()
-  let verified = 0
-  otpProvider.verify = async () => {
-    if (++verified === 2) resolve()
-    await promise
-    return true
-  }
-  const sessions = [client(), client()]
+  const a = client()
+  const b = client()
+  const login = { action: 'login', code: '101' }
+  const { guest: pending } = await a(first, login)
+  await b(second, login)
+  await a(second, { action: 'requestAccess' })
+  const approve = { action: 'approveDevice', id: pending.id }
+  raceNextWrites(store)
   const responses = await Promise.all([
-    sessions[0](first, verify, [200, 401]),
-    sessions[1](second, verify, [200, 401]),
+    owner(first, approve, [200, 409]),
+    owner(second, approve, [200, 409]),
   ])
-  assert.equal(responses.filter((reply) => reply.role === 'guest').length, 1)
+  assert.equal(store.conflicts, 1)
+  assert.equal(responses.filter((reply) => reply.role === 'admin').length, 1)
   assert.equal(responses.filter((reply) => reply.error).length, 1)
-  const winner = responses.findIndex((reply) => reply.role === 'guest')
-  const a = sessions[winner]
-  assert.equal((await sessions[1 - winner](instance())).role, null)
   assert.equal((await a(instance())).guest.stay.wifi, 'Private Wi-Fi')
+  assert.equal((await b(instance())).guest.stay?.wifi, undefined)
   const transport = client()
-  await transport(instance(), { action: 'login', code: teamSecrets.transport })
+  await transport(instance(), { action: 'login', staff: true, code: teamSecrets.transport })
   const { guests: visible } = await transport(instance())
   assert.deepEqual(visible[0].stay, {})
   const arrival = { driver: 'Assigned operator', phone: '+12025550111' }
@@ -344,7 +342,7 @@ test('a private stay, team scope and a single OTP redemption persist across Blob
     transport: arrival,
   })
   const planner = client()
-  await planner(instance(), { action: 'login', code: teamSecrets.planner })
+  await planner(instance(), { action: 'login', staff: true, code: teamSecrets.planner })
   const event = { id: 'sangeet', timeLabel: '8:00 PM' }
   const changed = await planner(instance(), { action: 'saveEvent', event, message: 'Running late' })
   assert.deepEqual(changed.requests, [])
@@ -353,6 +351,10 @@ test('a private stay, team scope and a single OTP redemption persist across Blob
   assert.deepEqual(guest.updates, [event])
   assert.deepEqual(guest.guest.stay.arrival, arrival)
   assert.deepEqual(guest.requests[0].transport, arrival)
+  const other = await b(instance())
+  assert.deepEqual(other.requests, [])
+  assert.equal(other.guest.stay?.arrival, undefined)
+  assert.equal(other.guest.stay?.mobile, undefined)
   for (const value of [mobile, arrival.driver, arrival.phone, 'Private trip', 'Private Wi-Fi'])
     assert.equal(store.bytes.includes(value), false)
 })

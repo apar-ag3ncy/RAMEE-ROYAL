@@ -2,7 +2,7 @@
 
 ## Try both sides locally
 
-Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Try as guest**. In a second tab use [Service desk](http://localhost:5174/#admin) and choose **Try as staff**. The two hostnames keep the cookies separate. A separate browser profile also works.
+Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Sign in** then **Try as guest**. In a second tab use [Service desk](http://localhost:5174/#admin) and choose **Try as staff**. The two hostnames keep the cookies separate. A separate browser profile also works.
 
 The local code shortcuts only appear when the loopback API supplies sample credentials. Its fictional assignments, products and orders live in the ignored `.room-service/local.db` SQLite database. Changes survive restarts. Use only fictional data here. The hosted handler has no sample logins, records or automatic staff access. The GPS simulator is a separate development-only tool.
 
@@ -11,21 +11,21 @@ The local code shortcuts only appear when the loopback API supplies sample crede
 - Tap **MJ Mart** in the navigation bar or **Open MJ Mart** in Meals. The map and itinerary remain accessible without signing in.
 - Open MJ Mart to browse the available items, search, save favourites and build a cart without signing in.
 - Choose **Sign in to order** and enter your room number. For a shared room, enter your full name as registered at check-in. You can type `42` for Suite 42. Include wing letters and leading zeroes, e.g. `A-007`. Check your room and items before you tap **Place order**. The menu also has a **Sign in** option.
-- Room sign-in shows only the orders placed during that session. Signing out ends access to those receipts. Use the private guide code or a registered mobile and one-time code where enabled for your full order history, My Stay, and the directory. A session lasts up to 72 hours. Sign out on shared phones.
-- Use the left column to browse **Snacks**, **Drinks**, **Essentials** and any available **Food**. Tap a photo for details, the heart to save an item, or **+** to add it. **Buy Again** shows available items from your previous orders, excluding cancellations. Favourites are stored separately for each guest on this browser.
+- The same room sign-in works across the guide. Orders and requests initially show only activity from this session. For the directory, transfers, Wi-Fi and past activity, tap **Request access** in My Stay and show this device to hospitality. A session lasts up to 72 hours. Sign out on shared phones.
+- Use the left column to browse **Snacks**, **Drinks**, **Essentials** and any available **Food**. Tap a photo for details, the heart to save an item, or **+** to add it. **Buy Again** shows available items from your previous orders, excluding cancellations. Favourites are stored separately for each sign-in on this browser.
 - Find Band-Aid, Crocin, ORS and Powerbank in **Essentials**. For medical assistance, use **My Stay**.
 - Tap **View cart** above the tabs to review and adjust quantities. The limit is 10 units per item and 25 per order. The tab remembers product selections. Closing the panel clears your scheduled time and notes.
 - **Schedule** offers half-hour slots in Udaipur time over the next 24 hours. The default is as soon as possible. Scheduled times are subject to availability.
-- MJ Mart delivers only to your assigned room. If your assignment is incorrect, contact hospitality. A room change ends room-number sign-in. Sign in again with the new number. Guests signed in privately can review an updated assignment with **Confirm room**. Notes are for item preferences. The server checks your registration, room, stock and delivery hours.
+- MJ Mart delivers only to your assigned room. If your assignment is incorrect, contact hospitality. A room change ends room-number sign-in. Sign in again with the new number. Notes are for item preferences. The server checks your registration, room, stock and delivery hours.
 - **Orders** shows your own requests and their status. A newly placed request can be cancelled until preparation begins. If a connection drops, check Orders or retry without changing the cart. The server recognizes repeat submissions of the same request.
 - In **Explore → Directory**, verified guests can opt into listing their name and introduction. Room and phone sharing are separate, both off by default. Removing the listing turns off both permissions.
 
 ## Service desk
 
-Anyone who knows a single guest's room number can submit an order for that room. Confirm the recipient on delivery. Room sign-in never lists occupants or opens private stay details. Use distinct registered names for shared rooms. If two names match exactly, issue private guide codes instead. Register a new profile for each new guest and revoke the previous guest at checkout.
+Anyone who knows a single guest's room number can submit an order for that room. Confirm the recipient on delivery. Room sign-in never lists occupants or opens private stay details. Use distinct registered names for shared rooms. If two names match, confirm distinct full names with the guests and update the records. Register a new profile for each new guest and revoke the previous guest at checkout.
 
-1. Open `/#admin` and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [SMS and team setup](otp.md). Staff sessions last eight hours.
-2. Under **Guests**, select **Add guest** and enter a name and registered mobile. You can register guests before check-in. Assign a numbered room, suite, cottage or villa to enable ordering. Examples include `204`, `A-204` and `Suite 42`. Give the displayed code privately to that guest. The desk only displays it at issue time. **Reset code** invalidates older sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest's name or room removes the shared listing until the guest opts in again.
+1. Open `/#admin` and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [guest and team setup](sign-in.md). Staff sessions last eight hours.
+2. Under **Guests**, select **Add guest** and enter a name. The contact number is optional. You can register guests before check-in. Assign a numbered room, suite, cottage or villa to enable ordering. Examples include `204`, `A-204` and `Suite 42`. The form shows the sign-in number. No invitation code is generated. **Sign out devices** invalidates current sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest's name or room removes the shared listing until the guest opts in again.
 3. Under **Products**, add an item with a name, description, category and optional image. The [product illustrations](shop-photos.md) are examples. Staff can mark a product unavailable at any time. The server rechecks names and availability at checkout.
 4. Under **Orders**, check the guest name, assigned room, requested time and item preferences, then tap **Start packing**, **Send for delivery** and **Mark delivered**. Staff can cancel an active order. Completed and cancelled tickets move to **History**. The desk checks for changes every six seconds and guest screens every ten seconds while visible. These are in-app updates, without background push notifications.
 5. Confirm stock, room assignments, reception contact and staffing with the resort. Use a dedicated event database and agree on a deletion date with the organizers. Revoking a guest stops access and removes their listing. The underlying records and historical orders remain until the operator deletes them.
@@ -42,7 +42,7 @@ To replace or disable the shared code, change or remove the production secret na
 
 Deploy the project root including the [Vercel Node function](https://vercel.com/docs/functions/runtimes/node-js) at `api/service.mjs`, its `server/` modules and the Vite app. A static copy of `dist/` alone can only serve the guide. Use Node 26 on Vercel with [SQLite serialization](https://nodejs.org/api/sqlite.html) and a private Vercel Blob store in Mumbai, alongside the function. The guest entry is [Room service](https://majanilife.vercel.app/#service) and the staff entry is [Service desk](https://majanilife.vercel.app/#admin).
 
-Configure the three core server variables below and the [team and SMS settings](otp.md). Keep credentials out of source control and browser code.
+Configure the three core server variables below and the [team settings](sign-in.md). Keep credentials out of source control and browser code.
 
 | Name | Value |
 | --- | --- |

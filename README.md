@@ -1,6 +1,6 @@
 # Mahima & Jay · Udaipur wedding guide
 
-A mobile guide to Mahima and Jay’s wedding at Ramee Royal Resort & Spa, Udaipur, on 15–17 February 2027. The Events and Meals sections link to a touch-controlled Three.js map of the resort at 24.4941136° N, 73.654232° E. The map supports live location, search, pins and routes. Larger screens present the phone view. The app uses React, TypeScript and Vite.
+A mobile guide to Mahima and Jay’s wedding at Ramee Royal Resort & Spa, Udaipur, on 15–17 February 2027. The Events and Meals sections link to a touch-controlled Three.js map of the resort at 24.4941136° N, 73.654232° E. The map supports live location, search, pins and routes. The layout adapts to phones, landscape views, tablets and desktops. The app uses React, TypeScript and Vite.
 
 ## Preview
 
@@ -13,10 +13,10 @@ The production files in `dist/` are designed for the root of an HTTPS origin. Th
 1. **Home** shows the resort, invitation dates and a small day or night preview. Tap the preview to open the interactive map in Explore. The [invitation QR](docs/invitation-qr.svg) opens `/#invite` for guest sign-in.
 2. **Events** includes a separate Meals view and announcements for signed-in guests. Tap an event photo or title for details. Exact start times enable reminders. Planners can update times, venues, menus, colours and wardrobe links from the team dashboard. See [editing the itinerary](EVENTS.md).
 3. **Explore** opens the interactive map. Tap the download icon on the production build to save the public map on this device. Private details and orders always require connectivity. Directory listing, room sharing and phone sharing are independent guest choices. The map shows guest wings and cottages. Until confirmed by the resort, requests for washrooms, medical help, hospitality and buggy stops route to reception.
-4. **MJ Mart** opens directly to the public menu. Tap the plus to add a product, then **View cart**. The assigned room number is the checkout code. Only guests sharing a room need to enter their registered name. MJ Mart delivers to the assigned room and shows the registered name to staff. Room access shows only the orders placed during that sign-in. My Stay and the directory still require private sign-in.
-5. **My Stay** contains room, Wi-Fi, checkout, transfers, orders, requests and duty contacts. Medical help requests go to the medical team. Where a direct number is missing, guests can request a transfer via reception.
+4. **MJ Mart** opens directly to the public menu. Tap the plus to add a product, then **View cart**. The assigned room number is the checkout code. Only guests sharing a room need to enter their registered name. MJ Mart delivers to the assigned room and shows the registered name to staff. Room access shows only the orders placed during that sign-in. The same room number works for Home, My Stay and guest services.
+5. **My Stay** shows the assigned room, checkout, orders, requests and duty contacts. For transfers, Wi-Fi, earlier activity and the directory, request access and show the device to hospitality. Medical help requests go to the medical team. Where a direct number is missing, guests can request a transfer via reception.
 
-[Sign-in and staff roles](docs/otp.md) covers registered phones, local test codes, production SMS and team permissions. [Room delivery and hosting](docs/room-service.md) describes placing and processing orders. The local demo uses fictional records in SQLite. The production handler uses an encrypted SQLite database in private Vercel Blob storage.
+[Sign-in and staff roles](docs/sign-in.md) covers local room assignments, guest privacy and team permissions. [Room delivery and hosting](docs/room-service.md) describes placing and processing orders. The local demo uses fictional records in SQLite. The production handler uses an encrypted SQLite database in private Vercel Blob storage.
 
 ## Typography
 
@@ -66,7 +66,7 @@ The buildings, paths, landscaping and lighting are reconstructions based on the 
 
 ## Before guest use
 
-Check sign-in and the staff setup with [the launch checklist](docs/otp.md). Confirm approved guest records, duty numbers, menu items and hours, venue assignments, wardrobe links, and the final timetable. Use separate browser profiles for staff and guests. Run the following checks with Playwright after building. Each flow uses its own temporary local database or static server.
+Check sign-in and the staff setup with [the launch checklist](docs/sign-in.md). Confirm approved guest records, duty numbers, menu items and hours, venue assignments, wardrobe links, and the final timetable. Use separate browser profiles for staff and guests. Run the following checks with Playwright after building. Each flow uses its own temporary local database or static server.
 
 ```sh
 node tests/guest-guide.mjs

@@ -46,6 +46,7 @@ export type Guest = {
   listed: boolean
   active: boolean
   stay?: Stay
+  accessRequests?: { id: string; createdAt: number }[]
 }
 export const stages = ['Placed', 'Preparing', 'On the way', 'Delivered'] as const
 export type Status = (typeof stages)[number] | 'Cancelled'
@@ -76,7 +77,9 @@ type Shared = WeddingData & { products: Product[]; orders: Order[] }
 export type AdminSnapshot = Shared & { role: 'admin'; team?: Team | 'owner'; guests: Guest[] }
 export type GuestSnapshot = Shared & {
   role: 'guest'
+  deviceId: string
   roomOnly?: boolean
+  accessRequestedAt?: number
   guest: Guest
   directory: DirectoryEntry[]
 }
@@ -85,14 +88,9 @@ export type Snapshot = (
   | GuestSnapshot
   | { role: null; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
 ) & {
-  smsAvailable?: boolean
   needsGuestName?: boolean
-  otpSent?: boolean
-  demoOtp?: string
-  demoMobile?: string
   demo?: boolean
   demoCodes?: { guest: string; staff: string }
-  issuedCode?: string
   orderId?: string
 }
 export type Command =
@@ -101,7 +99,8 @@ export type Command =
   | { action: 'logout' }
   | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
-  | { action: 'resetCode' | 'revoke'; id: string }
+  | { action: 'requestAccess' }
+  | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }
   | { action: 'listing'; listed: boolean; shareRoom?: boolean; shareContact?: boolean }
   | { action: 'status'; id: string; status: Status }
   | {
@@ -114,6 +113,12 @@ export type Command =
       items: Order['items']
     }
 export type Send = (command: Command) => Promise<Snapshot | null>
+export const requestTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+})
 export const roomLabel = (room: string) =>
   !room ? 'Room pending' : /^(room|suite|cottage|villa)\b/i.test(room) ? room : 'Room ' + room
 export const photoUrl = (photo: Product['photo']) =>

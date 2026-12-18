@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { ServiceError } from './validation.mjs'
-import { requestOtp, verifyOtp } from './otp.mjs'
 import { RoomService } from './room-service.mjs'
 
 const MAX_BODY = 16 * 1024
@@ -51,8 +50,8 @@ async function jsonBody(req) {
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, adminPin, demo, teamSecrets, otpProvider }) {
-  const store = new RoomService(db, adminSecret, demo, teamSecrets, otpProvider, adminPin)
+export function createService({ db, adminSecret, adminPin, demo, teamSecrets }) {
+  const store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin)
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
   const setCookie = (res, value, seconds) => {
     const flags = 'Path=/; HttpOnly; SameSite=Strict' + (demo ? '' : '; Secure')
@@ -87,17 +86,15 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, ot
       const token = readCookie(cookie)
       const data = req.method === 'POST' ? await jsonBody(req) : null
       let result
-      if (['login', 'requestOtp', 'verifyOtp'].includes(data?.action)) {
+      if (data?.action === 'requestOtp' || data?.action === 'verifyOtp')
+        return send(res, 400, { error: 'Sign in with your assigned room number.' })
+      if (data?.action === 'login') {
         const ip = demo
           ? req.socket.remoteAddress
           : req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
         const key = createHash('sha256').update(String(ip).split(',')[0].trim()).digest('hex')
-        if (data.action === 'requestOtp') return send(res, 200, await requestOtp(store, data, key))
         const newToken = randomBytes(32).toString('base64url')
-        const login =
-          data.action === 'verifyOtp'
-            ? await verifyOtp(store, data, key, newToken, token)
-            : await store.login(data, key, newToken, token)
+        const login = await store.login(data, key, newToken, token)
         if (login.needsGuestName) return send(res, 200, { role: null, needsGuestName: true })
         setCookie(res, newToken, login.seconds)
         result = (await store.snapshot(newToken)).body

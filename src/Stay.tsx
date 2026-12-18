@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
 import { buggyPlaces, desk } from './places'
-import { OrderCard } from './service/GuestExtras'
+import { OrderCard, PrivateDetails } from './service/GuestExtras'
 import { time } from './service/ShopControls'
 import { roomLabel, type GuestSnapshot, type Send } from './service/model'
 import { requestTypes, type RequestKind, type Transfer } from './service/weddingModel'
@@ -220,7 +220,7 @@ export function Stay({ data, send, busy, room, initial }: Props) {
               <section className="guide-card stay-room">
                 <span className="overline">
                   <RoomKey size={18} />
-                  {guest.name}
+                  {guest.name || 'Your room'}
                 </span>
                 <button
                   disabled={!guest.room}
@@ -235,8 +235,12 @@ export function Stay({ data, send, busy, room, initial }: Props) {
                 <dl>
                   <dt>Checkout</dt>
                   <dd>{stay.checkout || 'To be confirmed'}</dd>
-                  <dt>Wi-Fi</dt>
-                  <dd>{stay.wifi || 'Ask reception'}</dd>
+                  {!data.roomOnly && (
+                    <>
+                      <dt>Wi-Fi</dt>
+                      <dd>{stay.wifi || 'Ask reception'}</dd>
+                    </>
+                  )}
                 </dl>
                 <button className="quiet" onClick={() => ask('room')}>
                   Wrong room? Contact hospitality <CaretRight size={14} />
@@ -255,19 +259,23 @@ export function Stay({ data, send, busy, room, initial }: Props) {
                   ))}
                 </div>
               </section>
-              <section className="guide-card">
-                <h2>
-                  <Car size={21} />
-                  My transfers
-                </h2>
-                <h3>Arrival</h3>
-                <TransferInfo trip={stay.arrival} />
-                <h3>Departure</h3>
-                <TransferInfo trip={stay.departure} />
-                <button className="quiet" onClick={() => ask('transfer')}>
-                  Contact transport <CaretRight size={16} />
-                </button>
-              </section>
+              {data.roomOnly ? (
+                <PrivateDetails data={data} send={send} busy={busy} />
+              ) : (
+                <section className="guide-card">
+                  <h2>
+                    <Car size={21} />
+                    My transfers
+                  </h2>
+                  <h3>Arrival</h3>
+                  <TransferInfo trip={stay.arrival} />
+                  <h3>Departure</h3>
+                  <TransferInfo trip={stay.departure} />
+                  <button className="quiet" onClick={() => ask('transfer')}>
+                    Contact transport <CaretRight size={16} />
+                  </button>
+                </section>
+              )}
               {phoneList}
             </>
           )}

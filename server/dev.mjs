@@ -4,20 +4,19 @@ import { tmpdir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createService } from './http.mjs'
-import { codeHash } from './room-service.mjs'
 
 import { teams } from './wedding.mjs'
 
 const mobile = '+12025550104'
 const teamSecrets = Object.fromEntries(teams.map((team) => [team, 'ROYAL-' + team.toUpperCase()]))
-const codes = { guest: 'ROYAL-204', staff: 'ROYAL-DESK' }
+const codes = { guest: '204', staff: 'ROYAL-DESK' }
 const fixtures = [
   ...[
-    ['guest-204', 'Anaya Mehta', '204', codes.guest, 0],
-    ['guest-307', 'Kabir Rao', 'Suite 307', 'ROYAL-307', 1],
-  ].map(([id, name, room, code, listed]) => ({
-    sql: 'INSERT OR IGNORE INTO guests(id,name,room,codeHash,listed) VALUES(?,?,?,?,?)',
-    args: [id, name, room, codeHash(code), listed],
+    ['guest-204', 'Anaya Mehta', codes.guest, 0],
+    ['guest-307', 'Kabir Rao', 'Suite 307', 1],
+  ].map(([id, name, room, listed]) => ({
+    sql: 'INSERT OR IGNORE INTO guests(id,name,room,listed) VALUES(?,?,?,?)',
+    args: [id, name, room, listed],
   })),
   ...[
     [
@@ -65,7 +64,7 @@ async function preview() {
     db,
     adminSecret: codes.staff,
     teamSecrets,
-    demo: { codes, fixtures, mobile },
+    demo: { codes, fixtures },
   })
 }
 let service

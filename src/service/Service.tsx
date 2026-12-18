@@ -80,11 +80,11 @@ export function useService(staff: boolean) {
         if (active.current !== controller) return null
         setOffline(false)
         if (!response) return null
-        // A shared-room prompt or an SMS challenge hasn't changed the signed-in account.
-        if (response.data.needsGuestName || response.data.otpSent) return response.data
-        const { issuedCode, orderId, demoOtp, otpSent, ...snapshot } = response.data
+        // A name prompt does not replace the current session.
+        if (response.data.needsGuestName) return response.data
+        const { orderId, ...snapshot } = response.data
         revision.current = !command && snapshot.role ? response.etag : ''
-        // One-time codes and placement confirmations belong only to the initiating screen.
+        // Order confirmations belong only to the initiating screen.
         setData(snapshot)
         if (command) setError('')
         return response.data
@@ -146,94 +146,83 @@ function Login({
   data,
   busy,
   send,
-  mart,
   staff = false,
+  dismiss,
 }: {
   data: Snapshot
   busy: boolean
   send: Send
-  mart?: boolean
   staff?: boolean
+  dismiss: () => void
 }) {
   const [code, setCode] = useState('')
-  const demo = data.demoCodes
-  const [step, setStep] = useState<'room' | 'mobile' | 'verify' | 'code'>(
-    mart && !staff ? 'room' : !staff && data.smsAvailable ? 'mobile' : 'code',
-  )
-  const [room, setRoom] = useState('')
   const [shared, setShared] = useState(false)
   const [name, setName] = useState('')
-  const [mobile, setMobile] = useState('')
-  const [sample, setSample] = useState('')
-  const [resendAfter, setResendAfter] = useState(0)
-  useEffect(() => {
-    if (resendAfter <= 0) return
-    const timer = window.setTimeout(() => setResendAfter((t) => t - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [resendAfter])
+  const demo = data.demoCodes
   const hospitality = data.settings?.contacts?.hospitality
-  function switchMethod(method: 'room' | 'mobile' | 'code') {
-    setCode('')
-    setStep(method)
-  }
-  async function enterRoom() {
-    const result = await send({
-      action: 'login',
-      roomLogin: true,
-      code: room.trim(),
-      name: shared ? name.trim() : undefined,
-    })
+  const ready = code.trim() && (!shared || name.trim())
+  async function signIn(value: string) {
+    const result = await send(
+      staff
+        ? { action: 'login', staff: true, code: value.trim() }
+        : {
+            action: 'login',
+            roomLogin: true,
+            code: value.trim(),
+            name: shared ? name.trim() : undefined,
+          },
+    )
     if (result?.needsGuestName) setShared(true)
   }
-  async function requestCode() {
-    const result = await send({ action: 'requestOtp', mobile: mobile.trim() })
-    if (result?.otpSent) {
-      setCode('')
-      setSample(result.demoOtp || '')
-      setResendAfter(30)
-      setStep('verify')
-    }
-  }
-  const login = (value: string) => send({ action: 'login', code: value.trim(), staff })
   return (
     <div className="rs-login">
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (step === 'room') void enterRoom()
-          else if (step === 'mobile') void requestCode()
-          else if (step === 'verify')
-            void send({ action: 'verifyOtp', mobile: mobile.trim(), code })
-          else if (code.trim()) void login(code)
+          if (ready && !busy) void signIn(code)
         }}
       >
-        <h3>
-          {staff ? 'Staff sign in' : step === 'verify' ? 'Check your phone' : 'Guest sign in'}
-        </h3>
-        {!staff && data.role === 'guest' && data.roomOnly && (
-          <p>Room access covers MJ Mart. Sign in privately for your guest guide.</p>
-        )}
-        {step === 'room' ? (
+        <h3>{staff ? 'Staff sign in' : 'Guest sign in'}</h3>
+        {staff ? (
           <>
-            <p aria-live="polite">
+            <p>Enter your team’s access code.</p>
+            <label htmlFor="rs-code">Access code</label>
+            <input
+              id="rs-code"
+              placeholder="Enter your code"
+              type="password"
+              autoCapitalize="none"
+              autoComplete="current-password"
+              autoCorrect="off"
+              required
+              maxLength={256}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </>
+        ) : (
+          <>
+            <p id="room-hint" aria-live="polite">
               {shared
                 ? 'This room is shared. Enter your name as registered at check-in.'
-                : 'Your room number is your MJ Mart code.'}
+                : 'Enter the room number assigned at check-in.'}
             </p>
             <label htmlFor="rs-room">Room number</label>
             <input
               id="rs-room"
+              aria-describedby="room-hint"
               autoComplete="off"
               autoCapitalize="characters"
               autoCorrect="off"
-              enterKeyHint="go"
+              enterKeyHint={shared ? 'next' : 'go'}
               required
               maxLength={32}
-              placeholder="e.g. 204 or A-204"
-              value={room}
+              placeholder="e.g. 204"
+              value={code}
               readOnly={busy}
               onChange={(e) => {
-                setRoom(e.target.value)
+                dismiss()
+                setCode(e.target.value)
                 setShared(false)
                 setName('')
               }}
@@ -253,107 +242,23 @@ function Login({
                   placeholder="Full name"
                   value={name}
                   readOnly={busy}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    dismiss()
+                    setName(e.target.value)
+                  }}
                 />
               </>
             )}
-            <button className="rs-action" disabled={busy || !room.trim() || (shared && !name.trim())}>
-              {busy ? 'Checking…' : 'Sign in'}
-            </button>
-          </>
-        ) : step === 'mobile' ? (
-          <>
-            <p>
-              {mart
-                ? 'Use your registered mobile number to confirm your room for delivery.'
-                : 'Use the mobile number on your invitation to open your private guest guide.'}
-            </p>
-            <label htmlFor="rs-mobile">Registered mobile</label>
-            <input
-              id="rs-mobile"
-              type="tel"
-              autoComplete="tel"
-              required
-              maxLength={24}
-              placeholder="+91"
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-            />
-            <button className="rs-action" disabled={busy || !mobile.trim()}>
-              {busy ? 'Sending…' : 'Send code'}
-            </button>
-          </>
-        ) : step === 'verify' ? (
-          <>
-            <p>Enter the six digits for {mobile}.</p>
-            <label htmlFor="rs-otp">One-time code</label>
-            <input
-              key="otp"
-              id="rs-otp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-            />
-            <button className="rs-action" disabled={busy || code.length !== 6}>
-              Verify & continue
-            </button>
-            {sample && (
-              <p className="demo-otp">
-                Local test code <b>{sample}</b>
-              </p>
-            )}
-            <button type="button" disabled={busy || resendAfter > 0} onClick={requestCode}>
-              {resendAfter ? `Resend in ${resendAfter}s` : 'Resend code'}
-            </button>
-          </>
-        ) : (
-          <>
-            <p>
-              {staff ? 'Enter your team’s access code.' : 'Use the private code from hospitality.'}
-            </p>
-            <label htmlFor="rs-code">Access code</label>
-            <input
-              id="rs-code"
-              placeholder="Enter your code"
-              type="password"
-              autoCapitalize="none"
-              autoComplete="current-password"
-              autoCorrect="off"
-              required
-              maxLength={256}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-            <button className="rs-action" disabled={!code.trim() || busy}>
-              {busy ? 'Signing in…' : 'Sign in'}
-            </button>
           </>
         )}
+        <button className="rs-action" disabled={busy || !ready}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </button>
         {!staff && (
-          <>
-            {mart && step !== 'room' && (
-              <button type="button" disabled={busy} onClick={() => switchMethod('room')}>
-                Use room number
-              </button>
-            )}
-            {step !== 'code' && (mart || data.smsAvailable) && (
-              <button type="button" disabled={busy} onClick={() => switchMethod('code')}>
-                Use a private guest code
-              </button>
-            )}
-            {data.smsAvailable && step !== 'mobile' && (
-              <button type="button" disabled={busy} onClick={() => switchMethod('mobile')}>
-                {step === 'verify' ? 'Change mobile number' : 'Use mobile number'}
-              </button>
-            )}
-            <a className="guest-phone" href={hospitality ? 'tel:' + hospitality : desk}>
-              <Phone size={16} />
-              {hospitality ? 'Call hospitality' : 'Hospitality via reception'}
-            </a>
-          </>
+          <a className="guest-phone" href={hospitality ? 'tel:' + hospitality : desk}>
+            <Phone size={16} />
+            {hospitality ? 'Call hospitality' : 'Hospitality via reception'}
+          </a>
         )}
         {staff && data.role === 'guest' && (
           <p>Signing in will replace the guest session in this browser.</p>
@@ -363,23 +268,9 @@ function Login({
         <aside className="rs-example">
           <strong>Local preview</strong>
           <p>Sample guests and orders only</p>
-          {!staff && step === 'mobile' && data.demoMobile && (
-            <button type="button" onClick={() => setMobile(data.demoMobile!)}>
-              Use {data.demoMobile}
-            </button>
-          )}
-          <div>
-            {!staff && (
-              <button disabled={busy} onClick={() => login(demo.guest)}>
-                Try as guest
-              </button>
-            )}
-            {staff && (
-              <button disabled={busy} onClick={() => login(demo.staff)}>
-                Try as staff
-              </button>
-            )}
-          </div>
+          <button disabled={busy} onClick={() => signIn(staff ? demo.staff : demo.guest)}>
+            {staff ? 'Try as staff' : 'Try as guest'}
+          </button>
         </aside>
       )}
     </div>
@@ -407,7 +298,7 @@ export default function Service({
   const { data, busy, error, offline, sync, dismiss } = session
   const shopping = mart && data && data.role !== 'admin'
   const showLogin =
-    !mart && (data?.role === null || (data?.role === 'guest' && (staff || data.roomOnly)))
+    !mart && (data?.role === null || (staff && data?.role === 'guest'))
   useLayoutEffect(() => {
     const el = dialog.current!
     if (!staff) return
@@ -483,13 +374,13 @@ export default function Service({
           )}
         </div>
       )}
-      {showLogin && <Login data={data} busy={busy} send={sync} staff={staff} />}
+      {showLogin && <Login data={data} busy={busy} send={sync} staff={staff} dismiss={dismiss} />}
       {shopping && (
         <Suspense fallback={<div className="rs-empty">Opening MJ Mart…</div>}>
           <GuestShop
             close={close}
             data={data.role === 'guest' ? data : undefined}
-            login={data.role === null && <Login data={data} busy={busy} send={sync} mart />}
+            login={data.role === null && <Login data={data} busy={busy} send={sync} dismiss={dismiss} />}
             dismiss={dismiss}
             busy={busy}
             send={sync}

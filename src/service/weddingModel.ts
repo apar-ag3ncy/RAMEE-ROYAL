@@ -88,8 +88,6 @@ export type WeddingData = {
   announcements?: Announcement[]
 }
 export type WeddingCommand =
-  | { action: 'requestOtp'; mobile: string }
-  | { action: 'verifyOtp'; mobile: string; code: string }
   | { action: 'rsvp'; rsvp: 'yes' | 'no' | 'maybe' }
   | { action: 'request'; request: RequestDetails }
   | {

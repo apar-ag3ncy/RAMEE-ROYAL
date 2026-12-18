@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { CaretRight, landmarkIcons } from '../icons'
-import { isRoomNumber } from './room.mjs'
+import { isRoomNumber, roomNumber } from './room.mjs'
 import {
   categories,
   photos,
   photoUrl,
+  requestTime,
   roomLabel,
   stageLabel,
   type Guest,
@@ -15,7 +16,6 @@ import {
   changed,
   ChangedRecord,
   Empty,
-  focusTitle,
   FormTitle,
   matches,
   Search,
@@ -50,6 +50,7 @@ export default function Admin(props: Props) {
   const Tool = tools[tab]
   const counts: Partial<Record<Tab, number>> = {
     Orders: props.data.orders.filter(active).length,
+    Guests: props.data.guests.filter((g) => g.accessRequests?.length).length,
     Requests: props.data.requests?.filter(requestActive).length,
   }
   return (
@@ -455,49 +456,13 @@ function Products({ data, send, busy }: Props) {
   )
 }
 
-// Never cache an issued sign-in code in local or session storage.
-function Issued({
-  code,
-  name,
-  room,
-  close,
-}: {
-  code: string
-  name: string
-  room: string
-  close: () => void
-}) {
-  const [copyLabel, setCopyLabel] = useState('Copy code')
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopyLabel('Copied')
-    } catch {
-      setCopyLabel('Select the code to copy it')
-    }
-  }
-  return (
-    <div className="desk-issued">
-      <landmarkIcons.rooms size={34} aria-hidden />
-      <h3 tabIndex={-1} ref={focusTitle}>
-        Private guide code
-      </h3>
-      <p>
-        {name} · {roomLabel(room)}
-      </p>
-      <code>{code}</code>
-      <p>Share this code privately for My Stay and the directory. It only appears once.</p>
-      {isRoomNumber(room) && <p>For MJ Mart, the guest code is the room number.</p>}
-      <div className="desk-actions">
-        <button className="desk-light" onClick={copy} aria-live="polite">
-          {copyLabel}
-        </button>
-        <button className="desk-primary" onClick={close}>
-          Done
-        </button>
-      </div>
-    </div>
-  )
+const accessActions = {
+  signOutGuest: [
+    'Sign this guest out on all devices? They can sign in again with their room number.',
+    'Sign out all',
+  ],
+  revoke: ['Sign this guest out and remove them from the shared directory?', 'Yes, revoke'],
+  restore: ['Allow this guest to sign in with their assigned room again?', 'Restore'],
 }
 
 function GuestForm({
@@ -511,8 +476,8 @@ function GuestForm({
   const [room, setRoom] = useState(guest?.room ?? '')
   const assigned = room.trim().replace(/\s+/g, ' ')
   const invalidRoom = !!assigned && !isRoomNumber(assigned)
-  const [code, setCode] = useState('')
-  const [confirm, setConfirm] = useState<'resetCode' | 'revoke' | null>(null)
+  const [confirm, setConfirm] = useState<keyof typeof accessActions | null>(null)
+  const [device, setDevice] = useState<string>()
   const [stayEdited, setStayEdited] = useState(false)
   const modified = stayEdited || name !== guest?.name || room !== guest?.room
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -525,23 +490,20 @@ function GuestForm({
       room: assigned,
       stay: guestStay(new FormData(e.currentTarget)),
     })
-    if (result?.issuedCode) setCode(result.issuedCode)
-    else if (result) close()
+    if (result) close()
   }
   async function updateAccess() {
     if (!guest || !confirm) return
     const result = await send({ action: confirm, id: guest.id })
-    if (result?.issuedCode) setCode(result.issuedCode)
-    else if (result) close()
+    if (result) close()
   }
-  if (code) return <Issued code={code} name={name} room={room} close={close} />
   if (guest && changed(guest, guests)) return <ChangedRecord close={close} />
-  const accessLabel = guest?.active ? 'Reset code' : 'Restore access'
+  const pending = guest?.accessRequests?.find((r) => r.id === device)
   return (
     <>
       <form onSubmit={save} autoComplete="off">
         <FormTitle title={guest ? 'Guest details' : 'Add guest'} close={close} busy={busy} />
-        <fieldset disabled={busy || !!confirm}>
+        <fieldset disabled={busy || !!confirm || !!pending}>
           <label>
             Guest name
             <input required value={name} onChange={(e) => setName(e.target.value)} maxLength={70} />
@@ -560,15 +522,11 @@ function GuestForm({
           <small id="room-guidance" className={invalidRoom ? 'desk-error' : undefined}>
             {invalidRoom
               ? 'Enter a room number such as 204 or Suite 42.'
-              : 'This is the MJ Mart code. Guests sharing a room also enter their registered name.'}
+              : assigned
+                ? `Sign-in number · ${roomNumber(assigned)}. Only shared rooms need a name too.`
+                : 'Assign a room to enable guest sign-in.'}
           </small>
           <GuestDetails guest={guest} onEdit={() => setStayEdited(true)} />
-          {!guest && (
-            <p>
-              Saving creates a private guide code. Guests choose whether to share their room in
-              the directory.
-            </p>
-          )}
           {guest?.listed && (name !== guest.name || room !== guest.room) && (
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}
@@ -582,15 +540,30 @@ function GuestForm({
       {guest && !modified && (
         <div className="desk-access">
           <strong>{guest.active ? 'Guest access' : 'Access revoked'}</strong>
-          {confirm ? (
+          {pending ? (
             <>
               <p>
-                {confirm === 'revoke'
-                  ? 'Sign this guest out and remove them from the shared directory?'
-                  : guest.active
-                    ? 'Sign this guest out and replace their private guide code? The MJ Mart room code stays the same.'
-                    : 'Create a new code so this guest can sign in again?'}
+                Check {guest.name}’s identity in person. Match the request time on the guest’s
+                phone to {requestTime.format(pending.createdAt)} IST before sharing private details.
               </p>
+              <div className="desk-actions">
+                <button className="desk-light" disabled={busy} onClick={() => setDevice(undefined)}>
+                  Go back
+                </button>
+                <button
+                  className="desk-primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await send({ action: 'approveDevice', id: pending.id })) close()
+                  }}
+                >
+                  Confirm approval
+                </button>
+              </div>
+            </>
+          ) : confirm ? (
+            <>
+              <p>{accessActions[confirm][0]}</p>
               <div className="desk-actions">
                 <button className="desk-light" disabled={busy} onClick={() => setConfirm(null)}>
                   Go back
@@ -600,12 +573,24 @@ function GuestForm({
                   disabled={busy}
                   onClick={updateAccess}
                 >
-                  {confirm === 'revoke' ? 'Yes, revoke' : 'Create code'}
+                  {accessActions[confirm][1]}
                 </button>
               </div>
             </>
           ) : (
             <>
+              {guest.accessRequests?.map((req) => (
+                <div className="desk-bar" key={req.id}>
+                  <small>Requested at {requestTime.format(req.createdAt)} IST</small>
+                  <button
+                    className="desk-primary"
+                    disabled={busy}
+                    onClick={() => setDevice(req.id)}
+                  >
+                    Approve device
+                  </button>
+                </div>
+              ))}
               {guest.active && (
                 <p>
                   {guest.listed ? 'Visible in the guest directory.' : 'Hidden from other guests.'}
@@ -615,9 +600,9 @@ function GuestForm({
                 <button
                   disabled={busy}
                   className="desk-light"
-                  onClick={() => setConfirm('resetCode')}
+                  onClick={() => setConfirm(guest.active ? 'signOutGuest' : 'restore')}
                 >
-                  {accessLabel}
+                  {guest.active ? 'Sign out devices' : 'Restore access'}
                 </button>
                 {guest.active && (
                   <button
@@ -664,7 +649,7 @@ function Guests({ data, send, busy }: Props) {
       <Contacts data={data} send={send} busy={busy} />
       <Search label="Find a guest or room" value={query} change={setQuery} />
       {!list.length && (
-        <Empty query={query} message="Add a guest to assign a room and issue a sign-in code." />
+        <Empty query={query} message="Assign a room to let a guest sign in." />
       )}
       {list.map((g) => (
         <button className="desk-guest" key={g.id} disabled={busy} onClick={() => setEdit(g)}>
@@ -672,6 +657,7 @@ function Guests({ data, send, busy }: Props) {
             {g.name}
             <small>
               {roomLabel(g.room)}
+              {!!g.accessRequests?.length && ' · Device approval requested'}
               {g.stay?.wing && ' · ' + g.stay.wing}
             </small>
             {g.stay?.rsvp && (

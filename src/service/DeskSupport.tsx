@@ -33,7 +33,7 @@ export function GuestDetails({ guest, onEdit }: { guest?: Guest; onEdit: () => v
           maxLength={24}
         />
       </label>
-      <small>Verify this number before saving. One-time codes go to this phone.</small>
+      <small>Optional contact number for the guest.</small>
       <label>
         Room on map
         <select aria-label="Room on map" name="roomPlaceId" defaultValue={stay?.roomPlaceId ?? ''}>

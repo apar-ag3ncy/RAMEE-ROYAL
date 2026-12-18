@@ -55,6 +55,11 @@
 .desk-tabs:has(:nth-child(3)) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+@container (min-width: 660px) {
+  .desk-tabs:has(:nth-child(6)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 .desk-tabs button {
   position: relative;
   border-radius: 16px;
@@ -361,29 +366,10 @@
 .desk-access .desk-light {
   background: white;
 }
-.desk-issued {
-  text-align: center;
-  padding: 20px 12px;
-}
-.desk-issued svg {
-  margin: 0 auto 14px;
-}
-.desk-issued h3 {
-  margin-bottom: 7px;
-}
-.desk-issued code {
-  display: block;
-  font-family: var(--body);
-  font-weight: 600;
-  background: var(--navy);
-  color: white;
-  padding: 24px 12px;
-  margin: 20px 0;
-  letter-spacing: 0.05em;
-  font-size: clamp(19px, 6.5cqw, 26px);
-  border-radius: 20px;
-  -webkit-user-select: all;
-  user-select: all;
+.desk-access .desk-bar {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
 }
 .desk h3:focus {
   outline: none;

@@ -1,4 +1,4 @@
-// Production bundle, localhost only, new database per run. No SMS, staff or guest messages leave this process.
+// Production bundle and disposable data. Requests stay on localhost.
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import assert from 'node:assert/strict'
@@ -57,14 +57,35 @@ async function shot(name) {
   await page.evaluate(() => document.fonts.ready)
   const issues = await page
     .locator(
-      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.home-map,.rs-checkout,.shop-recipient',
+      '.guide-page,.guide-card,.rs,.rs-login,.rs-login form,.wedding-dock button,.help-form,' +
+        '.shop-list,.shop-rail,.home-map,.rs-checkout,.shop-recipient,' +
+        '.home-masthead button span,.shop-room span:first-child',
     )
     .evaluateAll((nodes) =>
-      nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
+      nodes
+        .filter((n) => n.scrollWidth > n.clientWidth + 2)
+        .map((n) => n.className || n.textContent),
     )
   assert.deepEqual(issues, [], name)
   if (process.env.SHOTS)
     await page.screenshot({ path: join(process.env.SHOTS, name + '.png'), animations: 'disabled' })
+}
+async function checkWidths(name) {
+  const portrait = page.viewportSize()
+  await shot(name)
+  for (const [width, height] of [
+    [320, 568],
+    [667, 375],
+    [768, 1024],
+    [1366, 768],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await shot(name + '-' + width)
+    const dockBox = await dock.boundingBox()
+    assert.ok(dockBox.x >= 0 && dockBox.x + dockBox.width <= width)
+    assert.ok(dockBox.y + dockBox.height <= height)
+  }
+  await page.setViewportSize(portrait)
 }
 async function refresh() {
   const result = page.waitForResponse(
@@ -83,8 +104,9 @@ async function write(fn) {
   assert.ok(res.ok(), data.error)
   return data
 }
-const other = async (code, actor = 'admin') => {
+const other = async (code, staff = true) => {
   const context = await engine.newContext()
+  let actor = ''
   const send = async (data) => {
     const res = await context.request.fetch(url + 'api/service', {
       method: data ? 'POST' : 'GET',
@@ -93,9 +115,10 @@ const other = async (code, actor = 'admin') => {
     })
     const body = await res.json()
     assert.ok(res.ok(), body.error)
+    actor = body.guest?.id ?? body.role
     return body
   }
-  await send({ action: 'login', code })
+  await send({ action: 'login', code, staff })
   return send
 }
 let usesInter = false
@@ -195,19 +218,41 @@ try {
   await checkHome('day')
   await tap('Guest sign in')
   await page.waitForURL('**/#stay')
-  await tap('Use +12025550104')
+  await label('Room number').fill('204')
   assert.equal(await page.locator('.rs-login img').count(), 0)
+  assert.equal(await page.locator('.rs-login input').count(), 1)
+  assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|mobile|one-time/i)
+  await checkWidths('guest-login')
   await bodyFont('.rs-login input')
-  await write(() => tap('Send code'))
-  await label('One-time code').fill(await page.locator('.demo-otp b').innerText())
-  await write(() => tap('Verify & continue'))
+  const room = await write(() => tap('Sign in'))
+  assert.equal(room.roomOnly, true)
+  assert.equal(room.guest.room, '204')
+  assert.equal(room.guest.name, '')
   await page.locator('.stay-room').waitFor()
   await page.reload()
   await page.locator('.stay-room').waitFor()
+  await checkWidths('stay-room')
   await tab('Home')
   await checkHome('day')
+  await page.locator('.home-masthead button').filter({ hasText: 'Room 204' }).waitFor()
+  await checkWidths('room-home')
+  await tab('MJ Mart')
+  await page.locator('.shop-room').filter({ hasText: 'Room 204' }).waitFor()
+  await checkWidths('room-mart')
+  await tab('Home')
   await tap('Guest directory')
-  const otherGuest = await other('ROYAL-307', 'guest-307')
+  const pending = await write(() => tap('Request access'))
+  assert.equal(pending.guest.id, room.guest.id)
+  assert.deepEqual(pending.directory, [])
+  assert.equal(await page.locator('.guest-rows').count(), 0)
+  const desk = await other('ROYAL-DESK')
+  await desk({ action: 'approveDevice', id: room.deviceId })
+  await refresh()
+  await page.getByRole('switch', { name: 'Show me in the directory' }).waitFor()
+  const otherGuest = await other('307', false)
+  const second = await otherGuest({ action: 'requestAccess' })
+  await desk({ action: 'approveDevice', id: second.deviceId })
+  assert.equal((await otherGuest()).guest.name, 'Kabir Rao')
   const shared = async () => (await otherGuest()).directory.find((p) => p.name === 'Anaya Mehta')
   assert.equal(await shared(), undefined)
   const toggle = async (name) => write(() => page.getByRole('switch', { name }).tap())
@@ -222,7 +267,7 @@ try {
   assert.equal(await shared(), undefined)
   await tap('Groom’s side')
   await label('Search by name or family').fill('Rao')
-  await shot('directory')
+  await checkWidths('directory')
   await tap('Suite 307')
   await page.locator('.detail').waitFor()
   assert.match(await page.locator('.detail').innerText(), /Suite 307/i)
@@ -256,7 +301,7 @@ try {
   await write(() => tap('Send request'))
   await tab('MJ Mart')
   await page.locator('.rs-shop').waitFor()
-  await shot('mart')
+  await checkWidths('mart')
   await bodyFont('.shop-head h2')
   await bodyFont('.rs-product-info h4 button')
   assert.equal(await page.locator('.shop-free,.rs-product-info small').count(), 0)
@@ -382,7 +427,8 @@ try {
   await tab('My Stay')
   await write(() => tap('Sign out'))
   await page.goto(url + '#directory')
-  await label('Registered mobile').waitFor()
+  await label('Room number').waitFor()
+  assert.equal(await page.locator('.rs-login input').count(), 1)
   assert.equal(await page.locator('.guest-rows').count(), 0)
   assert.deepEqual(errors, [])
   console.log('Guest journey passed on ' + engine.browserType().name())
