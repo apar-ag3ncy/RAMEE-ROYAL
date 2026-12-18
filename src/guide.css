@@ -547,11 +547,9 @@
   box-shadow: inset 0 0 0 1px #ffffff45;
 }
 .photo-sheet h2 {
-  font-family: var(--body);
-  line-height: 1.04;
-  font-weight: 680;
-  letter-spacing: -0.043em;
-  font-size: clamp(26px, 8.4cqw, 38px);
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  font-size: clamp(19px, 6.1cqw, 30px);
 }
 .photo-sheet .sheet-content {
   overflow-wrap: anywhere;
@@ -564,10 +562,8 @@
   padding-bottom: 6px;
 }
 .event-details h3 {
-  font-family: var(--body);
-  font-weight: 620;
-  font-size: 17px;
-  letter-spacing: -0.02em;
+  font-size: clamp(14px, 4.15cqw, 17px);
+  letter-spacing: 0;
   margin-top: 4px;
 }
 .event-details p {

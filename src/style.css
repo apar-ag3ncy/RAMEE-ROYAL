@@ -1,6 +1,6 @@
 @font-face {
   font-family: 'Wedding Titles';
-  src: local('BlairMdITC TT Medium'), local('BlairMdITCTTMedium'), url('@title-font');
+  src: url('@title-font'), local('BlairMdITC TT Medium'), local('BlairMdITCTTMedium');
   font-weight: 500;
   font-display: swap;
   /* This Blair release draws a 1 for plus, which changes phone numbers. */

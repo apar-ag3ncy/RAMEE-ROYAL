@@ -2,7 +2,7 @@
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -115,8 +115,12 @@ async function titleFont(selector) {
     .first()
     .evaluate((node) => getComputedStyle(node).fontFamily)
   assert.match(family, /^["']?Wedding Titles/, selector)
-  if (wk || !['woff2', 'ttf'].some((ext) => existsSync('src/fonts/blair-medium.' + ext))) return
-  await page.evaluate(() => document.fonts.ready)
+  const loaded = await page.evaluate(async () => {
+    const faces = await document.fonts.load('500 16px "Wedding Titles"', 'Reception')
+    return faces.some((face) => face.status === 'loaded')
+  })
+  assert.ok(loaded, selector + ' needs the downloadable title face')
+  if (wk) return
   const client = await page.context().newCDPSession(page)
   await client.send('DOM.enable')
   await client.send('CSS.enable')
@@ -128,7 +132,7 @@ async function titleFont(selector) {
     fonts.map((f) => f.familyName),
   )
   assert.ok(
-    fonts.some((f) => /blair/i.test(f.familyName)),
+    fonts.some((f) => f.isCustomFont && f.glyphCount > 0 && /blair/i.test(f.familyName)),
     selector,
   )
   await client.detach()
@@ -150,6 +154,11 @@ try {
   ])
   await shot('home')
   await titleFont('.invitation h1')
+  const fontRequests = preloads.filter((path) =>
+    /\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(path),
+  )
+  // WebKit can revalidate the same preload under Vite preview's no-cache header.
+  assert.equal(new Set(fontRequests).size, 1, 'Load the site font even on a clean deployment')
   await bodyFont('.wedding-dock button')
   await bodyFont('.invitation p')
   page.off('request', track)
@@ -301,7 +310,11 @@ try {
   await shot('home-during-haldi')
   await tab('Events')
   await page.getByText('7:00 PM', { exact: true }).first().waitFor()
+  await titleFont('.programme-title h3')
+  await titleFont('.event[data-event="haldi"] .event-word')
+  await bodyFont('.event-time')
   await tap('Event details for Aina-e-Ishq')
+  await titleFont('.photo-sheet h2')
   await tap('Remind me', page.locator('.event-details'))
   await tap('Close', page.locator('dialog:modal'))
   await planner({

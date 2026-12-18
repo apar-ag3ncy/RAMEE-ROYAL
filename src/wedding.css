@@ -326,10 +326,8 @@
   }
 }
 .programme h3 {
-  font-family: var(--body);
   margin: 0;
-  font-weight: 670;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
 }
 .programme-title {
   display: flex;
@@ -340,11 +338,10 @@
 }
 .programme-title h3,
 .reminder-heading h3 {
-  font-size: clamp(21px, 6.9cqw, 30px);
+  font-size: clamp(15px, 5cqw, 25px);
 }
 .programme-title h3 span {
   color: var(--muted);
-  font-weight: 460;
 }
 .looks-link {
   flex-shrink: 0;
@@ -419,7 +416,7 @@
   letter-spacing: 0.1em;
 }
 .day-heading h3 {
-  font-size: clamp(17px, 5.1cqw, 22px);
+  font-size: clamp(14px, 4.1cqw, 19px);
 }
 /* The photograph clips only the lower edge of the display word. */
 .event {
@@ -526,37 +523,41 @@
 .event-word {
   position: absolute;
   left: 50%;
-  bottom: -0.212em;
+  bottom: -0.23em;
   transform: translateX(-50%);
   display: block;
   width: max-content;
-  font: 650 20cqw/1 var(--body);
-  letter-spacing: -0.036em;
-  padding-right: 0.036em;
+  font: 500 12.6cqw/1 var(--title);
+  letter-spacing: -0.03em;
+  padding-right: 0.03em;
   white-space: nowrap;
   color: white;
 }
-.event-word:is([data-letters='3'], [data-letters='4'], [data-letters='5']) {
-  font-size: 36cqw;
+/* Blair uses wide small caps. Fit the widest word of each length, leaving
+   an inset on both sides so only the lower edge is cropped. */
+.event-word:is([data-letters='3'], [data-letters='4']) {
+  font-size: 25.6cqw;
+}
+.event-word[data-letters='5'] {
+  font-size: 23.4cqw;
 }
 .event-word[data-letters='6'] {
-  font-size: 30.4cqw;
+  font-size: 18.3cqw;
 }
 .event-word[data-letters='7'] {
-  font-size: 25cqw;
+  font-size: 15.6cqw;
 }
 .event-word[data-letters='8'] {
-  font-size: 21cqw;
+  font-size: 13.4cqw;
 }
 .event[data-event='welcome'] .event-word {
-  font-size: 19.5cqw;
+  font-size: 14.8cqw;
 }
 .event[data-event='lunch'] .event-word {
-  font-size: 33cqw;
+  font-size: 21.4cqw;
 }
-.event:is([data-event='sangeet'], [data-event='after-after-party'], [data-event='after-party'])
-  .event-word {
-  bottom: -0.108em;
+.event[data-event='mexican-lunch'] .event-word {
+  font-size: 21.8cqw;
 }
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .event-word {

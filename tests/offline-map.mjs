@@ -28,6 +28,7 @@ try {
     return (await cache.keys()).map((request) => new URL(request.url).pathname)
   })
   assert.ok(saved.includes('/'))
+  assert.ok(saved.some((key) => /^\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(key)))
   assert.ok(saved.includes('/flight/royal-day.webp') && saved.includes('/flight/royal-night.webp'))
   assert.ok(saved.some((key) => key.startsWith('/assets/world.worker-')))
   assert.ok(saved.every((key) => !/^\/(?:api|service|assets\/(?:Walk|Admin|GuestShop)-)/.test(key)))

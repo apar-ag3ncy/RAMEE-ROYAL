@@ -20,7 +20,11 @@ The production files in `dist/` are designed for the root of an HTTPS origin. Th
 
 ## Typography
 
-Guest and staff pages request SF UI Display for body text, captions, controls and forms. Devices without that font use SF Pro Display or the system sans serif. MJ Mart uses this same SF UI Display stack for headings and product names. Other headings, venue names and the compass keep BlairMdITC TT Medium. Vite looks for `src/fonts/blair-medium.woff2` first and `src/fonts/blair-medium.ttf` second. Both files stay outside Git. Supply a web-licensed file to the build environment before publishing. Without it, devices need a locally installed copy to display Blair. System glyphs handle unsupported characters, including the rupee sign, and the plus sign because this release draws it like a 1.
+The site serves BlairMdITC TT Medium for titles, itinerary covers, venue names and the compass. Body copy, controls, navigation and the entire MJ Mart interface use SF UI Display, with SF Pro Display and the system sans serif as fallbacks. System glyphs handle missing characters and the plus sign, which this Blair release draws like a 1.
+
+Vercel supplies the WOFF2 as base64 in `BLAIR_MEDIUM_WOFF2_BASE64` for production and preview. Vite builds a public, versioned font file, preloads it once and includes it in the offline map. Production builds on Vercel fail if Blair is missing. To replace the asset, use a web-licensed Blair Medium WOFF2, update the build variable and redeploy. Keep the source file and encoded value out of Git.
+
+For local development and browser tests, supply the same environment variable to the build or place `blair-medium.woff2` or `blair-medium.ttf` in `src/fonts/`. A local checkout without a file can use a system font, but the guest and offline font checks require a downloadable font.
 
 ## Test a walk from another city
 
