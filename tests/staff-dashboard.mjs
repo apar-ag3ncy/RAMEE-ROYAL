@@ -62,14 +62,25 @@ const expected = {
 const role = async (team, width = 320) => {
   if (page) await page.close()
   page = await engine.newPage({
-    viewport: { width, height: 720 },
+    viewport: { width, height: team === 'desk' ? 568 : 720 },
     isMobile: true,
     hasTouch: true,
     timezoneId: 'Asia/Kolkata',
   })
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(12000)
-  await page.goto(base + '#admin')
+  if (team === 'desk') {
+    await page.goto(base)
+    const entry = page.getByRole('button', { name: 'Admin sign in', exact: true })
+    await entry.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const box = await entry.boundingBox()
+    const dock = await page.locator('.wedding-dock').boundingBox()
+    assert.ok(box.height >= 43.9 && box.y + box.height <= dock.y, 'Admin sign-in clears the dock')
+    await tap('Admin sign in')
+    await page.waitForURL('**/#admin')
+    await page.setViewportSize({ width, height: 720 })
+  } else await page.goto(base + '#admin')
   await fill('Access code', 'ROYAL-' + team.toUpperCase())
   const body = await save('Sign in')
   await page.locator('.desk-scroll').waitFor()
@@ -85,6 +96,12 @@ const role = async (team, width = 320) => {
     .locator('.desk-tabs button')
     .evaluateAll((nodes) => nodes.map((node) => node.firstChild.textContent))
   assert.deepEqual(tabs, expected[team])
+  if (team === 'desk') {
+    await tap('Close')
+    await page.waitForURL('**/#home')
+    await tap('Admin dashboard')
+    await page.locator('.desk-scroll').waitFor()
+  }
   if (team !== 'desk') assert.ok(body.requests.every((r) => r.team === team))
   if (team === 'planner')
     await page.getByText('Fiesta de Haldi', { exact: false }).first().waitFor()

@@ -218,16 +218,22 @@
   background: #e9eff8;
 }
 .guide-home {
+  display: flex;
+  flex-direction: column;
   background:
     radial-gradient(ellipse 96% 19% at 0 81%, #d7e3f470, transparent),
     linear-gradient(white 64%, #e9eff8);
   padding-block: 0 18px;
 }
+/* Let the masthead give up space before any controls reach the dock. */
+.guide-home > :not(.home-masthead) {
+  flex: none;
+}
 .home-masthead {
   margin-inline: calc(-1 * var(--space));
   padding: max(24px, calc(env(safe-area-inset-top) + 12px)) calc(var(--space) + 4px) 0;
   color: white;
-  min-height: clamp(246px, min(46dvh, 94dvh - 77cqw - 86px), 460px);
+  flex-basis: clamp(246px, min(46dvh, 94dvh - 77cqw - 86px), 460px);
   display: grid;
   grid-template-rows: auto 1fr;
   background:
@@ -415,6 +421,20 @@
   border: 1px solid #ffffffcf;
   background: linear-gradient(140deg, #fff, #d6e3f4);
 }
+.guide-home .home-admin {
+  display: flex;
+  width: fit-content;
+  margin: clamp(6px, 1.5dvh, 16px) auto 0;
+  padding-inline: 16px;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 510;
+  border-radius: 24px;
+}
+.home-admin:active {
+  background: var(--pearl);
+}
 
 .updates {
   margin: 6px 0 15px;
@@ -453,7 +473,7 @@
     margin-top: 8px;
   }
   .home-masthead {
-    min-height: clamp(215px, min(44dvh, 100dvh - 78cqw - 91px), 320px);
+    flex-basis: clamp(215px, min(44dvh, 100dvh - 78cqw - 91px), 320px);
     padding-top: max(14px, env(safe-area-inset-top));
   }
   .quick-links {

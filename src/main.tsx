@@ -494,7 +494,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         ) : (
           <>
             {(page === 'home' || page === 'invite') && (
-              <Home guest={guest} go={go} night={night} now={events.now} />
+              <Home
+                guest={guest}
+                staff={session.data?.role === 'admin'}
+                go={go}
+                night={night}
+                now={events.now}
+              />
             )}
             {guest && page === 'directory' && (
               <div className="guide-page directory-page">
