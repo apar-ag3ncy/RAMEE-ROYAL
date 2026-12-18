@@ -17,7 +17,7 @@ try {
     for (const s of [192, 512]) {
       await page.setViewportSize({ width: s, height: s })
       await page.setContent(
-        '<meta name="viewport" content="width=device-width"><body style="margin:0;display:grid;place-items:center;background:#08244c;"><div style="width:100%">' +
+        '<meta name="viewport" content="width=device-width"><body style="margin:0;display:grid;place-items:center;background:#153258;"><div style="width:100%">' +
           readFileSync('public/navigation.svg', 'utf-8') +
           '</div>',
       )

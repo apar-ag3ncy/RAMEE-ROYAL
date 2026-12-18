@@ -13,19 +13,18 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   font-optical-sizing: auto;
-  color: #faf8f1;
-  background: #11191a;
-  --gold: #eed1a1;
+  color: #fff;
+  background: var(--navy);
   --location: #177bf1;
   --halo: #76c0ff;
-  --accent: #f1d7ad;
-  --text: #fffaf2;
-  --paper: #171e20;
-  --muted: #c3c6c4;
-  --line: #e3e9e722;
+  --accent: #fff;
+  --text: #fff;
+  --paper: var(--navy);
+  --muted: #d1e5ff;
+  --line: #ffffff26;
   --soft: #ffffff10;
   --spring: cubic-bezier(0.22, 0.8, 0.26, 1);
-  --pane: #181f20;
+  --pane: var(--navy);
   --glow: #ffffff14;
   --seam: #ffffff35;
   --gutter: 18px;
@@ -74,7 +73,7 @@ a {
 }
 button:active,
 a:active {
-  transform: scale(0.93);
+  transform: scale(0.97);
   transition-duration: 0.09s;
 }
 button:focus-visible,
@@ -139,7 +138,7 @@ small {
   place-items: center;
   isolation: isolate;
   position: relative;
-  background: #082625;
+  background: var(--navy);
 }
 .opening,
 .scene.day {
@@ -157,7 +156,7 @@ small {
   position: relative;
   isolation: isolate;
   max-width: 620px;
-  background: #162d25;
+  background: var(--navy);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -169,7 +168,7 @@ small {
     border-radius: 34px;
     box-shadow:
       0 30px 80px #0009,
-      0 0 0 1px #ffefd949;
+      0 0 0 1px #ffffff49;
   }
 }
 @media (max-height: 600px) and (orientation: landscape) {
@@ -241,7 +240,7 @@ small {
 .pin::after {
   position: absolute;
   content: '';
-  background: #fff3d9;
+  background: #fff;
   box-shadow: 0 1px 5px #061015c7;
 }
 .pin::before {
@@ -253,7 +252,7 @@ small {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  outline: 1px solid #fff0d7a3;
+  outline: 1px solid #ffffffa3;
   outline-offset: 2px;
 }
 .pin-label {
@@ -267,11 +266,11 @@ small {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #fffdf7;
-  background: rgb(15 23 24 / 82%);
+  color: #fff;
+  background: #153258ed;
   padding: 0 9px;
   height: 29px;
-  border: 1px solid #fff6e437;
+  border: 1px solid #ffffff37;
   border-radius: 8px;
   box-shadow: 0 2px 9px #08141642;
   transition: background-color 0.18s;
@@ -280,19 +279,6 @@ small {
   content: '';
   position: absolute;
   inset: -7px 0;
-}
-.pin-label svg {
-  color: var(--gold);
-}
-.pin:active .pin-label,
-.focus-pin .pin-label {
-  color: #192324;
-  background: #fff3dc;
-  border-color: #fff7eb;
-}
-.pin:active .pin-label svg,
-.focus-pin .pin-label svg {
-  color: #594728;
 }
 .you {
   z-index: 1;
@@ -373,14 +359,14 @@ small {
 .glass,
 .locate {
   border-radius: 40px;
-  border: 1px solid #fff4de42;
+  border: 1px solid #ffffff42;
   box-shadow:
     inset 0 1px 1px #ffffff15,
     0 4px 18px #030c0e33;
 }
 .glass {
-  color: #fffaf1;
-  background: rgb(15 23 25 / 77%);
+  color: #fff;
+  background: #153258db;
   -webkit-backdrop-filter: blur(21px) saturate(0.76);
   backdrop-filter: blur(21px) saturate(0.76);
 }
@@ -443,8 +429,8 @@ small {
   opacity: 0.28;
 }
 .locate.round {
-  background: #fcf2de;
-  color: #131f21;
+  background: #fff;
+  color: var(--navy);
   height: 55px;
   width: 55px;
 }
@@ -475,14 +461,14 @@ small {
   transform: translateX(-50%);
   padding: 13px 18px;
   border-radius: 22px;
-  background: #1d2027;
-  color: #fffbec;
+  background: var(--navy);
+  color: #fff;
   font-size: 13px;
   font-weight: 570;
   text-align: center;
   width: max-content;
   max-width: 90%;
-  box-shadow: 0 2px 24px #02221d4a;
+  box-shadow: 0 2px 24px #1532584a;
   border: 1px solid #fff3;
   pointer-events: none;
   z-index: 4;
@@ -747,7 +733,7 @@ dialog::backdrop {
   color: var(--muted);
 }
 .like[aria-pressed='true'] {
-  color: var(--gold);
+  color: var(--navy);
 }
 .empty {
   text-align: center;
@@ -870,14 +856,14 @@ dialog::backdrop {
 }
 
 .app.routing {
-  background: #141720;
+  background: var(--navy);
 }
 .routing .shade {
-  background: linear-gradient(#1017269e, transparent 15%, transparent 65%, #141720 81%);
+  background: linear-gradient(#1017269e, transparent 15%, transparent 65%, var(--navy) 81%);
 }
 @media (max-height: 700px) {
   .routing .shade {
-    background: linear-gradient(#1017269e, transparent 17%, transparent 53%, #141720 74%);
+    background: linear-gradient(#1017269e, transparent 17%, transparent 53%, var(--navy) 74%);
   }
   .routing .detail {
     padding-block: 13px;
@@ -961,7 +947,7 @@ dialog {
   display: none;
 }
 .model {
-  background: #203634 var(--art) center / cover;
+  background: var(--navy) var(--art) center / cover;
 }
 .model .ground,
 .model .world {

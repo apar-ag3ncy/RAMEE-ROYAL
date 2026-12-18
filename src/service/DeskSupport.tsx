@@ -92,7 +92,7 @@ export function GuestDetails({ guest, onEdit }: { guest?: Guest; onEdit: () => v
               rows={2}
               maxLength={160}
               defaultValue={stay?.intro}
-              placeholder="Mahima’s college roommate"
+              placeholder="College roommate"
             />
           </label>
           <small>Guests choose what to share in the directory.</small>

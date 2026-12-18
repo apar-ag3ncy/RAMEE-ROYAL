@@ -4,7 +4,6 @@ import {
   categories,
   photos,
   photoUrl,
-  priceLabel,
   roomLabel,
   stageLabel,
   type Guest,
@@ -141,30 +140,20 @@ function Ticket({ order, send, busy }: TicketProps) {
         {order.name}
         {order.destination !== roomLabel(order.room) && ' · ' + roomLabel(order.room)}
       </p>
-      {(order.scheduledFor || order.priority) && (
+      {order.scheduledFor && (
         <div className="desk-request">
-          {order.priority && <strong>Priority requested</strong>}
-          {order.scheduledFor && (
-            <time dateTime={new Date(order.scheduledFor).toISOString()}>
-              Requested for {time.format(order.scheduledFor)} IST
-            </time>
-          )}
+          <time dateTime={new Date(order.scheduledFor).toISOString()}>
+            Requested for {time.format(order.scheduledFor)} IST
+          </time>
         </div>
       )}
       <ul>
         {order.items.map((item) => (
           <li className="desk-row" key={item.id}>
-            <span>
-              {item.quantity} × {item.name}
-            </span>
-            <span>{item.price ? priceLabel(item.price * item.quantity) : 'Included'}</span>
+            {item.quantity} × {item.name}
           </li>
         ))}
       </ul>
-      <div className="desk-row">
-        <span>Total</span>
-        <strong>{priceLabel(order.total)}</strong>
-      </div>
       {order.note && <p className="desk-message">{order.note}</p>}
       {next ? (
         <Assignment key={order.assignee} order={order} send={send} busy={busy} />
@@ -216,8 +205,6 @@ function Orders({ data, send, busy }: Props) {
   const [history, setHistory] = useState(false)
   const [query, setQuery] = useState('')
   const show = data.orders.filter((o) => active(o) !== history)
-  const now = Date.now()
-  const urgent = (order: Order) => Number(!!order.priority && (order.scheduledFor ?? 0) <= now)
   const tickets = show
     .filter((o) =>
       matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination, o.assignee ?? ''),
@@ -225,8 +212,7 @@ function Orders({ data, send, busy }: Props) {
     .sort((a, b) =>
       history
         ? (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)
-        : urgent(b) - urgent(a) ||
-          (a.scheduledFor ?? a.createdAt) - (b.scheduledFor ?? b.createdAt),
+        : (a.scheduledFor ?? a.createdAt) - (b.scheduledFor ?? b.createdAt),
     )
   return (
     <>
@@ -370,7 +356,6 @@ function ProductForm({
             ))}
           </select>
         </label>
-        <small>All items and delivery are complimentary.</small>
         <label>
           Description
           <textarea
@@ -452,9 +437,7 @@ function Products({ data, send, busy }: Props) {
             <span>
               {p.name}
               <CaretRight size={13} aria-hidden />
-              <small>
-                {p.category} · {priceLabel(p.price)}
-              </small>
+              <small>{p.category}</small>
             </span>
           </button>
           <Availability

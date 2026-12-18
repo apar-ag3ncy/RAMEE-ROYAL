@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useLayoutEffect } from 'react'
-import { Clock, UsersThree, Rotate, CaretRight } from '../icons'
+import { Clock, UsersThree, Rotate, Profile } from '../icons'
 import { categories, type Product, type Order } from './model'
-import { Photo, Heart, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
+import { Photo, AddItem, SaveItem, Sheet, type CartActions } from './ShopControls'
 
 const stickers = {
   kurkure: 'For your midnight cravings.',
@@ -43,6 +43,17 @@ function Sticker({ item }: { item: Product }) {
   )
 }
 
+function Categories() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden>
+      <rect x="2" y="2" width="8.5" height="8.5" rx="2.5" />
+      <rect x="13.5" y="2" width="8.5" height="8.5" rx="2.5" />
+      <rect x="2" y="13.5" width="8.5" height="8.5" rx="2.5" />
+      <rect x="13.5" y="13.5" width="8.5" height="8.5" rx="2.5" />
+    </svg>
+  )
+}
+
 const filters = ['All Items', ...categories] as const
 export type Filter = (typeof filters)[number]
 type Props = {
@@ -56,10 +67,9 @@ type Props = {
   saved: string[]
   toggle: (id: string) => void
   term: string
-  room: string
-  changeAddress: () => void
+  signedIn: boolean
   open: (tab: 'Cart' | 'Orders' | 'Directory' | 'Buy Again') => void
-  logout: () => void
+  account: () => void
   busy: boolean
   reset: () => void
   scrollY: { current: number }
@@ -76,10 +86,9 @@ export default function ShopMenu({
   saved,
   toggle,
   term,
-  room,
-  changeAddress,
+  signedIn,
   open,
-  logout,
+  account,
   busy,
   reset,
   scrollY,
@@ -114,8 +123,6 @@ export default function ShopMenu({
   useEffect(() => {
     if (!product && selected) setSelected(undefined)
   }, [selected, product])
-  const { count, lines } = cart
-  const inCart = product && lines.some((l) => l.id === product.id)
   return (
     <>
       <div className="shop-browser">
@@ -127,35 +134,42 @@ export default function ShopMenu({
             if (!cover && name !== 'All Items' && name !== filter) return null
             return (
               <button key={name} aria-pressed={filter === name} onClick={() => select(name)}>
-                <span>{name === 'All Items' ? <Heart filled /> : <Photo product={cover} />}</span>
+                <span>{name === 'All Items' ? <Categories /> : <Photo product={cover} />}</span>
                 {name}
               </button>
             )
           })}
-          {!buyAgain && (
-            <button onClick={() => open('Buy Again')}>
-              <span>
-                <Rotate size={24} aria-hidden />
-              </span>
-              Buy Again
-            </button>
+          {signedIn && (
+            <>
+              {!buyAgain && (
+                <button onClick={() => open('Buy Again')}>
+                  <span>
+                    <Rotate size={24} aria-hidden />
+                  </span>
+                  Buy Again
+                </button>
+              )}
+              <hr />
+              <button onClick={() => open('Orders')} aria-label="Orders">
+                <span>
+                  <Clock size={22} aria-hidden />
+                  {!!active && <b>{active}</b>}
+                </span>
+                Orders
+              </button>
+              <button onClick={() => open('Directory')}>
+                <span>
+                  <UsersThree size={23} aria-hidden />
+                </span>
+                Directory
+              </button>
+            </>
           )}
-          <hr />
-          <button onClick={() => open('Orders')} aria-label="Orders">
+          <button className="shop-account" onClick={account} disabled={busy}>
             <span>
-              <Clock size={22} aria-hidden />
-              {!!active && <b>{active}</b>}
+              <Profile size={22} aria-hidden />
             </span>
-            Orders
-          </button>
-          <button onClick={() => open('Directory')}>
-            <span>
-              <UsersThree size={23} aria-hidden />
-            </span>
-            Directory
-          </button>
-          <button className="shop-exit" onClick={logout} disabled={busy}>
-            Sign out
+            {signedIn ? 'Sign out' : 'Sign in'}
           </button>
         </nav>
         <div
@@ -181,19 +195,14 @@ export default function ShopMenu({
                     saved={saved.includes(item.id)}
                     toggle={() => toggle(item.id)}
                   />
-                  <Quantity item={item} cart={cart} />
+                  <AddItem item={item} cart={cart} />
                 </div>
                 <div className="rs-product-info">
-                  <strong className="shop-free">FREE</strong>
                   <h4>
                     <button onClick={() => setSelected(item.id)}>{item.name}</button>
                   </h4>
                   <p>{item.description}</p>
                   <Sticker item={item} />
-                  <small>
-                    <Clock size={13} aria-hidden />
-                    Free delivery
-                  </small>
                 </div>
               </article>
             ))}
@@ -212,33 +221,6 @@ export default function ShopMenu({
           )}
         </div>
       </div>
-      <footer className={'shop-dock' + (count ? ' has-items' : '')}>
-        {count ? (
-          <button className="shop-cta" onClick={() => open('Cart')}>
-            <span className="shop-stack">
-              {lines.slice(0, 3).map((line) => (
-                <span key={line.id}>
-                  <Photo product={products.find((p) => p.id === line.id)} />
-                </span>
-              ))}
-            </span>
-            <span>
-              {count === 25 ? '25 item limit' : count === 1 ? '1 item' : count + ' items'} · Free
-            </span>
-            <b>
-              View cart <CaretRight size={16} aria-hidden />
-            </b>
-          </button>
-        ) : (
-          <div>
-            <div>
-              <b>Free delivery</b>
-              <span>{room}</span>
-            </div>
-            <button onClick={changeAddress}>Change</button>
-          </div>
-        )}
-      </footer>
       {product && (
         <Sheet title={product.name} close={() => setSelected(undefined)}>
           <div className="shop-detail">
@@ -249,25 +231,10 @@ export default function ShopMenu({
                 saved={saved.includes(product.id)}
                 toggle={() => toggle(product.id)}
               />
+              <AddItem item={product} cart={cart} close={() => setSelected(undefined)} />
             </div>
-            <Sticker item={product} />
             <p>{product.description}</p>
-            <div>
-              <strong className="shop-free">FREE</strong>
-              {inCart && <Quantity item={product} cart={cart} />}
-            </div>
-            <button
-              className="shop-cta"
-              disabled={!inCart && count >= 25}
-              onClick={() => {
-                if (!inCart)
-                  cart.update({ id: product.id, name: product.name, price: 0, quantity: 1 })
-                setSelected(undefined)
-                if (inCart) open('Cart')
-              }}
-            >
-              {inCart ? 'View cart' : count >= 25 ? 'Cart full' : 'Add to cart'}
-            </button>
+            <Sticker item={product} />
           </div>
         </Sheet>
       )}

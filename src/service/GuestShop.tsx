@@ -1,8 +1,8 @@
-import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
 import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
-import { Heart, type Line } from './ShopControls'
+import { CartIcon, Heart, type Line } from './ShopControls'
 import ShopMenu, { type Filter } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
 import { Cart, AddressSheet, defaults, labelFor, deliverTo, type Address } from './Cart'
@@ -11,7 +11,9 @@ import './shop.css'
 type Tab = 'Menu' | 'Orders' | 'Directory' | 'Cart' | 'Favourites' | 'Buy Again'
 type Basket = { key: string; lines: Line[] }
 type Props = {
-  data: GuestSnapshot
+  data?: GuestSnapshot
+  login: ReactNode
+  dismiss: () => void
   send: Send
   busy: boolean
   refresh: () => void
@@ -50,7 +52,9 @@ function readBasket(key: string): Basket {
 }
 function readFavourites(key: string): string[] {
   try {
-    const ids = JSON.parse(localStorage.getItem(key) || '[]')
+    const ids = JSON.parse(
+      (key === publicFavourites ? sessionStorage : localStorage).getItem(key) || '[]',
+    )
     if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) return ids
   } catch {
     /* Storage may be disabled. */
@@ -58,34 +62,172 @@ function readFavourites(key: string): string[] {
   return []
 }
 
-export default function GuestShop({
+type Catalog = Pick<GuestSnapshot, 'products' | 'settings'>
+type Draft = {
+  basket: Basket
+  saved: string[]
+  options: typeof defaults
+  checkout: boolean
+}
+
+const publicBasket = 'royal.basket.public'
+const publicFavourites = 'royal.favourites.public'
+
+// Use a separate, cookie-free read. Never reuse a previous guest's snapshot on sign-out.
+function useCatalog(enabled: boolean) {
+  const [catalog, setCatalog] = useState<Catalog>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!enabled) {
+      setCatalog(undefined)
+      setFailed(false)
+      return
+    }
+    let active: AbortController | undefined
+    const load = async () => {
+      if (active || document.hidden) return
+      const controller = new AbortController()
+      active = controller
+      const timeout = setTimeout(() => controller.abort(), 15000)
+      try {
+        const res = await fetch('/api/service?catalog=1', {
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        if (!res.ok) throw new Error()
+        const menu: Catalog = await res.json()
+        if (!Array.isArray(menu.products)) throw new Error()
+        if (active === controller) {
+          setCatalog(menu)
+          setFailed(false)
+        }
+      } catch {
+        if (active === controller) setFailed(true)
+      } finally {
+        clearTimeout(timeout)
+        active = undefined
+      }
+    }
+    void load()
+    const timer = setInterval(load, 30000)
+    document.addEventListener('visibilitychange', load)
+    window.addEventListener('online', load)
+    return () => {
+      active?.abort()
+      active = undefined
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', load)
+      window.removeEventListener('online', load)
+    }
+  }, [enabled, attempt])
+  return {
+    catalog,
+    failed,
+    retry: () => {
+      setFailed(false)
+      setAttempt((n) => n + 1)
+    },
+  }
+}
+
+export default function GuestShop(props: Props) {
+  const { data, close } = props
+  const { catalog, failed, retry } = useCatalog(!data)
+  const [draft, setDraft] = useState<Draft>()
+  const guestId = data?.guest.id
+
+  // Only an explicit in-shop sign-in carries a draft across the account boundary.
+  useEffect(() => {
+    if (!guestId || !draft) return
+    setDraft(undefined)
+    try {
+      sessionStorage.removeItem(publicBasket)
+      sessionStorage.removeItem(publicFavourites)
+    } catch {
+      // The handoff also works without storage.
+    }
+  }, [guestId, draft])
+
+  const menu = data ?? catalog
+  if (!menu)
+    return (
+      <>
+        <header className="shop-head">
+          <button className="shop-back" aria-label="Close MJ Mart" onClick={close}>
+            <CaretRight size={20} aria-hidden />
+          </button>
+          <h2 id="rs-title">MJ Mart</h2>
+        </header>
+        <div className="rs-empty" role="status">
+          {failed ? (
+            <>
+              Couldn’t load the menu.<button onClick={retry}>Retry</button>
+            </>
+          ) : (
+            'Opening MJ Mart…'
+          )}
+        </div>
+      </>
+    )
+  return (
+    <>
+      {failed && !data && (
+        <div className="rs-alert" role="status">
+          Menu updates paused.<button onClick={retry}>Retry</button>
+        </div>
+      )}
+      <Storefront
+        key={guestId ?? 'public'}
+        {...props}
+        menu={menu}
+        draft={draft}
+        setDraft={setDraft}
+      />
+    </>
+  )
+}
+
+function Storefront({
   data,
+  menu,
+  login,
+  dismiss,
+  draft,
+  setDraft,
   send,
   busy,
   refresh,
   close,
   directory,
   wrongRoom,
-}: Props) {
-  const { guest, products, orders } = data
+}: Props & { menu: Catalog; draft?: Draft; setDraft: (draft?: Draft) => void }) {
+  const guest = data?.guest
+  const orders = data?.orders ?? []
+  const products = menu.products
+  const signingIn = !guest && !!draft
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const tick = window.setInterval(() => setNow(Date.now()), 15000)
     return () => clearInterval(tick)
   }, [])
-  const hours = martHours(data.settings, now)
-  const storageKey = 'royal.basket.' + guest.id
-  const favouritesKey = 'royal.favourites.' + guest.id
-  const [saved, setSaved] = useState(() => readFavourites(favouritesKey))
-  const [basket, setBasket] = useState(() => readBasket(storageKey))
-  const [tab, setTab] = useState<Tab>('Menu')
+  const hours = martHours(menu.settings, now)
+  const storageKey = guest ? 'royal.basket.' + guest.id : publicBasket
+  const favouritesKey = guest ? 'royal.favourites.' + guest.id : publicFavourites
+  const [saved, setSaved] = useState(() => [
+    ...new Set([...readFavourites(favouritesKey), ...(draft?.saved ?? [])]),
+  ])
+  const [basket, setBasket] = useState(() =>
+    draft?.basket.lines.length ? draft.basket : readBasket(storageKey),
+  )
+  const [tab, setTab] = useState<Tab>(draft?.checkout ? 'Cart' : 'Menu')
   const [returnTo, setReturnTo] = useState<'Cart' | 'Menu'>('Menu')
   const [filter, setFilter] = useState<Filter>('All Items')
   const [term, setTerm] = useState('')
   const [searching, setSearching] = useState(false)
-  const [options, setOptions] = useState(defaults)
-  const deliveryClosed = martHours(data.settings, options.scheduledFor ?? now).closed
-  const [address, setAddress] = useState<Address>()
+  const [options, setOptions] = useState(draft?.options ?? defaults)
+  const deliveryClosed = martHours(menu.settings, options.scheduledFor ?? now).closed
   const [chooseAddress, setChooseAddress] = useState(false)
   const [confirmed, setConfirmed] = useState('')
   const scrollY = useRef(0)
@@ -94,10 +236,13 @@ export default function GuestShop({
   const browsing = tab === 'Menu' || favourites || tab === 'Buy Again'
   const initialAddress = {
     venue: 'room',
-    room: guest.room,
+    room: guest?.room ?? '',
     detail: '',
   }
-  const roomChanged = !!address && address.room !== guest.room
+  const [address, setAddress] = useState<Address | undefined>(
+    draft?.checkout ? initialAddress : undefined,
+  )
+  const roomChanged = !!address && address.room !== guest?.room
   const current = address || initialAddress
   const { lines } = basket
   const count = lines.reduce((n, l) => n + l.quantity, 0)
@@ -112,7 +257,8 @@ export default function GuestShop({
   }, [basket, storageKey, lines])
   useEffect(() => {
     try {
-      localStorage.setItem(favouritesKey, JSON.stringify(saved))
+      const storage = favouritesKey === publicFavourites ? sessionStorage : localStorage
+      storage.setItem(favouritesKey, JSON.stringify(saved))
     } catch {
       /* In-memory favourites remain usable. */
     }
@@ -126,7 +272,7 @@ export default function GuestShop({
   }
   function go(next: Tab) {
     if (next === 'Directory') return directory()
-    if (next === 'Cart' && !address) setAddress(initialAddress)
+    if (guest && next === 'Cart' && !address) setAddress(initialAddress)
     if (next === 'Favourites' || next === 'Buy Again') {
       setReturnTo(tab === 'Cart' ? 'Cart' : 'Menu')
       reset()
@@ -134,8 +280,16 @@ export default function GuestShop({
     setConfirmed('')
     setTab(next)
   }
+  function signIn() {
+    setDraft({ basket, saved, options, checkout: tab === 'Cart' })
+  }
   function back() {
     if (busy) return
+    if (signingIn) {
+      setDraft(undefined)
+      dismiss()
+      return
+    }
     if (browsing && searching) {
       setSearching(false)
       setTerm('')
@@ -147,9 +301,9 @@ export default function GuestShop({
     else go('Menu')
   }
   useLayoutEffect(() => {
-    if (searching && browsing) head.current?.querySelector('input')?.focus()
+    if (!signingIn && searching && browsing) head.current?.querySelector('input')?.focus()
     else head.current?.querySelector('h2')?.focus({ preventScroll: true })
-  }, [tab, searching, browsing])
+  }, [tab, searching, browsing, signingIn])
   useEffect(() => {
     const dialog = head.current?.closest('dialog')
     const cancel = (e: Event) => {
@@ -179,7 +333,7 @@ export default function GuestShop({
   const cart = { lines, count, update }
   async function place() {
     if (
-      !guest.room ||
+      !guest?.room ||
       deliveryClosed ||
       !count ||
       busy ||
@@ -207,10 +361,30 @@ export default function GuestShop({
     go('Orders')
     setConfirmed(result.orderId)
   }
+  if (signingIn)
+    return (
+      <>
+        <header ref={head} className="shop-head">
+          <button
+            className="shop-back"
+            disabled={busy}
+            onClick={back}
+            aria-label={draft.checkout ? 'Back to cart' : 'Back to menu'}
+          >
+            <CaretRight size={20} aria-hidden />
+          </button>
+          <h2 id="rs-title" tabIndex={-1}>
+            {draft.checkout ? 'Checkout' : 'MJ Mart'}
+          </h2>
+        </header>
+        {login}
+      </>
+    )
+
   const title = tab === 'Menu' ? 'MJ Mart' : tab
   return (
     <div className="rs-shop">
-      <header ref={head} className={'shop-head' + (tab === 'Cart' ? ' cart-head' : '')}>
+      <header ref={head} className="shop-head">
         <button
           className="shop-back"
           disabled={busy}
@@ -225,9 +399,17 @@ export default function GuestShop({
         >
           <CaretRight size={20} aria-hidden />
         </button>
-        <h2 id="rs-title" tabIndex={-1} className={browsing && searching ? 'shop-sr' : ''}>
-          {title}
-        </h2>
+        <div className={browsing && searching ? 'shop-sr' : 'shop-heading'}>
+          <h2 id="rs-title" tabIndex={-1}>
+            {title}
+          </h2>
+          {browsing && !searching && guest && (
+            <button className="shop-room" onClick={() => setChooseAddress(true)}>
+              <span>{roomChanged ? roomLabel(guest.room) : labelFor(current)}</span>
+              <CaretRight size={13} aria-hidden />
+            </button>
+          )}
+        </div>
         {browsing && searching ? (
           <>
             <input
@@ -280,11 +462,11 @@ export default function GuestShop({
             )}
           </>
         )}
+        {browsing && <CartIcon count={count} open={() => go('Cart')} />}
       </header>
-      {(browsing || tab === 'Cart') && (
+      {(browsing || tab === 'Cart') && (hours.closed || count >= 25) && (
         <div className="mart-hours" role="status">
-          <span>{hours.label}</span>
-          <span>10 per item · 25 total</span>
+          {hours.closed ? hours.label : 'Cart limit reached · 25 items'}
         </div>
       )}
       {browsing && (
@@ -306,10 +488,9 @@ export default function GuestShop({
             setSaved((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]))
           }
           term={term}
-          room={roomChanged ? roomLabel(guest.room) : labelFor(current)}
-          changeAddress={() => setChooseAddress(true)}
+          signedIn={!!guest}
           open={go}
-          logout={() => send({ action: 'logout' })}
+          account={guest ? () => send({ action: 'logout' }) : signIn}
           busy={busy}
           reset={reset}
           scrollY={scrollY}
@@ -318,6 +499,7 @@ export default function GuestShop({
       {tab === 'Cart' && (
         <Cart
           closed={deliveryClosed}
+          signIn={guest ? undefined : signIn}
           wrongRoom={wrongRoom}
           cart={cart}
           products={products}
@@ -353,7 +535,7 @@ export default function GuestShop({
           ))}
         </div>
       )}
-      {chooseAddress && (
+      {guest && chooseAddress && (
         <AddressSheet
           guest={guest}
           initial={current}

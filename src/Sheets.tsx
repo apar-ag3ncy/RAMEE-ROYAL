@@ -20,12 +20,14 @@ export function Sheet({
   children,
   close,
   toast,
+  cover,
   wedding,
 }: {
   title: string
   children: ReactNode
   close: () => void
   toast: string
+  cover?: string
   wedding?: { reminders: ReactNode; sections: ReactNode }
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -61,7 +63,7 @@ export function Sheet({
         if (e.target === e.currentTarget) close()
       }}
     >
-      <div className="sheet">
+      <div className={cover ? 'sheet photo-sheet' : 'sheet'}>
         <header
           onPointerDown={(e) => {
             if ((e.target as Element).closest('button')) return
@@ -81,6 +83,7 @@ export function Sheet({
             y.current = null
           }}
         >
+          {cover && <img className="sheet-cover" src={cover} alt="" />}
           {wedding?.reminders}
           <div className="panel-heading">
             <h2 id={wedding ? 'planner-title' : 'panel-title'} tabIndex={-1}>

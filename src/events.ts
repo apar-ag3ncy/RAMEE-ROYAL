@@ -95,7 +95,7 @@ export function calendarText(event: ResortEvent) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Mahima and Jay//Wedding Itinerary//EN',
+    'PRODID:-//Guest Guide//Udaipur Itinerary//EN',
     'BEGIN:VEVENT',
     `UID:${event.id}@ramee-royal.local`,
     `DTSTAMP:${dateStamp(Date.now())}`,

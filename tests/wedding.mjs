@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { webkit } from 'playwright'
 
+const { events } = JSON.parse(
+  readFileSync(new URL('../public/events.json', import.meta.url), 'utf8'),
+)
 const browser = await webkit.launch({ executablePath: process.env.WEBKIT })
 const url = process.env.PREVIEW_URL || 'http://127.0.0.1:4173/'
 const button = (root, name) => root.getByRole('button', { name, exact: true })
@@ -21,7 +25,20 @@ async function check(width, height) {
   const sheet = page.getByRole('dialog', { name: 'Wedding itinerary' })
   const action = (name) => press(button(sheet, name).first())
   const rows = sheet.locator('article.event')
-  const row = (hasText) => rows.filter({ hasText })
+  const row = (title) => rows.filter({ has: button(page, 'Event details for ' + title) })
+  const openDetails = async (title) => {
+    const entry = row(title)
+    await entry.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    // Press the middle of the photo, away from the cropped word.
+    await press(entry.locator('.event-body'))
+    const dialog = page.getByRole('dialog', { name: title, exact: true })
+    await dialog.getByRole('heading', { name: title, exact: true }).waitFor()
+    return dialog
+  }
+  const closeDetails = async (dialog) => {
+    await press(button(dialog, 'Close'))
+    await dialog.waitFor({ state: 'hidden' })
+  }
   const settle = () =>
     page.evaluate(async () => {
       await document.fonts.ready
@@ -52,6 +69,17 @@ async function check(width, height) {
     assert.equal(await rows.count(), count)
     assert.doesNotMatch(await sheet.innerText(), /sample schedule|14(?:th)?\s*Feb/i)
     if (count > 1) {
+      const kind = count === 12 ? 'event' : 'meal'
+      const names = events
+        .filter((item) => item.kind === kind)
+        .map((item) => 'Event details for ' + item.title)
+      assert.deepEqual(
+        await rows
+          .getByRole('button')
+          .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))),
+        names,
+        'Each card should announce its full itinerary title',
+      )
       const perDay = count === 12 ? [4, 7, 1] : [2, 3, 1]
       for (const [index, total] of perDay.entries()) {
         const day = sheet.getByRole('region', { name: 15 + index + ' February', exact: true })
@@ -74,22 +102,48 @@ async function check(width, height) {
       return issues
     })
     assert.deepEqual(overflow, [], first + ' overflow at ' + width + 'px')
-    const misaligned = await rows.evaluateAll((items) =>
-      items
-        .filter((item) => {
-          const card = item.querySelector('.event-body').getBoundingClientRect()
-          const time = item.querySelector('.event-time').getBoundingClientRect()
-          const row = item.getBoundingClientRect()
-          return (
-            card.width < row.width - 3 ||
-            time.top < card.top ||
-            time.bottom > card.bottom ||
-            Math.abs(time.left + time.right - card.left - card.right) > 2
-          )
-        })
-        .map((item) => item.querySelector('h3').textContent),
-    )
-    assert.deepEqual(misaligned, [], 'Time should be centered in each full-width card')
+    const layout = await rows.evaluateAll((items) => {
+      const issues = []
+      const contains = (outer, inner) =>
+        inner.left >= outer.left - 1 &&
+        inner.right <= outer.right + 1 &&
+        inner.top >= outer.top - 1 &&
+        inner.bottom <= outer.bottom + 1
+      for (const item of items) {
+        const card = item.querySelector('.event-body').getBoundingClientRect()
+        const photo = item.querySelector('img.event-cover').getBoundingClientRect()
+        const title = item.querySelector('h3 .event-more .event-word')
+        const time = item.querySelector('.event-time')
+        const issue = (problem) => issues.push(title.textContent + ' — ' + problem)
+        if (card.width < item.getBoundingClientRect().width - 3 || !contains(photo, card))
+          issue('photo does not fill card')
+        if (!/^\S+$/.test(title.textContent.trim())) issue('expected a single cover word')
+        const text = document.createRange()
+        text.selectNodeContents(title)
+        const word = text.getBoundingClientRect()
+        if (text.getClientRects().length !== 1) issue('word wrapped')
+        if (word.left < card.left - 1 || word.right > card.right + 1) issue('word clipped sideways')
+        // The lower edge of the photo deliberately crops the oversized text.
+        if (!word.width || word.bottom < card.bottom - 1 || word.top >= card.bottom)
+          issue('word should meet the lower edge')
+        const badge = time.getBoundingClientRect()
+        if (
+          !contains(card, badge) ||
+          !badge.width ||
+          !badge.height ||
+          time.scrollWidth > time.clientWidth + 1
+        )
+          issue('time clipped')
+        if (badge.bottom > word.top + 1) issue('time overlaps word')
+        if (
+          badge.left - card.left >= card.right - badge.right ||
+          badge.top - card.top >= card.bottom - badge.bottom
+        )
+          issue('time not at top left')
+      }
+      return issues
+    })
+    assert.deepEqual(layout, [], first + ' photo layout at ' + width + 'px')
   }
   try {
     await page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
@@ -125,7 +179,26 @@ async function check(width, height) {
     await capture('map')
     await press(button(nav, 'Events'))
     await verifyList('Fiesta de Haldi', 12)
+    const haldi = row('Fiesta de Haldi')
+    await haldi.locator('img.event-cover[src]').evaluate((img) => img.decode())
+    assert.equal(
+      await row('Checkout & Departures').locator('.event-cover[src]').count(),
+      0,
+      'Do not load the last day before the first scroll',
+    )
     await capture('events')
+    assert.equal(await haldi.locator('.event-word').innerText(), 'Haldi')
+    const cover = await haldi.locator('.event-cover').getAttribute('src')
+    const details = await openDetails('Fiesta de Haldi')
+    await details.getByText('Mexican Haldi').waitFor()
+    await details.getByRole('heading', { name: 'Mexican Lunch' }).waitFor()
+    assert.equal(await details.locator('.sheet-cover').getAttribute('src'), cover)
+    await press(button(details, 'What to wear'))
+    const looks = page.getByRole('dialog', { name: 'Outfit ideas' })
+    await looks.locator('.look-note h3').filter({ hasText: 'Fiesta de Haldi' }).waitFor()
+    await press(button(looks, 'Back to itinerary'))
+    await looks.waitFor({ state: 'hidden' })
+    await closeDetails(details)
     if (width === 360) {
       // Record the full jump. A final-state check misses the old flicker through the 16th.
       const dates = sheet.locator('.dates')
@@ -150,18 +223,27 @@ async function check(width, height) {
       await page.waitForFunction((el) => el.scrollTop < 1, await scroll.elementHandle())
       assert.equal(await dates.getAttribute('data-observed'), '17 February,15 February')
     }
-    assert.match(await row('Fiesta de Haldi').innerText(), /11:00\s*AM\s*onwards/i)
-    assert.match(await row('Mahima’s Baraat').innerText(), /9:00\s*AM\s*sharp/i)
-    assert.match(await row('Jay’s Baraat').innerText(), /to be confirmed/i)
-    assert.equal(await button(sheet, 'Remind me').count(), 2)
+    assert.match(await haldi.innerText(), /11:00\s*AM\s*onwards/i)
+    // Guests should still be able to tell the two Baraats apart at a glance.
+    assert.match(await row('Mahima’s Baraat').innerText(), /Mahima[\s\S]*9:00\s*AM\s*sharp/i)
+    assert.match(await row('Jay’s Baraat').innerText(), /Jay[\s\S]*to be confirmed/i)
+    await openDetails('Fiesta de Haldi')
+    const [calendar] = await Promise.all([
+      page.waitForEvent('download'),
+      press(button(details, 'Calendar')),
+    ])
+    assert.equal(calendar.suggestedFilename(), 'haldi.ics')
 
-    await action('Remind me')
+    await press(button(details, 'Remind me'))
+    await button(details, 'Reminder on').waitFor()
+    await closeDetails(details)
     await action('My reminders')
     await verifyList('Fiesta de Haldi', 1)
     await action('My reminders')
     await row('Checkout & Departures').waitFor()
-    await action('Reminder on')
-    await press(row('Fiesta de Haldi').getByRole('button', { name: /Santorini Gardens/i }))
+    await openDetails('Fiesta de Haldi')
+    await press(button(details, 'Reminder on'))
+    await press(button(details, 'Santorini Gardens'))
     await page.locator('.detail h2').filter({ hasText: 'Santorini Garden' }).waitFor()
     await capture('place')
     const detail = await page.locator('.detail').boundingBox()
@@ -169,16 +251,29 @@ async function check(width, height) {
     assert.equal(await nav.locator('[aria-current="page"]').textContent(), 'Explore')
     await press(button(page, 'Close place'))
     await verifyList('Fiesta de Haldi', 12)
+    const mahima = await openDetails('Mahima’s Baraat')
+    await button(mahima, 'Remind me').waitFor()
+    await button(mahima, 'Calendar').waitFor()
+    await closeDetails(mahima)
     await show('Jay’s Baraat', 'events-16')
+    const jay = await openDetails('Jay’s Baraat')
+    assert.equal(await button(jay, 'Remind me').count(), 0)
+    assert.equal(await button(jay, 'Calendar').count(), 0)
+    await closeDetails(jay)
     await show('Checkout & Departures', 'events-17')
+    await row('Checkout & Departures')
+      .locator('.event-cover[src]')
+      .evaluate((img) => img.decode())
 
     await action('Meals')
     await verifyList('Mexican Lunch', 6)
     await capture('meals')
-    assert.equal(await button(sheet, 'Remind me').count(), 0)
-    const lunch = row('Imperial Hall')
+    await show('Lunch', 'meals-16')
+    const lunch = await openDetails('Lunch')
+    assert.equal(await button(lunch, 'Remind me').count(), 0)
+    assert.equal(await button(lunch, 'Calendar').count(), 0)
     assert.match(await lunch.innerText(), /grand ballroom[\s\S]*banquet[\s\S]*to be confirmed/i)
-    await show('Imperial Hall', 'meals-16')
+    await closeDetails(lunch)
     await show('Farewell Breakfast', 'meals-17')
     await action('Close')
     await sheet.waitFor({ state: 'hidden' })

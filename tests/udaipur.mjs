@@ -33,6 +33,9 @@ try {
 
   await page.goto(url.href)
   await ready()
+  if (await page.evaluate(() => navigator.vendor.startsWith('Apple'))) {
+    assert.equal(await page.locator('.world').getAttribute('data-thread'), 'main')
+  }
   await live()
   await changed(await coords.textContent())
   await page.locator('.you[data-moving="true"]').waitFor()

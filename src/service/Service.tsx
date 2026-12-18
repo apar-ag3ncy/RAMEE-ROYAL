@@ -143,7 +143,17 @@ export function useService(staff: boolean) {
 
 export type Session = ReturnType<typeof useService>
 
-function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send }) {
+function Login({
+  data,
+  busy,
+  send,
+  mart,
+}: {
+  data: Snapshot
+  busy: boolean
+  send: Send
+  mart?: boolean
+}) {
   const [code, setCode] = useState('')
   const demo = data.demoCodes
   const staff = location.hash === '#admin'
@@ -183,13 +193,16 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
           else if (code.trim()) void login(code)
         }}
       >
-        <img width="54" height="68" src="/wedding/mj.svg" alt="Mahima and Jay" />
         <h3>
           {staff ? 'Staff sign in' : step === 'verify' ? 'Check your phone' : 'Guest sign in'}
         </h3>
         {step === 'mobile' ? (
           <>
-            <p>Use the mobile number on your invitation to open your private guest guide.</p>
+            <p>
+              {mart
+                ? 'Use your registered mobile number to confirm your room for delivery.'
+                : 'Use the mobile number on your invitation to open your private guest guide.'}
+            </p>
             <label htmlFor="rs-mobile">Registered mobile</label>
             <input
               id="rs-mobile"
@@ -312,12 +325,14 @@ function Login({ data, busy, send }: { data: Snapshot; busy: boolean; send: Send
 export default function Service({
   close,
   session,
+  mart,
   directory,
   wrongRoom,
   label,
 }: {
   close: () => void
   session: Session
+  mart: boolean
   directory: () => void
   wrongRoom: () => void
   label: string
@@ -325,7 +340,8 @@ export default function Service({
   const dialog = useRef<HTMLDialogElement>(null)
   const staff = location.hash === '#admin'
   const { data, busy, error, offline, sync, dismiss } = session
-  const showLogin = data?.role === null || (staff && data?.role === 'guest')
+  const shopping = mart && data && data.role !== 'admin'
+  const showLogin = !mart && (data?.role === null || (staff && data?.role === 'guest'))
   useLayoutEffect(() => {
     const el = dialog.current!
     if (!staff) return
@@ -333,13 +349,12 @@ export default function Service({
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [staff])
-  const shopping = !staff && data?.role === 'guest'
   const title = staff || data?.role === 'admin' ? 'Wedding team' : label
   return (
     <dialog
       ref={dialog}
       open={staff ? undefined : true}
-      className={staff ? 'rs' : 'rs tab-panel'}
+      className={staff ? 'rs' : mart ? 'rs tab-panel mart' : 'rs tab-panel'}
       aria-labelledby="rs-title"
       onCancel={(e) => {
         if (e.defaultPrevented || e.target !== e.currentTarget) return
@@ -403,12 +418,13 @@ export default function Service({
         </div>
       )}
       {showLogin && <Login data={data} busy={busy} send={sync} />}
-      {!staff && data?.role === 'guest' && (
+      {shopping && (
         <Suspense fallback={<div className="rs-empty">Opening MJ Mart…</div>}>
           <GuestShop
             close={close}
-            key={data.guest.id}
-            data={data}
+            data={data.role === 'guest' ? data : undefined}
+            login={data.role === null && <Login data={data} busy={busy} send={sync} mart />}
+            dismiss={dismiss}
             busy={busy}
             send={sync}
             refresh={() => sync()}

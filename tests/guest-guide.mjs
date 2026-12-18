@@ -31,6 +31,23 @@ const tap = (name, root = page) =>
     .first()
     .tap()
 const dock = page.locator('.wedding-dock')
+const homeMap = page.getByRole('button', { name: 'Open resort map', exact: true })
+async function checkHome(theme) {
+  await homeMap.waitFor()
+  const home = page.locator('.guide-home')
+  assert.equal(
+    await home.locator('.agenda-card,.event,.upcoming,.updates,.rsvp,.rsvp-button').count(),
+    0,
+  )
+  assert.doesNotMatch(
+    await home.innerText(),
+    /Haldi|Aina-e-Ishq|Sangeet|Happening now|Up next|RSVP|Mahima & Jay/i,
+  )
+  assert.equal(await home.locator('img[src="/wedding/mj.svg"]').count(), 0)
+  const preview = home.locator(`button.home-map img[src="/guide/map-${theme}.webp"]`)
+  await preview.waitFor()
+  await preview.evaluate((img) => img.decode())
+}
 async function tab(name) {
   await tap(name, dock)
   await dock.locator('button[aria-current=page]').filter({ hasText: name }).waitFor()
@@ -40,7 +57,7 @@ async function shot(name) {
   await page.evaluate(() => document.fonts.ready)
   const issues = await page
     .locator(
-      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.agenda-card,.rs-checkout',
+      '.guide-page,.guide-card,.rs,.wedding-dock button,.help-form,.shop-list,.shop-rail,.home-map,.rs-checkout',
     )
     .evaluateAll((nodes) =>
       nodes.filter((n) => n.scrollWidth > n.clientWidth + 2).map((n) => n.className),
@@ -119,8 +136,11 @@ async function titleFont(selector) {
 
 try {
   await page.clock.setFixedTime(new Date('2026-12-27T10:30:00Z'))
+  const preloads = []
+  const track = (request) => preloads.push(request.url())
+  page.on('request', track)
   await page.goto(url)
-  await page.locator('.agenda-card').waitFor()
+  await checkHome('day')
   assert.deepEqual(await dock.locator('button').allTextContents(), [
     'Home',
     'Events',
@@ -131,16 +151,37 @@ try {
   await shot('home')
   await titleFont('.invitation h1')
   await bodyFont('.wedding-dock button')
-  await bodyFont('.agenda-intro p')
-  await tap('RSVP')
+  await bodyFont('.invitation p')
+  page.off('request', track)
+  assert.deepEqual(
+    preloads.filter((src) =>
+      /world\.worker|three[.-]core|webgpu-|webgl-|engine-|wedding\/mj\.svg|map-night\.webp/.test(
+        src,
+      ),
+    ),
+    [],
+    'Home should load only a light, time-appropriate preview before Explore starts',
+  )
+  assert.equal(await page.locator('.world').count(), 0)
+  await homeMap.tap()
+  await page.waitForURL('**/#map')
+  await page.locator('.model.loaded').waitFor({ timeout: 30000 })
+  assert.equal(await dock.locator('[aria-current=page]').innerText(), 'Explore')
+  await tab('Home')
+  await checkHome('day')
+  await tap('Guest sign in')
+  await page.waitForURL('**/#stay')
   await tap('Use +12025550104')
+  assert.equal(await page.locator('.rs-login img').count(), 0)
   await bodyFont('.rs-login input')
   await write(() => tap('Send code'))
   await label('One-time code').fill(await page.locator('.demo-otp b').innerText())
   await write(() => tap('Verify & continue'))
-  assert.equal((await write(() => tap('yes'))).guest.stay.rsvp, 'yes')
+  await page.locator('.stay-room').waitFor()
   await page.reload()
-  await page.getByRole('button', { name: 'yes', pressed: true }).waitFor()
+  await page.locator('.stay-room').waitFor()
+  await tab('Home')
+  await checkHome('day')
   await tap('Guest directory')
   const otherGuest = await other('ROYAL-307', 'guest-307')
   const shared = async () => (await otherGuest()).directory.find((p) => p.name === 'Anaya Mehta')
@@ -192,9 +233,9 @@ try {
   await tab('MJ Mart')
   await page.locator('.rs-shop').waitFor()
   await shot('mart')
-  await titleFont('.shop-head h2')
-  await titleFont('.rs-product-info h4 button')
-  await bodyFont('.rs-product-info small')
+  await bodyFont('.shop-head h2')
+  await bodyFont('.rs-product-info h4 button')
+  assert.equal(await page.locator('.shop-free,.rs-product-info small').count(), 0)
   await bodyFont('.rs-product-info p')
   await bodyFont('.shop-sticker')
   const badStickers = await page.locator('.shop-sticker').evaluateAll((nodes) =>
@@ -211,23 +252,27 @@ try {
       .map((node) => node.textContent),
   )
   assert.deepEqual(badStickers, [], 'Product messages should stay level and wrap inside the card')
-  for (const selector of ['.shop-sticker', '.rs-product-info small']) {
-    const tops = await page
-      .locator(selector)
-      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
-    for (let i = 1; i < tops.length; i += 2) {
-      assert.ok(Math.abs(tops[i] - tops[i - 1]) < 1, selector + ' misaligned at item ' + i)
-    }
+  const tops = await page
+    .locator('.shop-sticker')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+  for (let i = 1; i < tops.length; i += 2) {
+    assert.ok(Math.abs(tops[i] - tops[i - 1]) < 1, 'Sticker misaligned at item ' + i)
   }
   await page
     .locator('[data-photo="bhujia"]')
     .evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await shot('messages')
+  const cartIcon = page.locator('.shop-cart-icon')
+  await cartIcon.waitFor()
+  assert.equal(await cartIcon.getAttribute('aria-label'), 'View cart, 0 items')
   await tap('Add Crocin')
+  assert.equal((await cartIcon.innerText()).trim(), '1')
   await tap('Add Powerbank')
-  await tap(/View cart/)
+  assert.equal((await cartIcon.innerText()).trim(), '2')
+  await tap('View cart, 2 items')
   await shot('cart')
-  const order = (await write(() => tap(/Place order/))).orders[0]
+  await bodyFont('.shop-cart h3')
+  const order = (await write(() => tap('Place order'))).orders[0]
   assert.equal(order.destination, 'Room 204')
   assert.equal(order.total, 0)
   assert.deepEqual(
@@ -249,13 +294,13 @@ try {
   await planner({ action: 'saveEvent', event: { id: 'sangeet', timeLabel: '7:00 PM' } })
   await page.clock.setFixedTime(new Date('2027-02-15T05:00:00Z'))
   await refresh()
-  await page.getByText('In 30 min').waitFor()
+  await checkHome('day')
   await page.clock.setFixedTime(new Date('2027-02-15T05:30:00Z'))
   await refresh()
-  await page.getByText('Happening now').waitFor()
-  await page.locator('.upcoming').filter({ hasText: 'Aina-e-Ishq' }).waitFor()
-  await shot('happening')
+  await checkHome('day')
+  await shot('home-during-haldi')
   await tab('Events')
+  await page.getByText('7:00 PM', { exact: true }).first().waitFor()
   await tap('Event details for Aina-e-Ishq')
   await tap('Remind me', page.locator('.event-details'))
   await tap('Close', page.locator('dialog:modal'))
@@ -272,19 +317,20 @@ try {
   await refresh()
   await page.getByText('7:30 PM', { exact: true }).first().waitFor()
   await page.reload()
-  await page.getByRole('button', { name: 'Reminder on' }).waitFor()
   await tap('Event details for Aina-e-Ishq')
+  await page.getByRole('button', { name: 'Reminder on' }).waitFor()
   await page.getByText('Mocktails').waitFor()
   assert.equal(
     await page.locator('.event-details a').getAttribute('href'),
     'https://example.org/guide',
   )
   await shot('details')
+  await bodyFont('.agenda-intro p')
   await bodyFont('.event-details p')
   await tap('Close', page.locator('dialog:modal'))
-  await tab('Home')
   await page.locator('.updates summary').filter({ hasText: '30 minutes later' }).waitFor()
-  assert.match(await page.locator('.upcoming').innerText(), /7:30 PM/)
+  await tab('Home')
+  await checkHome('day')
   await tab('Explore')
   await page.locator('.pin-label').first().waitFor({ state: 'attached' })
   await page.locator('.model.loaded').waitFor({ timeout: 30000 })
@@ -293,7 +339,8 @@ try {
   await tab('Home')
   await page.clock.setFixedTime(new Date('2027-02-15T13:20:00Z'))
   await refresh()
-  await page.locator('.agenda-card').filter({ hasText: '7:30 PM' }).waitFor()
+  await checkHome('night')
+  await shot('home-night')
   assert.equal(await page.locator('.toast').filter({ hasText: 'Starts in' }).count(), 0)
   await page.clock.setFixedTime(new Date('2027-02-15T13:50:00Z'))
   await refresh()

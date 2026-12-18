@@ -1,7 +1,11 @@
 import type { startWorld } from './start'
 import type { RenderRequest, RenderReply } from './world.worker'
+import { isLocalWalk } from '../simulator/local'
 
 export function supportsRenderWorker() {
+  // WebKit can crash when the simulated position animates SVG strokes
+  // while its worker is still drawing the grounds. Keep the guest path intact.
+  if (import.meta.env.DEV && isLocalWalk() && navigator.vendor.startsWith('Apple')) return false
   return (
     typeof Worker !== 'undefined' &&
     typeof OffscreenCanvas !== 'undefined' &&

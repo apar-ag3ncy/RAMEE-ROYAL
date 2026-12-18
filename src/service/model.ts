@@ -109,12 +109,9 @@ export type Command =
       destination: string
       note: string
       scheduledFor?: number
-      priority?: boolean
       items: Order['items']
     }
 export type Send = (command: Command) => Promise<Snapshot | null>
-export const priceLabel = (price: number) =>
-  price ? '₹' + price.toLocaleString('en-IN') : 'Complimentary'
 export const roomLabel = (room: string) =>
   !room ? 'Room pending' : /^(room|suite|cottage|villa)\b/i.test(room) ? room : 'Room ' + room
 export const photoUrl = (photo: Product['photo']) =>

@@ -70,10 +70,12 @@ export function createService({ db, adminSecret, demo, teamSecrets, otpProvider 
       const { host, origin } = req.headers
       if (demo && (!localHost.test(host) || !localClient.test(req.socket.remoteAddress)))
         return send(res, 403, { error: 'Preview is only available on localhost.' })
-      if (req.method !== 'GET' && req.method !== 'POST') {
-        res.setHeader('Allow', 'GET, POST')
+      const catalog = new URL(req.url || '/', 'https://localhost').searchParams.get('catalog') === '1'
+      if (req.method !== 'GET' && (catalog || req.method !== 'POST')) {
+        res.setHeader('Allow', catalog ? 'GET' : 'GET, POST')
         return send(res, 405, { error: 'Method not allowed.' })
       }
+      if (catalog) return send(res, 200, await store.publicCatalog())
       if (req.method === 'POST') {
         // The production endpoint is HTTPS only, even behind a TLS-terminating proxy.
         const protocol = demo && !req.socket.encrypted ? 'http' : 'https'

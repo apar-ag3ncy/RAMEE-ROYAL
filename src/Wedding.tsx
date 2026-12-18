@@ -6,20 +6,20 @@ import {
   Moon,
   Sun,
   Sunrise,
-  VenuePin,
-  landmarkIcons,
   BellRinging,
   BellSimple,
   CalendarBlank,
-  CalendarPlus,
   CaretRight,
   ServiceBell,
 } from './icons'
-import { findPlace, type Place } from './places'
-import { Outfits, pictures, type Look } from './Outfits'
-import { EventDetails } from './Home'
+import type { Place } from './places'
+import { Outfits, eventArt, type Look } from './Outfits'
+import { EventDetails } from './EventDetails'
+import type { Announcement } from './service/weddingModel'
+import { time } from './service/ShopControls'
+import { highlights } from './guide'
 import { Sheet } from './Sheets'
-import { downloadCalendar, type ResortEvent, type useEvents } from './events'
+import type { ResortEvent, useEvents } from './events'
 
 type Schedule = ReturnType<typeof useEvents>
 export type Section = ResortEvent['kind']
@@ -77,107 +77,82 @@ function timeIcon(label: string) {
   return Clock
 }
 
+// Native lazy loading can request the entire itinerary on a fast connection.
+// Prefetch a couple of cards in either direction inside the actual scroll pane.
+function EventCover({ src }: { src: string }) {
+  const photo = useRef<HTMLImageElement>(null)
+  const [nearby, setNearby] = useState(() => !('IntersectionObserver' in window))
+  useLayoutEffect(() => {
+    if (nearby) return
+    const img = photo.current!
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setNearby(true)
+      },
+      { root: img.closest('.sheet-content'), rootMargin: '480px 0px' },
+    )
+    observer.observe(img)
+    return () => observer.disconnect()
+  }, [nearby])
+  return (
+    <img
+      ref={photo}
+      className="event-cover"
+      src={nearby ? src : undefined}
+      alt=""
+      decoding="async"
+    />
+  )
+}
+
 function Entry({
   item,
-  data,
-  select,
-  suggest,
+  live,
+  saved,
   details,
 }: {
   item: ResortEvent
-  data: Schedule
-  select: (place: Place) => void
-  suggest: (look: Look) => void
+  live: boolean
+  saved: boolean
   details: () => void
 }) {
-  const venue = findPlace(item.placeId)
-  const saved = data.reminders.includes(item.id)
-  const timed = item.start !== undefined && item.start > Date.now()
-  const picture = pictures[item.id]
-  const look = picture?.look
-  const thumbnail = picture && (
-    <img
-      width="60"
-      height="60"
-      alt=""
-      loading="lazy"
-      src={'/looks/' + (picture.photo ?? look) + '.webp'}
-    />
-  )
+  const { cover, word = item.title.split(/\s+/)[0], procession } = eventArt(item.id)
   const Time = timeIcon(item.timeLabel)
-  const Room = landmarkIcons.rooms
   return (
-    <article className="event">
+    <article className="event" data-event={item.id}>
       <div className="event-body">
-        <div className="event-time">
-          <Time size={16} aria-hidden />
-          <span>{item.timeLabel}</span>
+        {cover && <EventCover src={cover} />}
+        <div className="event-bar">
+          <div className="event-time">
+            {saved ? (
+              <BellRinging size={15} weight="fill" aria-hidden />
+            ) : (
+              <Time size={15} aria-hidden />
+            )}
+            {procession && <strong>{procession} ·</strong>}
+            <span>{item.timeLabel}</span>
+          </div>
+          <span className="event-dots" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <circle cx="4" cy="10" r="1.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <circle cx="16" cy="10" r="1.5" />
+            </svg>
+          </span>
         </div>
-        <div className="event-copy">
-          <h3>
-            <button
-              className="event-more"
-              aria-label={'Event details for ' + item.title}
-              onClick={details}
-            >
-              {item.title}
-              <CaretRight size={13} />
-            </button>
-          </h3>
-          {item.description && <p>{item.description}</p>}
-          {venue ? (
-            <button className="venue" onClick={() => select(venue)}>
-              <VenuePin size={16} aria-hidden />
-              <span>
-                {item.venue
-                  .replace(' — Starting Point', ' · Start')
-                  .replace('Amritam Restaurant, First Floor', 'Amritam · 1st floor')}
-              </span>
-              <CaretRight size={13} aria-hidden />
-            </button>
-          ) : (
-            <span className="unmapped">
-              {item.venue === 'Respective Rooms' ? (
-                <>
-                  <Room size={17} aria-hidden />
-                  Your room
-                </>
-              ) : (
-                item.venue
-              )}
-            </span>
-          )}
-        </div>
-        {look ? (
+        {live && <b className="event-live">Happening now</b>}
+        <h3>
           <button
-            className="look-photo"
-            aria-label={'Outfit ideas for ' + item.title}
-            onClick={() => suggest(look)}
+            className="event-more"
+            aria-label={'Event details for ' + item.title}
+            aria-haspopup="dialog"
+            onClick={details}
           >
-            {thumbnail}
-            <span>
-              <Hanger size={15} aria-hidden />
+            <span className="event-word" data-letters={word.length}>
+              {word}
             </span>
           </button>
-        ) : (
-          thumbnail && <div className="look-photo">{thumbnail}</div>
-        )}
-        {timed && (
-          <div className="event-tools">
-            <button
-              aria-pressed={saved}
-              aria-label={saved ? 'Reminder on' : 'Remind me'}
-              onClick={() => data.toggleReminder(item)}
-            >
-              {saved ? <BellRinging size={19} weight="fill" /> : <BellSimple size={19} />}
-              {saved ? 'Reminder on' : 'Remind me'}
-            </button>
-            <button onClick={() => downloadCalendar(item)}>
-              <CalendarPlus size={19} aria-hidden />
-              Calendar
-            </button>
-          </div>
-        )}
+        </h3>
       </div>
     </article>
   )
@@ -274,6 +249,7 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
 
 export function Planner({
   from,
+  changes = [],
   data,
   close,
   visit,
@@ -281,6 +257,7 @@ export function Planner({
   toast,
 }: {
   from: Bookmark
+  changes?: Announcement[]
   data: Schedule
   close: () => void
   visit: (p: Place, at: Bookmark) => void
@@ -296,6 +273,7 @@ export function Planner({
     setOutfit(undefined)
   }, [from])
   const { section, reminders } = page
+  const { live } = highlights(data.events, data.now)
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const scroller = content.current!.parentElement!
@@ -335,7 +313,7 @@ export function Planner({
               <h3>My reminders</h3>
               <p>
                 {!list.length
-                  ? 'Tap the bell on an event with a confirmed time.'
+                  ? 'Open a timed event and tap “Remind me”.'
                   : 'Keep the guide open for alerts 10 minutes before each event.'}
               </p>
               {data.notificationStatus === 'denied' && (
@@ -344,6 +322,22 @@ export function Planner({
             </div>
           ) : (
             list.length > 0 && <DateBar openLook={setOutfit} />
+          )}
+          {!reminders && section === 'event' && changes.length > 0 && (
+            <details className="updates">
+              <summary aria-live="polite">
+                <BellSimple size={20} />
+                <b>{changes[0].message}</b>
+                <CaretRight size={16} />
+              </summary>
+              <small>{time.format(changes[0].createdAt)} IST</small>
+              {changes.slice(1).map((a) => (
+                <p key={a.id}>
+                  <time>{time.format(a.createdAt)}</time>
+                  {a.message}
+                </p>
+              ))}
+            </details>
           )}
           {data.error && (
             <p role="status">Couldn’t refresh the itinerary. Check your connection.</p>
@@ -378,17 +372,9 @@ export function Planner({
                   <Entry
                     key={item.id}
                     item={item}
-                    data={data}
+                    live={live?.id === item.id}
+                    saved={data.reminders.includes(item.id)}
                     details={() => setDetail(item.id)}
-                    suggest={setOutfit}
-                    select={(p) =>
-                      visit(p, {
-                        section,
-                        reminders,
-                        itemId: item.id,
-                        offset: content.current!.parentElement!.scrollTop,
-                      })
-                    }
                   />
                 ))}
               </section>

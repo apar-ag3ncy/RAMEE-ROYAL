@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarPlus, CaretRight, Clock, VenuePin } from '../icons'
+import { CalendarPlus, Clock, VenuePin } from '../icons'
 import { deliveryPlaces as stops } from '../places'
 import { roomLabel, type Guest, type Product } from './model'
 import { Sheet, Photo, Quantity, time, type CartActions } from './ShopControls'
@@ -131,24 +131,11 @@ function Schedule({
   )
 }
 
-function Jewel() {
-  return (
-    <svg className="shop-jewel" viewBox="0 0 48 48" width="48" height="48" aria-hidden>
-      <path fill="#ffdc92" d="M24 4 41 23 24 44 7 23Z" />
-      <path fill="#fff6cc" d="M24 4 18 23H7Z" />
-      <path fill="#a45017" d="M7 23H18L24 44Z" />
-      <path fill="#ffb248" d="M18 23H30L24 44Z" />
-      <path fill="#88501c" d="M30 23H41L24 44Z" />
-      <path fill="#f6a730" d="M24 4 41 23H30Z" />
-      <path fill="#fff" d="m34 5 1.2 5.8L41 12l-5.8 1.2L34 19l-1.2-5.8L27 12l5.8-1.2Z" />
-    </svg>
-  )
-}
-
-type Options = { note: string; scheduledFor?: number; priority: boolean }
-export const defaults: Options = { note: '', priority: false }
+type Options = { note: string; scheduledFor?: number }
+export const defaults: Options = { note: '' }
 type Props = {
   closed: boolean
+  signIn?: () => void
   wrongRoom: () => void
   cart: CartActions
   products: Product[]
@@ -164,6 +151,7 @@ type Props = {
 }
 export function Cart({
   closed,
+  signIn,
   wrongRoom,
   cart,
   products,
@@ -178,9 +166,8 @@ export function Cart({
   busy,
 }: Props) {
   const [schedule, setSchedule] = useState(false)
-  const [expanded, setExpanded] = useState(false)
   const { count, lines, update } = cart
-  const { priority, scheduledFor, note } = options
+  const { scheduledFor, note } = options
   const find = (id: string) => products.find((p) => p.id === id)
   const stale = lines.some((l) => find(l.id)?.name !== l.name)
   const expired = useExpired(scheduledFor)
@@ -196,21 +183,6 @@ export function Cart({
   return (
     <>
       <div className="rs-scroll shop-cart">
-        <button
-          className="shop-savings"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          Compliments of your hosts
-          <CaretRight size={13} aria-hidden />
-        </button>
-        {expanded && (
-          <div className="shop-breakdown">
-            <span>Items · ₹0</span>
-            <span>Delivery · ₹0</span>
-            <b>Total · ₹0</b>
-          </div>
-        )}
         <fieldset disabled={busy}>
           <section className="shop-card">
             <div className="shop-delivering">
@@ -234,25 +206,6 @@ export function Cart({
                 <CalendarPlus size={18} aria-hidden />
                 {scheduledFor ? 'Change time' : 'Schedule'}
               </button>
-            </div>
-            <div className="shop-priority">
-              <span>
-                <Jewel />
-              </span>
-              <div>
-                <strong>{priority ? 'Priority requested' : 'Get priority delivery'}</strong>
-                <p>Subject to availability</p>
-              </div>
-              <div>
-                <button
-                  aria-pressed={priority}
-                  aria-label={priority ? 'Remove priority' : 'Add priority'}
-                  onClick={() => change({ priority: !priority })}
-                >
-                  {priority ? 'Remove' : 'Add'}
-                </button>
-                <b>Free</b>
-              </div>
             </div>
             {lines.map((line) => {
               const item = find(line.id)
@@ -279,7 +232,6 @@ export function Cart({
                   ) : (
                     <div>
                       <Quantity item={item} cart={cart} />
-                      <b>Free</b>
                     </div>
                   )}
                 </div>
@@ -288,27 +240,6 @@ export function Cart({
             <button className="shop-more" onClick={back} aria-label="Add More Items">
               Forgot something? <b>Add More Items</b>
             </button>
-          </section>
-          <section className="shop-card shop-offers">
-            <h3>Coupons &amp; offers</h3>
-            <div>
-              <span className="shop-benefit">%</span>
-              <div>
-                <strong>100% off your order</strong>
-                <p>Compliments of your hosts</p>
-              </div>
-              <b>Applied</b>
-            </div>
-            <div>
-              <span className="shop-benefit">
-                <VenuePin size={22} aria-hidden />
-              </span>
-              <div>
-                <strong>Free resort delivery</strong>
-                <p>No minimum order</p>
-              </div>
-              <b>Applied</b>
-            </div>
           </section>
           <section className="shop-card shop-note">
             <label>
@@ -321,17 +252,15 @@ export function Cart({
                 onChange={(e) => change({ note: e.target.value })}
               />
             </label>
-            <div>
-              <h3>Total to pay</h3>
-              <strong>₹0</strong>
-            </div>
           </section>
         </fieldset>
       </div>
       <footer className="rs-checkout">
-        <button className="wrong-room" onClick={wrongRoom} disabled={busy}>
-          Wrong room? Contact hospitality
-        </button>
+        {!signIn && (
+          <button className="wrong-room" onClick={wrongRoom} disabled={busy}>
+            Wrong room? Contact hospitality
+          </button>
+        )}
         {stale && <p role="status">An item changed. Review your cart.</p>}
         {expired && (
           <button className="shop-warning" onClick={() => setSchedule(true)}>
@@ -351,18 +280,20 @@ export function Cart({
         )}
         <button
           className="shop-cta"
-          disabled={!address.room || closed || busy || stale || expired}
-          onClick={addressReady ? place : openAddress}
+          disabled={(!signIn && !address.room) || closed || busy || stale || expired}
+          onClick={signIn ?? (addressReady ? place : openAddress)}
         >
-          {!address.room
+          {!signIn && !address.room
             ? 'Awaiting room assignment'
             : closed
               ? 'Delivery closed'
-              : busy
-                ? 'Sending…'
-                : addressReady
-                  ? 'Place order · ₹0'
-                  : 'Select Address'}
+              : signIn
+                ? 'Sign in to order'
+                : busy
+                  ? 'Sending…'
+                  : addressReady
+                    ? 'Place order'
+                    : 'Select Address'}
         </button>
       </footer>
       {schedule && (

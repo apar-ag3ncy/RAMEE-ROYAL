@@ -30,7 +30,6 @@ export function offlineMapManifest(): Plugin {
         'manifest.webmanifest',
         'icon-192.png',
         'icon-512.png',
-        'wedding/mj.svg',
       ]
       this.emitFile({
         type: 'asset',

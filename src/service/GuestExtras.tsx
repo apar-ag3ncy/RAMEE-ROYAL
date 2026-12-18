@@ -1,14 +1,6 @@
 import { useState } from 'react'
 import { MagnifyingGlass, VenuePin, Phone } from '../icons'
-import {
-  priceLabel,
-  roomLabel,
-  stages,
-  stageLabel,
-  type GuestSnapshot,
-  type Send,
-  type Order,
-} from './model'
+import { roomLabel, stages, stageLabel, type GuestSnapshot, type Send, type Order } from './model'
 import { time } from './ShopControls'
 
 type Props = { data: GuestSnapshot; send: Send; busy: boolean }
@@ -39,7 +31,7 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
   const [confirm, setConfirm] = useState(false)
   const step = stages.findIndex((label) => label === order.status)
   return (
-    <article className="rs-order">
+    <article className="rs-order" data-state={order.status}>
       <header>
         <strong>#{order.id.slice(0, 6).toUpperCase()}</strong>
         <time>{time.format(order.createdAt)}</time>
@@ -57,22 +49,14 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
         {order.destination}
       </p>
       {order.scheduledFor && <p>Requested for {time.format(order.scheduledFor)} IST</p>}
-      {order.priority && <p>Priority requested</p>}
       {order.note && <p>{order.note}</p>}
       <ul>
         {order.items.map((item) => (
           <li key={item.id}>
-            <span>
-              {item.quantity} × {item.name}
-            </span>
-            <span>{priceLabel(item.price * item.quantity)}</span>
+            {item.quantity} × {item.name}
           </li>
         ))}
       </ul>
-      <footer>
-        <strong>Total</strong>
-        <strong>{priceLabel(order.total)}</strong>
-      </footer>
       {order.status === 'Placed' &&
         (confirm ? (
           <div className="rs-confirm">

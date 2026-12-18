@@ -12,7 +12,7 @@ self.addEventListener('fetch', (event) => {
     request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')
   if (
     !page &&
-    !/^\/(?:assets\/|flight\/|guide\/|wedding\/mj\.svg$|icon-\d+\.png$|navigation\.svg$|manifest\.webmanifest$)/.test(
+    !/^\/(?:assets\/|flight\/|guide\/|icon-\d+\.png$|navigation\.svg$|manifest\.webmanifest$)/.test(
       url.pathname,
     )
   )

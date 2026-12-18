@@ -42,29 +42,33 @@ export const looks = [
 ] as const
 export type Look = (typeof looks)[number]['photo']
 
-// When the time changes, the same occasion can keep its suggested look.
-export const pictures: Record<
-  string,
-  { look: Look; photo?: string } | { photo: string; look?: never }
-> = {
-  haldi: { look: 'haldi' },
-  'mexican-lunch': { look: 'haldi', photo: 'tacos' },
-  'getting-ready': { look: 'sangeet', photo: 'jhumka' },
-  sangeet: { look: 'sangeet' },
-  dinner: { look: 'sangeet', photo: 'candle' },
-  retire: { photo: 'moonlight' },
-  breakfast: { look: 'linen', photo: 'breakfast' },
-  'mahima-baraat': { look: 'wedding', photo: 'rose' },
-  'jay-baraat': { look: 'wedding', photo: 'baraat' },
-  lunch: { look: 'wedding', photo: 'lunch' },
-  welcome: { look: 'wedding', photo: 'welcome' },
-  varmala: { look: 'wedding', photo: 'varmala' },
-  pheras: { look: 'wedding' },
-  'wedding-dinner': { look: 'wedding', photo: 'dinner' },
-  'after-party': { look: 'denim' },
-  'after-after-party': { photo: 'sleep' },
-  'farewell-breakfast': { look: 'linen', photo: 'chai' },
-  checkout: { look: 'linen' },
+// The poster is a short visual cue. The schedule remains the source for
+// the full title in details, screen readers, reminders and calendar exports.
+type EventCard = { word: string; look?: Look; procession?: string }
+const eventCards: Record<string, EventCard> = {
+  haldi: { word: 'Haldi', look: 'haldi' },
+  'mexican-lunch': { word: 'Fiesta', look: 'haldi' },
+  'getting-ready': { word: 'Glam', look: 'sangeet' },
+  sangeet: { word: 'Sangeet', look: 'sangeet' },
+  dinner: { word: 'Dinner', look: 'sangeet' },
+  retire: { word: 'Rest' },
+  breakfast: { word: 'Breakfast', look: 'linen' },
+  'mahima-baraat': { word: 'Baraat', procession: 'Mahima', look: 'wedding' },
+  'jay-baraat': { word: 'Baraat', procession: 'Jay', look: 'wedding' },
+  lunch: { word: 'Lunch', look: 'wedding' },
+  welcome: { word: 'Welcome', look: 'wedding' },
+  varmala: { word: 'Varmala', look: 'wedding' },
+  pheras: { word: 'Pheras', look: 'wedding' },
+  'wedding-dinner': { word: 'Feast', look: 'wedding' },
+  'after-party': { word: 'Bling', look: 'denim' },
+  'after-after-party': { word: 'Pyjamas' },
+  checkout: { word: 'Checkout', look: 'linen' },
+  'farewell-breakfast': { word: 'Farewell', look: 'linen' },
+}
+
+export function eventArt(id: string): Partial<EventCard> & { cover?: string } {
+  if (!Object.hasOwn(eventCards, id)) return {}
+  return { ...eventCards[id], cover: '/itinerary/' + id + '.webp' }
 }
 
 const count = looks.length

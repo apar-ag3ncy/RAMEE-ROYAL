@@ -52,6 +52,21 @@ const orderable = (name) =>
   /^crocin$/i.test(name.trim()) ||
   !/\b(?:crocin|paracetamol|acetaminophen|medicines?|medications?)\b/i.test(name)
 
+function menuProducts(rows, includeHidden = false) {
+  return rows
+    .filter((p) => includeHidden || (p.available && orderable(p.name)))
+    .map(({ id, name, description, category, photo, price, available }) => ({
+      id,
+      name,
+      description,
+      category,
+      photo,
+      price,
+      available: !!available,
+    }))
+    .sort((a, b) => rank(a) - rank(b))
+}
+
 // Each change has a WHERE clause. Gate the entire upgrade, including the feed
 // revision, so cold starts preserve later staff edits and cached responses.
 function menuMigration(version, ...changes) {
@@ -202,6 +217,20 @@ export class RoomService {
     return createHmac('sha256', this.secret).update(token).digest('hex')
   }
 
+  // This read never depends on a session, even when the browser sends a staff cookie.
+  async publicCatalog() {
+    await this.ready()
+    const [catalog, stored] = await this.db.batch(
+      [
+        'SELECT * FROM products WHERE available=1 ORDER BY rowid',
+        'SELECT settings FROM weddingSettings WHERE id=1',
+      ],
+      'read',
+    )
+    const { martOpen, martClose, martPaused } = JSON.parse(stored.rows[0]?.settings ?? '{}')
+    return { products: menuProducts(catalog.rows), settings: { martOpen, martClose, martPaused } }
+  }
+
   async anonymous() {
     await this.ready()
     const [stored, events] = await this.db.batch(
@@ -261,10 +290,7 @@ export class RoomService {
     const common = {
       demo: !!this.demo,
       ...weddingSnapshot(wedding),
-      products: catalog.rows
-        .filter((p) => !actor.guestId || orderable(p.name))
-        .map((p) => ({ ...p, available: !!p.available }))
-        .sort((a, b) => rank(a) - rank(b)),
+      products: menuProducts(catalog.rows, !actor.guestId),
       orders: history.rows.map(({ scheduledFor, priority, assignee, updatedAt, ...o }) => ({
         updatedAt: updatedAt ?? undefined,
         assignee: assignee || undefined,
@@ -413,7 +439,7 @@ export class RoomService {
 
 async function saveProduct(tx, p) {
   requireValue(p && categories.includes(p.category) && photos.includes(p.photo))
-  requireValue(p.price === 0, 'All menu items are complimentary.')
+  requireValue(p.price === 0, 'This menu item could not be saved.')
   const name = text(p.name, 70)
   requireValue(
     !p.available || orderable(name),

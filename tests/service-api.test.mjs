@@ -940,6 +940,47 @@ test('planning updates, announcements and help contacts reveal only public sched
   })
 })
 
+test('public MJ Mart serves the live, orderable menu and hours without account data', async (t) => {
+  const { handler, guest, staff, db, order, product } = await setup(t)
+  const catalog = (req, res) => {
+    req.url = '/api/service?catalog=1'
+    return handler(req, res)
+  }
+  const read = async (cookie) => {
+    const result = await request(catalog, undefined, { cookie })
+    assert.equal(result.status, 200)
+    assert.equal(result.cookie, undefined)
+    return result.body
+  }
+  const initial = await read()
+  assert.deepEqual(initial, { products: (await guest.send()).products, settings: {} })
+  assert.deepEqual(initial.products.at(-1), product)
+  assert.equal((await request(catalog, order)).status, 405)
+  assert.equal((await request(handler, order)).status, 401)
+  assert.equal((await request(catalog, order, { cookie: guest.cookie })).status, 405)
+  assert.deepEqual((await guest.send()).orders, [])
+
+  await guest.send(order)
+  await staff.send({ action: 'saveProduct', product: { ...product, available: false } })
+  // Simulate legacy inventory that cannot be offered to guests.
+  await db.execute("UPDATE products SET name='Paracetamol' WHERE id='coffee'")
+  const hours = { martOpen: '10:00', martClose: '17:00', martPaused: true }
+  await staff.send({
+    action: 'settings',
+    settings: { ...hours, contacts: { medical: '+12025550109' } },
+  })
+  const expected = {
+    products: initial.products.filter((p) => p.id !== 'coffee' && p.id !== product.id),
+    settings: hours,
+  }
+  assert.deepEqual(expected.products, (await guest.send()).products)
+  for (const cookie of [undefined, guest.cookie, staff.cookie]) {
+    assert.deepEqual(await read(cookie), expected)
+  }
+  assert.deepEqual((await request(handler)).body, { role: null })
+  assert.equal((await guest.send()).orders.length, 1)
+})
+
 test('MJ Mart checks IST delivery windows, pause and idempotent retries server-side', async (t) => {
   const now = Date.parse('2027-02-15T23:30:00+05:30')
   t.mock.method(Date, 'now', () => now)

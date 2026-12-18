@@ -56,6 +56,16 @@ async function fits(page) {
     )
   assert.deepEqual(overflow, [])
 }
+async function publicMenu(page) {
+  const shop = page.locator('.rs-shop')
+  await button(shop, 'Add Kurkure').waitFor()
+  await button(shop, 'Sign in').waitFor()
+  await cartCount(page, 0)
+  assert.equal(await page.locator('.rs-login,.rs-order,.guest-rows').count(), 0)
+  assert.equal(await button(shop, 'Sign out').count(), 0)
+  assert.doesNotMatch(await shop.innerText(), /Room 204|Suite 509|Anaya Mehta|Test Guest/i)
+  await shopScreen(page)
+}
 async function login(page, code) {
   if (new URL(page.url()).hash !== '#admin') await tap(page, 'Use a private guest code')
   await field(page, 'Access code').fill(code)
@@ -70,19 +80,34 @@ async function confirmRoom(page) {
   assert.equal(await page.getByLabel('Deliver to').inputValue(), 'room')
   await tap(page, 'Confirm address')
 }
-async function freeScreen(page) {
-  assert.doesNotMatch(await page.locator('.rs-shop').innerText(), /₹\s*[1-9]/)
+async function cartCount(page, count) {
+  const label = `View cart, ${count} ${count === 1 ? 'item' : 'items'}`
+  const icon = button(page.locator('.shop-head'), label)
+  await icon.waitFor()
+  assert.equal(await button(page, /View cart/).count(), 1)
+  if (count) assert.equal((await icon.innerText()).trim(), String(count))
+}
+async function noPricing(root) {
+  assert.doesNotMatch(
+    await root.innerText(),
+    /₹|\b(free|complimentary|price|cost|priority)\b|order summary|total to pay|coupons & offers|100% off your order|compliments of your hosts/i,
+  )
+}
+async function shopScreen(page) {
+  await noPricing(page.locator('.rs-shop'))
+  assert.equal(await page.locator('.shop-free,.rs-product-info small').count(), 0)
   await fits(page)
 }
 async function placeFreeOrder(page) {
-  await freeScreen(page)
+  await shopScreen(page)
+  assert.equal(await button(page.locator('.shop-cart'), /priority/i).count(), 0)
   const reply = page.waitForResponse(
     (r) =>
       r.request().method() === 'POST' &&
       r.url().endsWith('/api/service') &&
       r.request().postDataJSON().action === 'order',
   )
-  await tap(page, /Place order/)
+  await tap(page, 'Place order')
   const response = await reply
   assert.equal(response.status(), 200)
   const payload = response.request().postDataJSON()
@@ -94,8 +119,10 @@ async function placeFreeOrder(page) {
   assert.ok(payload.items.every((item) => item.price === 0))
   assert.deepEqual(order.items, payload.items)
   assert.equal(order.scheduledFor, payload.scheduledFor)
-  assert.equal(order.priority, !!payload.priority)
+  assert.equal(payload.priority ?? false, false)
+  assert.equal(order.priority, false)
   await visible(page, 'Received')
+  await shopScreen(page)
   return order
 }
 
@@ -126,23 +153,33 @@ async function weddingShop(page) {
   for (const [name, caption] of Object.entries(captions)) {
     const card = page.locator('.rs-item').filter({ has: button(page, 'View ' + name) })
     assert.equal(await card.locator('.shop-sticker').innerText(), caption)
-    assert.equal(await card.locator('.shop-free').innerText(), 'FREE')
     assert.ok(await card.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0))
-    assert.ok(await button(card, 'Add ' + name).isEnabled())
+    const add = button(card, 'Add ' + name)
+    assert.ok(await add.isEnabled())
+    assert.equal(await add.innerText(), '')
+    const box = await add.boundingBox()
+    assert.ok(box && Math.abs(box.width - box.height) <= 1, 'Square add button for ' + name)
   }
+  await cartCount(page, 0)
+  await tap(page, /View cart/)
+  await visible(page, 'Your cart is empty')
+  await tap(page, 'Add More Items')
   await tap(page, 'View Kurkure')
   const detail = page.getByRole('dialog', { name: 'Kurkure', exact: true })
   await visible(detail, captions.Kurkure)
   await shot(page, 'item')
-  await tap(detail, 'Add to cart')
+  await noPricing(detail)
+  await tap(detail, 'Add Kurkure')
+  await detail.waitFor({ state: 'hidden' })
+  await cartCount(page, 1)
   await tap(page, 'Add Dairy Milk')
+  await cartCount(page, 2)
   await tap(page, 'Add Bhujia')
+  await cartCount(page, 3)
   await tap(page, /View cart/)
   await visible(page, '3 items')
-  await freeScreen(page)
+  await shopScreen(page)
   await shot(page, 'snack-cart')
-  await tap(page, 'Compliments of your hosts')
-  await visible(page, 'Total · ₹0')
   for (const item of ['Kurkure', 'Dairy Milk', 'Bhujia']) await tap(page, 'Decrease ' + item)
   await visible(page, 'Your cart is empty')
   await tap(page, 'Add More Items')
@@ -154,8 +191,12 @@ async function weddingShop(page) {
   assert.equal(await button(detailSheet, 'Medical help').count(), 0)
   assert.equal(await detailSheet.locator('a[href^="tel:"]').count(), 0)
   await shot(page, 'crocin')
-  await tap(detailSheet, 'Add to cart')
-  await tap(crocin, 'Increase Crocin')
+  await tap(detailSheet, 'Add Crocin')
+  await detailSheet.waitFor({ state: 'hidden' })
+  await cartCount(page, 1)
+  await tap(crocin, 'Add Crocin')
+  await cartCount(page, 2)
+  assert.equal(await crocin.locator('.rs-quantity').count(), 0)
   await tap(page, /View cart/)
   await visible(page, '2 items')
   await tap(page, 'Decrease Crocin')
@@ -185,7 +226,7 @@ async function weddingShop(page) {
   await tap(page, 'MJ Mart')
   await tap(page, 'All Items')
   console.log(
-    'Wedding stickers, free cart, Crocin quantities, Powerbank lookup and separate My Stay help passed.',
+    'Wedding stickers, cart counts, Crocin quantities, Powerbank lookup and separate My Stay help passed.',
   )
 }
 
@@ -196,7 +237,7 @@ async function favourites(page) {
   await tap(page, 'Favourites')
   await button(page, 'Unsave Garden tacos').waitFor()
   assert.equal(await button(page, 'Add Masala chai').count(), 0)
-  await freeScreen(page)
+  await shopScreen(page)
   await shot(page, 'favourites')
   await tap(page, 'Unsave Garden tacos')
   await button(page, 'Add Garden tacos').waitFor({ state: 'hidden' })
@@ -206,11 +247,13 @@ async function favourites(page) {
 }
 
 async function staffLinks() {
-  const page = await screen(browser, 390, 844)
+  const page = await screen(browser, 390, 844, '#service')
   const go = (hash) =>
     page.evaluate((next) => {
       location.hash = next
     }, hash)
+  await publicMenu(page)
+  await tap(page, 'Sign in')
   await tap(page, 'Try as guest')
   await visible(page, 'Room 204')
   await go('#admin')
@@ -256,6 +299,9 @@ async function run() {
   const guest = await screen(browser, 390, 844)
   const staff = await screen(browser, 390, 844, '#admin')
   const suite = await screen(safari, 320, 640)
+  await publicMenu(guest)
+  await shot(guest, 'public-menu')
+  await tap(guest, 'Sign in')
   await button(guest, 'Try as guest').waitFor()
   await guest.evaluate(() => document.fonts.ready)
   await shot(guest, 'login')
@@ -273,7 +319,7 @@ async function run() {
       }),
     ),
   )
-  await freeScreen(guest)
+  await shopScreen(guest)
   await shot(guest, 'menu')
   await weddingShop(guest)
   await favourites(guest)
@@ -286,6 +332,8 @@ async function run() {
   await tap(staff, 'Save guest')
   const code = await staff.locator('.desk-issued code').textContent()
   await tap(staff, 'Done')
+  await publicMenu(suite)
+  await tap(suite, 'Sign in')
   await login(suite, code)
   await visible(suite, 'Suite 509')
   await fits(suite)
@@ -330,6 +378,7 @@ async function run() {
   await tap(staff, 'Save product')
   const toggle = staff.getByRole('switch', { name: 'Available · Fresh lime soda' })
   await toggle.waitFor()
+  await noPricing(staff.locator('.desk-product').filter({ has: toggle }))
   await shot(staff, 'products')
   await refresh(guest)
   await tap(guest, 'Drinks')
@@ -340,7 +389,7 @@ async function run() {
   await confirmRoom(guest)
   await toggle.tap()
   await staff.locator('[aria-label="Available · Fresh lime soda"][aria-checked=false]').waitFor()
-  await tap(guest, /Place order/)
+  await tap(guest, 'Place order')
   await guest.locator('.rs-alert').waitFor()
   await tap(guest, 'Unavailable · Remove')
   await tap(guest, 'Dismiss message')
@@ -356,20 +405,20 @@ async function run() {
   await tap(guest, 'Add More Items')
   await tap(guest, 'Food')
   await tap(guest, 'Add Garden tacos')
-  await tap(guest, 'Increase Garden tacos')
+  await tap(guest, 'Add Garden tacos')
+  await cartCount(guest, 3)
   await tap(guest, /View cart/)
   await tap(guest, 'Decrease Garden tacos')
   await visible(guest, '2 items')
   await tap(guest, 'Increase Garden tacos')
   await visible(guest, '3 items')
-  await freeScreen(guest)
+  await shopScreen(guest)
   await shot(guest, 'cart')
   await tap(guest, 'Schedule')
   assert.ok(await guest.getByRole('radio', { name: 'As soon as possible' }).isChecked())
   await guest.getByRole('radio').nth(2).check()
   await shot(guest, 'schedule')
   await tap(guest, 'Confirm time')
-  await tap(guest, 'Add priority')
   await tap(guest, /Change$/)
   await guest.getByLabel('Deliver to').selectOption('Infinity Pool')
   assert.ok(await button(guest, 'Confirm address').isDisabled())
@@ -381,7 +430,6 @@ async function run() {
   await shot(guest, 'checkout')
   await tap(staff, 'Orders')
   const order = await placeFreeOrder(guest)
-  assert.equal(order.priority, true)
   assert.ok(
     order.scheduledFor > order.createdAt && order.scheduledFor <= order.createdAt + 86_400_000,
   )
@@ -393,7 +441,6 @@ async function run() {
   await shot(guest, 'orders')
   await visible(staff, 'Infinity Pool · Lounger 4')
   await visible(staff, 'No ice please')
-  await visible(staff, 'Priority requested')
   const ticket = staff.getByRole('article', {
     name: 'Order #' + order.id.slice(0, 6).toUpperCase(),
   })
@@ -401,8 +448,7 @@ async function run() {
     await ticket.locator('time').getAttribute('datetime'),
     new Date(order.scheduledFor).toISOString(),
   )
-  await visible(ticket, 'Complimentary')
-  assert.doesNotMatch(await ticket.innerText(), /₹\s*[1-9]/)
+  await noPricing(ticket)
   await fits(staff)
   await shot(staff, 'queue')
   await tap(staff, 'Start packing')
@@ -415,7 +461,7 @@ async function run() {
   await refresh(guest)
   await visible(guest, 'Delivered')
   console.log(
-    'Favourites, search, availability, free cart, priority, scheduling, resort delivery and staff queue passed.',
+    'Favourites, search, availability, cart, scheduling, resort delivery and staff queue passed.',
   )
   await tap(suite, /^Orders/)
   await suite.getByText(/You haven’t ordered yet/).waitFor()
@@ -446,7 +492,6 @@ async function run() {
   await confirmRoom(guest)
   const repeat = await placeFreeOrder(guest)
   assert.equal(repeat.scheduledFor, undefined)
-  assert.equal(repeat.priority, false)
   assert.equal(repeat.destination, 'Room 204')
   assert.equal(repeat.note, '')
   await visible(guest, 'Room 204')
@@ -458,7 +503,7 @@ async function run() {
   await tap(staff, 'Yes, revoke')
   await visible(staff, 'Revoked')
   await refresh(suite)
-  await field(suite, 'Registered mobile').waitFor()
+  await publicMenu(suite)
   await tap(staff, 'Sign out')
   await field(staff, 'Access code').waitFor()
   await guest.reload()
@@ -470,28 +515,51 @@ async function run() {
     !resources.some((u) => /Admin-.*js|world\.worker|webgpu-|webgl-/.test(u)),
     'Room service should not load staff code or the renderer',
   )
+  // A guest's selections and favourites must not appear in the public shop.
+  await tap(guest, 'Add ORS')
+  await tap(guest, 'Save ORS')
   await tap(guest, 'Sign out')
-  await field(guest, 'Registered mobile').waitFor()
+  await publicMenu(guest)
+  await button(guest, 'Save ORS').waitFor()
   await tap(guest, 'Explore')
   await guest.locator('.model.loaded').waitFor({ timeout: 45000 })
   await shot(guest, 'map')
   await tap(guest, 'MJ Mart')
-  await field(guest, 'Registered mobile').waitFor()
+  await publicMenu(guest)
   await tap(guest, 'Events')
   await tap(guest, 'Meals')
   await tap(guest, 'Open MJ Mart')
-  await field(guest, 'Registered mobile').waitFor()
+  await publicMenu(guest)
   await tap(guest, 'Events')
   await tap(guest, 'Meals')
-  await visible(guest, 'Mexican Lunch')
+  await tap(guest, 'Event details for Mexican Lunch')
   await tap(guest, /Santorini Gardens/)
   await button(guest, 'View route').waitFor()
   await shot(guest, 'venue')
   await tap(guest, 'Close place')
-  await visible(guest, 'Mexican Lunch')
+  await button(guest, 'Event details for Mexican Lunch').waitFor()
   await tap(guest, 'Open MJ Mart')
-  await tap(guest, 'Try as guest')
+  await publicMenu(guest)
+  await tap(guest, 'Search')
+  await field(guest, 'Search food, drinks and essentials').fill('masala')
+  await tap(guest, 'Save Masala chai')
+  await tap(guest, 'Close search')
+  await tap(guest, 'Favourites')
+  await button(guest, 'Unsave Masala chai').waitFor()
   await addOne(guest, 'Masala chai')
+  await tap(guest, 'Increase Masala chai')
+  await visible(guest, '2 items')
+  assert.equal(await button(guest, /Place order/).count(), 0)
+  await shopScreen(guest)
+  await shot(guest, 'public-cart')
+  await tap(guest, 'Sign in to order')
+  await field(guest, 'Registered mobile').waitFor()
+  await tap(guest, 'Back to cart')
+  await visible(guest, '2 items')
+  await tap(guest, 'Sign in to order')
+  await tap(guest, 'Try as guest')
+  await button(guest, 'Place order').waitFor()
+  await button(guest, 'Decrease Masala chai').waitFor()
   await tap(guest, /Change$/)
   const destination = guest.getByLabel('Deliver to')
   assert.equal(await destination.inputValue(), 'room')
@@ -501,9 +569,17 @@ async function run() {
   await guest.keyboard.press('Escape')
   await tap(guest, 'Back to menu')
   await tap(guest, 'Close MJ Mart')
-  // Check an entire wedding order from a new guest session on narrow WebKit.
+  // Start signed out on narrow WebKit. Only explicit confirmation after
+  // authentication may send the order.
   const phone = await screen(safari, 320, 640)
-  await login(phone, 'ROYAL-307')
+  await publicMenu(phone)
+  const submitted = []
+  phone.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/service')) {
+      const payload = request.postDataJSON()
+      if (payload.action === 'order') submitted.push(payload)
+    }
+  })
   const names = [
     'Kurkure',
     'Dairy Milk',
@@ -528,10 +604,17 @@ async function run() {
     'Powerbank',
   ]
   for (const name of names) await tap(phone, 'Add ' + name)
+  await cartCount(phone, names.length)
   await tap(phone, /View cart/)
   await visible(phone, names.length + ' items')
+  await tap(phone, 'Sign in to order')
+  await login(phone, 'ROYAL-307')
+  await button(phone, 'Place order').waitFor()
+  await visible(phone, names.length + ' items')
   await confirmRoom(phone)
+  assert.equal(submitted.length, 0)
   const full = await placeFreeOrder(phone)
+  assert.equal(submitted.length, 1)
   assert.deepEqual(
     full.items.map((i) => i.name),
     names,
@@ -543,10 +626,10 @@ async function run() {
   })
   await visible(receipt, 'Suite 307')
   assert.deepEqual(
-    await receipt.locator('li span:first-child').allTextContents(),
+    await receipt.locator('li').allTextContents(),
     names.map((n) => '1 × ' + n),
   )
-  await visible(receipt, 'Complimentary')
+  await noPricing(receipt)
   await shot(staff, 'wedding-queue')
   await tap(phone, 'Back to menu')
   await tap(phone, 'Buy Again')

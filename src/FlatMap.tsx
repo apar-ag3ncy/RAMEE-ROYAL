@@ -375,22 +375,22 @@ export const FlatMap = forwardRef<MapControls, MapProps>(function FlatMap(
       </div>
       {track && (
         <svg className="path" width="100%" height="100%" aria-hidden>
-          <path d={routeLine} stroke="#142425b8" strokeWidth="8" />
-          <path d={routeLine} stroke="#ffe1a0" strokeWidth="4" />
+          <path d={routeLine} stroke="#153258e0" strokeWidth="8" />
+          <path d={routeLine} stroke="#fff" strokeWidth="4" />
           <circle
             cx={screen(track[0])[0]}
             cy={screen(track[0])[1]}
             r="6"
-            fill="#192529"
-            stroke="#ffebc1"
+            fill="#153258"
+            stroke="#fff"
             strokeWidth="3"
           />
           <circle
             cx={screen(track.at(-1)!)[0]}
             cy={screen(track.at(-1)!)[1]}
             r="6"
-            fill="#ffebc1"
-            stroke="#192529"
+            fill="#fff"
+            stroke="#153258"
             strokeWidth="2"
           />
         </svg>

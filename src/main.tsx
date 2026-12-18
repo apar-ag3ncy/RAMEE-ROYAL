@@ -15,6 +15,7 @@ import './style.css'
 import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
 import { gpsText, useGPS } from './gps'
+import { isLocalWalk } from './simulator/local'
 import { route } from './geo'
 import { findPlace, desk, places, type Place } from './places'
 import { useEvents } from './events'
@@ -456,6 +457,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         {planner && (
           <Planner
             from={book}
+            changes={guest?.announcements}
             data={events}
             close={close}
             toast={toast}
@@ -470,6 +472,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
           <Service
             key={page + setupRevision}
             session={session}
+            mart={page === 'mart'}
             label={
               page === 'mart'
                 ? 'MJ Mart'
@@ -486,15 +489,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         ) : (
           <>
             {(page === 'home' || page === 'invite') && (
-              <Home
-                data={events}
-                guest={guest}
-                send={session.sync}
-                busy={session.busy}
-                go={go}
-                visit={visit}
-                toast={toast}
-              />
+              <Home guest={guest} go={go} night={night} now={events.now} />
             )}
             {guest && page === 'directory' && (
               <div className="guide-page directory-page">
@@ -597,10 +592,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
 }
 const root = createRoot(document.getElementById('root')!)
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount())
-if (
-  import.meta.env.DEV &&
-  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
-  new URLSearchParams(location.search).get('walk') === 'udaipur'
-) {
+if (import.meta.env.DEV && isLocalWalk()) {
   import('./simulator/Walk').then((preview) => root.render(<App preview={preview} />))
 } else root.render(<App />)

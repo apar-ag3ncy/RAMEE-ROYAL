@@ -18,7 +18,7 @@ async function check(width, height) {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
-    if (path.startsWith('/looks/')) images.push(path)
+    if (path.startsWith('/looks/') || path.startsWith('/itinerary/')) images.push(path)
   })
   const sheet = page.getByRole('dialog', { name: 'Wedding itinerary' })
   const looks = page.getByRole('dialog', { name: 'Outfit ideas' })
@@ -28,14 +28,18 @@ async function check(width, height) {
   const offset = () => sheet.locator('.sheet-content').evaluate((el) => el.scrollTop)
 
   async function checkSuggestion(title, photo) {
-    const trigger = button(sheet.locator('.event'), 'Outfit ideas for ' + title)
+    const trigger = button(sheet, 'Event details for ' + title)
     await trigger.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const before = await offset()
     await trigger.tap()
+    const details = page.getByRole('dialog', { name: title, exact: true })
+    await button(details, 'What to wear').tap()
     await looks.waitFor()
     assert.equal(await selected.getAttribute('src'), '/looks/' + photo + '.webp')
     await page.keyboard.press('Escape')
     await looks.waitFor({ state: 'hidden' })
+    await button(details, 'Close').tap()
+    await details.waitFor({ state: 'hidden' })
     assert.ok(Math.abs((await offset()) - before) <= 1, 'Lost itinerary position at ' + title)
   }
 

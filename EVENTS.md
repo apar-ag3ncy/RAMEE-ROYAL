@@ -8,7 +8,7 @@ Sign into `/#admin` as the planner or owner. Choose **Events**, select the entry
 
 The base itinerary stays in the JSON file. Staff edits take precedence for that event ID. Changing a start time updates in-app reminders. Calendar exports are individual downloads. After a schedule change, guests must update imported calendar entries themselves.
 
-Home shows a confirmed start as happening now until the supplied end time or the next confirmed start. Where no end has been supplied, the indicator lasts up to an hour. This is a display window only. Flexible times remain written as supplied. Home pairs Mexican lunch with the Haldi and skips personal preparation and rest breaks. The full Events and Meals lists retain every entry. Suggested looks are optional until the hosts supply their wardrobe links.
+The itinerary marks a confirmed start as happening now until the supplied end time or the next confirmed start. Where no end has been supplied, the indicator lasts up to an hour. This is a display window only. Flexible times remain written as supplied. The full Events and Meals lists retain every entry. Suggested looks are optional until the hosts supply their wardrobe links.
 
 ## Details awaiting confirmation
 
@@ -19,7 +19,7 @@ Home shows a confirmed start as happening now until the supplied end time or the
 ## Updating the programme
 
 1. Edit [public/events.json](public/events.json). Keep `sample` set to `false`. Use one entry per activity with an explicit `date` in `YYYY-MM-DD` format. Set `kind` to `event` or `meal`. Each `id` must be unique and stable so reminders follow time changes.
-2. Put the name in `title` and any subtitle in `description`. Use an empty string for an absent subtitle.
+2. Put the name in `title` and any subtitle in `description`. Use an empty string for an absent subtitle. The subtitle appears in the detail view. To include artwork for a new entry, add its ID and one-word label to `eventCards` in [Outfits.tsx](src/Outfits.tsx) and place a landscape WebP named after that ID in [public/itinerary](public/itinerary/). Omit `look` for an entry without an outfit suggestion.
 3. Use `timeLabel` for the guest-facing time. An exact Udaipur time such as `9:00 AM sharp`, `11:00 AM onwards` or `8:15 PM` enables reminders and calendar downloads. For a flexible time, enter a phrase such as `During Haldi`, `Afternoon` or `To be confirmed`. No clock time or duration will be inferred.
 4. Put the location and arrival details in `venue`. Set `placeId` to an existing [map directory ID](src/places.ts) for a corresponding venue. Leave it empty for an undecided venue or guests’ individual rooms. The map links for the two Baraats and the wedding welcome show the general venue area. Confirm the exact assembly points with the hosts.
 5. Revise the `pending` list in the same JSON file as details are confirmed. An empty list removes the pending confirmations panel from both sections.

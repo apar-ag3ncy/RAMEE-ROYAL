@@ -8,7 +8,7 @@ import {
   MapIcon,
   Profile,
   UsersThree,
-  VenuePin,
+  Compass,
 } from './icons'
 import { isMapSaved, saveMap } from './offline'
 import type { Page } from './guide'
@@ -16,7 +16,7 @@ import type { Page } from './guide'
 const tabs = [
   ['home', 'Home', House],
   ['events', 'Events', CalendarDays],
-  ['map', 'Explore', VenuePin],
+  ['map', 'Explore', Compass],
   ['mart', 'MJ Mart', Bag],
   ['stay', 'My Stay', Profile],
 ] as const
@@ -33,14 +33,33 @@ export function Dock({ page, go }: Navigation) {
           : ['help', 'buggy', 'medical', 'room'].includes(page)
             ? 'stay'
             : page
+  const index = tabs.findIndex(([id]) => id === selected)
   return (
     <nav className="wedding-dock" aria-label="Wedding guide">
       {tabs.map(([id, title, Icon]) => (
         <button key={id} onClick={() => go(id)} aria-current={id === selected ? 'page' : undefined}>
-          <Icon aria-hidden size={22} />
+          <Icon aria-hidden size={24} />
           {title}
         </button>
       ))}
+      {/* Counter-slide the white ink inside the lens so text stays legible in transit. */}
+      <span
+        className="dock-highlight"
+        aria-hidden
+        style={{ transform: `translateX(${index * 100}%)` }}
+      >
+        <span
+          className="dock-ink"
+          style={{ transform: `translateX(${(-index * 100) / tabs.length}%)` }}
+        >
+          {tabs.map(([id, title, Icon]) => (
+            <span key={id}>
+              <Icon size={24} />
+              {title}
+            </span>
+          ))}
+        </span>
+      </span>
     </nav>
   )
 }

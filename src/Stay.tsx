@@ -278,7 +278,7 @@ export function Stay({ data, send, busy, room, initial }: Props) {
                 {time.format(r.createdAt)} · {r.team}
               </small>
               <h3>{types[r.kind]}</h3>
-              <b>{r.status}</b>
+              <b data-status={r.status}>{r.status}</b>
               {r.pickup && (
                 <p>
                   {r.pickup} → {r.destination}

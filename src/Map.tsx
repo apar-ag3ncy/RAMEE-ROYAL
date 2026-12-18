@@ -115,10 +115,10 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
         <defs>
           <path id="ground-route" />
         </defs>
-        <use href="#ground-route" stroke="#142425b8" strokeWidth="8" />
-        <use href="#ground-route" stroke="#ffe1a0" strokeWidth="4" />
-        <circle r="6" fill="#192529" stroke="#ffebc1" strokeWidth="3" />
-        <circle r="6" fill="#ffebc1" stroke="#192529" strokeWidth="2" />
+        <use href="#ground-route" stroke="#153258e0" strokeWidth="8" />
+        <use href="#ground-route" stroke="#fff" strokeWidth="4" />
+        <circle r="6" fill="#153258" stroke="#fff" strokeWidth="3" />
+        <circle r="6" fill="#fff" stroke="#153258" strokeWidth="2" />
       </svg>
       {places.map((p) => (
         <button

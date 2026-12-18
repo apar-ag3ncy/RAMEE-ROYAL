@@ -22,18 +22,19 @@ try {
       // Isolate asset requests. The real authentication and order flow has
       // separate API tests, and this server only serves the static build.
       await p.route('**/api/service', (route) => route.fulfill({ json: { role: null } }))
+      await p.route(/\/api\/service\?catalog=1$/, (route) =>
+        route.fulfill({ json: { products: [], settings: {} } }),
+      )
       requests.length = 0
       await p.goto(url + hash)
-      const service = hash === '#admin' || hash === '#service'
-      await p
-        .locator(service ? '.rs input' : '.planner .event')
-        .first()
-        .waitFor()
+      const mart = hash === '#service'
+      const selector = mart ? '.rs-shop' : hash === '#admin' ? '.rs input' : '.planner .event'
+      await p.locator(selector).first().waitFor()
       const expensive = requests.filter(([path]) =>
         /\/flight\/|world\.worker|three[.-]core|\/engine-/.test(path),
       )
       assert.deepEqual(expensive, [], hash + ' should skip the map until requested')
-      await p.getByRole('button', { name: 'Close', exact: true }).tap()
+      await p.getByRole('button', { name: mart ? 'Close MJ Mart' : 'Close', exact: true }).tap()
       await p.locator('.wedding-dock').getByRole('button', { name: 'Explore' }).tap()
       await p.locator('.model.loaded .world[data-renderer]').waitFor()
       console.log(hash, 'no map requests before close, 3D starts on Explore')

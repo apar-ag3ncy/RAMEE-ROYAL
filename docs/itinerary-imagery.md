@@ -1,5 +1,58 @@
 # Itinerary artwork
 
+## Full-frame event and meal cards
+
+The [18 landscape covers](../public/itinerary/) are original illustrations of the occasions. The built-in ImageGen tool generated three contact sheets, with each scene encoded as a 618 × 410 WebP at quality 80. The imagery depicts fictional celebrations and example meals. The hosts’ schedule and menu notes supply the actual details. Cards and detail sheets share one image per entry. The itinerary loads the covers locally as guests browse.
+
+The supplied Panora concept inspired the title placement and glass controls. The [Udaipur Haldi canopy](https://www.pinterest.com/pin/938296903597410281/) and [outdoor Haldi seating](https://in.pinterest.com/pin/udaipur-weddings-haldi-bride-and-groom-seating-idea--147422587797903576/) on Pinterest informed the first scene’s colour and setting.
+
+### Cover prompts
+
+Each sheet uses the same opening paragraph, followed by its six scenes in reading order and the same closing instruction.
+
+```text
+A precise SQUARE photographic contact sheet of SIX independent full-color film stills, arranged EXACTLY TWO COLUMNS by THREE ROWS. Every panel is a wide landscape 3:2 photograph taking exactly one half of the canvas width and one third of the canvas height, cut edge to edge touching its neighbors. Equal size perfect rectangular panels. No frames, text, numbers, watermarks, graphics, logos, borders or gaps anywhere. Each photograph is a different beautiful moment of a luxurious, stylish contemporary Indian destination wedding in Udaipur, Rajasthan. Atmospheric, elegant high-end wedding editorial photography, shot on a full-frame camera, real sunlight, light film grain, rich natural color separation, deep shadows, subtle depth of field, tactile, real people and textures, lavish and graceful. Candid storytelling, no one looking at camera. Each independent image must read well even when small. Compose EVERY photograph with its subject at center or slightly right in the upper-middle of that panel, the bottom third being less busy and darker, edges clear for cropping.
+```
+
+**Haldi through the Baraats**
+
+```text
+Top left photo — a breathtaking outdoor Fiesta de Haldi in bright warm sunshine, wide view of a festive marigold yellow and orange flower canopy over a low yellow floral divan, tiers of cascading marigold strings, festive pink parasols, golden yellow flowers in foreground, saturated cyan-blue sky and distant Aravalli hills behind it. Beautiful lush sunny landscape with no people in this picture.
+Top right — getting ready, sumptuous intimate candid close up from behind of an Indian adult woman in a royal midnight blue and silver embellished blouse lifting her hands to put on a large gold jhumka earring, sunlight filtering through a curtain, glints of warm light catching on the jewelry, softly blurred dressing room mirror.
+Middle left — Sangeet evening concert. A glamorous indigo night, dramatic violet blue and magenta stage lighting over dark silhouettes of a crowd of wedding guests with hands up dancing, twinkling mirror balls and bands of white light rays cutting across haze.
+Middle right — quiet moonlit night, the clear slender moon, tranquil Lake Pichola scene in deep midnight navy and silhouetted ridges, Udaipur's waterfront heritage buildings lit by little golden lights reflected on dark water.
+Bottom left — bride's daytime baraat. Joyful candid from behind of an adult Indian woman with ornate soft coral-pink embroidered veil dancing outdoors in an energetic festive crowd under a pink flower canopy as rose petals rain through the air.
+Bottom right — groom's daytime baraat. A charismatic smiling adult Indian groom in an ivory sherwani and a peach Rajasthani wedding turban on a decorated white horse profile, festive outdoor procession of men wearing turbans in the distance, late afternoon with sun flare and gold confetti.
+```
+
+**Welcome through checkout**
+
+```text
+Top left — Wedding procession and welcome, pink and ivory flowers at the entrance on a tree-lined garden walkway, spectacular repeated flower arches, bright sun streaming in and soft peach and red flowing drapery, vibrant garden greens, no people.
+Top right — Varmala ceremony: close-up on two lush garlands, thick strands of creamy white Indian jasmine buds and soft pink roses draped over a gold edged red altar, golden soft-focus lights behind.
+Middle left — sacred Indian Hindu wedding pheras ceremony, rear view of the bride in crimson red and gold embroidered wedding veil and groom in ivory turban sitting in front of a glowing sacred fire in a stunning flower mandap at dusk. No visible faces.
+Middle right — fashionable denim and bling afterparty, dramatic close-up from behind of an adult woman in a blue denim jacket with glittering crystal rhinestone shoulder fringes dancing surrounded by bright blue, violet and fuchsia neon club lights and a few out-of-focus disco mirror balls. No visible faces.
+Bottom left — time to sleep, blissfully soft white bedsheets, pale blue bed pillows with a navy satin sleep mask, amber bedside reading lamp in background, blue night outside.
+Bottom right — checking out of a hotel, tan leather travel weekender and cream vintage wheeled suitcase on a shiny brass luggage trolley in a sunny white marble resort lobby with arches, sunny green garden and mountains beyond it, beautiful golden morning.
+```
+
+**Meals**
+
+```text
+Top left — Mexican lunch. A delicious trio of Mexican soft tacos on a ceramic platter, vibrant guacamole, purple cabbage, fresh tomatoes and grilled corn with lime wedges on an outdoor sunny table with bougainvillea flowers.
+Top right — dinner after the Sangeet, atmospheric wide photograph of a candlelit banquet table stretching into the night outdoors, exquisite crystal glasses, elegant white and pink flowers and many glowing candle flames against warm blurred fairy lights, very deep blue sky.
+Middle left — early breakfast. Golden crisp rolled dosa on a deep blue ceramic plate with three little bowls of chutney and sambar, slanting morning sunlight across the tablecloth.
+Middle right — lunch. Almost overhead view on a beautiful Rajasthani thali of brass katoris with colorful curries, Indian bread, little pickle and an ornate silver spoon, vivid warm daylight.
+Bottom left — Wedding evening banquet. A lavish line of ornate hammered copper buffet dishes of Indian food and steaming pilaf with beautiful lanterns, maroon tablecloth and warm string lights.
+Bottom right — farewell breakfast, two artisan cups of milky chai with curls of steam, a flaky croissant and fresh fruit at the edge of an outdoor balcony table, view over the tranquil blue lake of Udaipur at sunrise, rosy gold and silver-blue sky.
+```
+
+```text
+Remember, SIX separate landscape photos in a 2 columns x 3 rows grid on a single square canvas, NO outer margins or internal borders.
+```
+
+## Original outfit and thumbnail artwork
+
 The [18 WebP images](../public/looks/) illustrate the hosts’ event themes. They depict fictional guests and example dishes. Outfit ideas are optional and food photos do not establish a menu. The [outfit picker](../src/Outfits.tsx) pairs each suggestion with a schedule entry by ID. It takes its five-photo interaction from [Emote Agency’s Cortex film](https://dribbble.com/shots/27536862-Cortex-Executive-Performance-Stress-Shield-App). All pictures are local and the map loads independently of them.
 
 The two contact sheets were created with built-in image generation. The images below are listed in reading order. The individual squares were encoded at 320 px for the five outfit previews and 176 px for other thumbnails, using WebP quality 79.
