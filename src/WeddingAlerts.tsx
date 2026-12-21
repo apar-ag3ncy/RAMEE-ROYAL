@@ -3,7 +3,7 @@ import { BellRinging, BellSimple } from './icons'
 
 type Settings = {
   applicationServerKey: Uint8Array<ArrayBuffer>
-  manager: PushManager
+  registration: ServiceWorkerRegistration
   subscription: PushSubscription | null
   active: boolean
 }
@@ -52,9 +52,9 @@ async function settings(actor: string): Promise<Settings | null> {
   if (!config.enabled || !config.publicKey) return null
   const key = config.publicKey.replace(/-/g, '+').replace(/_/g, '/')
   const applicationServerKey = Uint8Array.from(atob(key), (char) => char.charCodeAt(0))
-  const { pushManager: manager } = await navigator.serviceWorker.ready
-  const subscription = await manager.getSubscription()
-  const current = { applicationServerKey, manager, subscription, active: false }
+  const registration = await navigator.serviceWorker.ready
+  const subscription = await registration.pushManager.getSubscription()
+  const current = { applicationServerKey, registration, subscription, active: false }
   // A device can stay subscribed beyond the guest's sign-in. Check the
   // endpoint as well as this session before showing the on/off state.
   if (subscription && Notification.permission === 'granted' && sameKey(current)) {
@@ -80,7 +80,10 @@ async function enable(actor: string, current: Settings) {
     await subscription.unsubscribe()
     subscription = null
   }
-  subscription ??= await current.manager.subscribe({ userVisibleOnly: true, applicationServerKey })
+  subscription ??= await current.registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey,
+  })
   const saved = await request(actor, { action: 'subscribe', subscription: subscription.toJSON() })
   if (saved.subscribed !== true) throw Error()
   return subscription
@@ -91,6 +94,7 @@ export default function WeddingAlerts({ actor }: { actor: string }) {
   const [current, setCurrent] = useState<Settings | null>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [soundCheck, setSoundCheck] = useState<'idle' | 'testing' | 'sent' | 'failed'>('idle')
   const [attempt, retry] = useState(0)
 
   useEffect(() => {
@@ -128,6 +132,7 @@ export default function WeddingAlerts({ actor }: { actor: string }) {
   async function toggle() {
     if (!current || busy) return
     setBusy(true)
+    setSoundCheck('idle')
     setError('')
     try {
       if (current.active && current.subscription) {
@@ -149,6 +154,26 @@ export default function WeddingAlerts({ actor }: { actor: string }) {
     }
   }
 
+  async function testSound() {
+    if (!current?.active || busy || soundCheck === 'testing') return
+    setSoundCheck('testing')
+    try {
+      // Use the OS notification channel on this device. No broadcast or media playback.
+      const options = {
+        body: 'Only this phone received the test alert.',
+        icon: '/icon-192.png',
+        silent: false,
+        tag: 'mj-sound-check',
+        renotify: true,
+      }
+      await current.registration.showNotification('MJ · Sound check', options)
+      setSoundCheck('sent')
+    } catch {
+      setPlatform(support())
+      setSoundCheck('failed')
+    }
+  }
+
   let message
   if (platform === 'install')
     message = (
@@ -165,8 +190,12 @@ export default function WeddingAlerts({ actor }: { actor: string }) {
   else if (current === null)
     message = 'Phone alerts are temporarily unavailable. Find announcements in Events.'
   else if (!current) message = 'Checking notifications…'
+  else if (current.active && soundCheck === 'sent')
+    message = 'Test sent to this phone only. No sound? Check notification volume, Silent mode and Do Not Disturb.'
+  else if (current.active && soundCheck === 'failed')
+    message = 'Couldn’t show the test alert. Check notification permissions and try again.'
   else if (current.active)
-    message = 'Notifications are on. Wedding announcements will reach you even when the guide is closed.'
+    message = 'Notifications are on, even when the guide is closed. Sound follows your phone’s settings.'
   else message = 'Get announcements from the wedding team even when the guide is closed.'
 
   return (
@@ -184,13 +213,20 @@ export default function WeddingAlerts({ actor }: { actor: string }) {
           {error || current === null ? (
             <button className="primary" onClick={() => retry((n) => n + 1)}>Retry</button>
           ) : current ? (
-            <button
-              className={current.active ? 'soft' : 'primary'}
-              disabled={busy}
-              onClick={toggle}
-            >
-              {busy ? 'Saving…' : current.active ? 'Turn off notifications' : 'Turn on notifications'}
-            </button>
+            <>
+              {current.active && (
+                <button className="primary" disabled={busy || soundCheck === 'testing'} onClick={testSound}>
+                  {soundCheck === 'testing' ? 'Testing…' : 'Test sound'}
+                </button>
+              )}
+              <button
+                className={current.active ? 'soft' : 'primary'}
+                disabled={busy || soundCheck === 'testing'}
+                onClick={toggle}
+              >
+                {busy ? 'Saving…' : current.active ? 'Turn off notifications' : 'Turn on notifications'}
+              </button>
+            </>
           ) : null}
         </div>
       )}

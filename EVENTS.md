@@ -31,6 +31,8 @@ In **Events → Announcements**, choose **Send now** or **Schedule**. Enter the 
 
 Guests can sign in, open **Wedding alerts** on Home or My Stay, and tap **Turn on notifications**. On iPhone, use Safari’s **Share → Add to Home Screen** and open the guide from its icon first. Each phone needs its own permission. Guests can turn alerts off in the same panel. Signing out stops alerts for that device. The guest feed in Events also keeps the latest 30 announcements.
 
+Both **Send now** and **Schedule** request the phone’s normal notification tone when the announcement arrives. Use **Wedding alerts → Test sound** to check the sound on just that phone without posting an announcement. If the alert appears quietly, check the notification sound and volume, Silent mode and Focus or Do Not Disturb.
+
 The dashboard counts phones whose push service accepted a notification. The phone’s connection and notification settings affect when it appears. Keep announcements suitable for a lock screen.
 
 Vercel Queues invokes `api/deliver.mjs` in production. The worker checks the scheduled time and cancellation state, renews delays beyond six days, and retries temporary failures. The encrypted event database holds subscriptions and the signing key pair. The local preview uses its own database and timers.

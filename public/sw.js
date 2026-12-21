@@ -50,6 +50,9 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(notice?.title || 'Wedding update', {
       body: notice?.body || 'Open the guest guide for the latest announcement.',
       icon: '/icon-192.png',
+      // Send now and scheduled announcements use the phone's own alert tone.
+      // Each announcement has a fresh tag. A retry replaces the same alert quietly.
+      silent: false,
       tag: notice?.id ? 'announcement-' + notice.id : undefined,
       data: { updates: true },
     }),
@@ -58,6 +61,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  if (event.notification.tag === 'mj-sound-check') return
   event.waitUntil(
     (async () => {
       const updates = event.notification.data?.updates === true
