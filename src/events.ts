@@ -155,19 +155,41 @@ function permission() {
     : 'unsupported'
 }
 
-async function notify(event: ResortEvent, body: string) {
+// Keep the countdown in the title so the OS can use the second line for
+// attribution. Venue and full event name are still available in the guide.
+const shortNames: Record<string, string> = {
+  haldi: 'Haldi',
+  'getting-ready': 'Get ready',
+  sangeet: 'Sangeet',
+  retire: 'Rest',
+  welcome: 'Welcome',
+  varmala: 'Varmala',
+  pheras: 'Pheras',
+  'after-after-party': 'Pyjama party',
+  'farewell-breakfast': 'Breakfast',
+  checkout: 'Checkout',
+}
+export function reminderTitle(event: ResortEvent, remaining: number) {
+  const name = shortNames[event.id] ?? event.title.trim().replace(/\s+/gu, ' ')
+  const time = ' · ' + remaining + 'm'
+  const chars = Array.from(name)
+  const limit = 22 - time.length
+  return (chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : name) + time
+}
+
+async function notify(event: ResortEvent, remaining: number) {
   if (event.start === undefined || permission() !== 'granted') return
   try {
     const registration = await navigator.serviceWorker.ready
     if (Date.now() < event.start) {
       const options = {
-        body,
+        data: { meal: event.kind === 'meal' },
         tag: event.id,
         icon: '/icon-192.png',
         silent: false,
         renotify: true,
       }
-      await registration.showNotification(event.title, options)
+      await registration.showNotification(reminderTitle(event, remaining), options)
     }
   } catch {
     /* In-app alert already delivered. */
@@ -175,7 +197,7 @@ async function notify(event: ResortEvent, body: string) {
 }
 
 export function useEvents(
-  onAlert: (message: string) => void,
+  onAlert: (message: string, heading?: string) => void,
   updates?: EventChange[],
   synced = true,
 ) {
@@ -245,7 +267,9 @@ export function useEvents(
     }
     function open(e: MessageEvent) {
       if (e.data?.type === 'open-events')
-        window.dispatchEvent(new CustomEvent('open-events', { detail: e.data.updates === true }))
+        window.dispatchEvent(new CustomEvent('open-events', {
+          detail: e.data.updates === true ? true : e.data.meal === true ? 'meal' : false,
+        }))
     }
     let worker: ServiceWorkerContainer | undefined
     try {
@@ -303,9 +327,8 @@ export function useEvents(
       }
       next[event.id] = event.start
       const remaining = Math.ceil((event.start - time) / minute)
-      const body = `${event.venue} · Starts in ${remaining} min`
-      alert.current(`${event.title} · ${body}`)
-      void notify(event, body)
+      alert.current(`Starts in ${remaining} min · ${event.venue}`, event.title)
+      void notify(event, remaining)
     }
     if (JSON.stringify(next) !== JSON.stringify(selected)) save(next)
     const timer = window.setTimeout(() => setNow(Date.now()), wakeAt - time)

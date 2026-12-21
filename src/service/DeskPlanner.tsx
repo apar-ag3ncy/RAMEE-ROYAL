@@ -158,8 +158,7 @@ function EditEvent({
           />
         </label>
         <small>
-          Guests with notifications on will get a push alert. Leave blank to send the event, date,
-          start time and venue.
+          Phones show a short preview. Leave blank to announce the event, date, start time and venue.
         </small>
         {error && (
           <p className="desk-error" role="alert">
@@ -276,7 +275,7 @@ function Announcements({ data, send, busy }: DeskProps) {
             {subscribers === 0 && 'No devices have push alerts on yet. '}
             {subscribers === 1 && '1 device has push enabled. '}
             {subscribers !== undefined && subscribers > 1 && subscribers + ' devices have push enabled. '}
-            All signed-in guests can read this in Events.
+            Put the key detail first. Phone alerts show up to 22 characters. Guests can read the full message in Events.
           </small>
           {error && (
             <p className="desk-error" role="alert">

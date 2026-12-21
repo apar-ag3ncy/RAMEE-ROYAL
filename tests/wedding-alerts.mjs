@@ -129,13 +129,19 @@ try {
     const requested = []
     const show = self.registration.showNotification.bind(self.registration)
     self.registration.showNotification = (title, options) => {
-      requested.push([title, options.body, options.silent, options.renotify, options.icon, options.tag])
+      requested.push([title, 'body' in options, options.silent, options.renotify, options.icon, options.tag])
       return show(title, options)
     }
-    for (const id of ['now', 'scheduled', 'private']) {
+    const messages = {
+      now: 'BHAGO\nHALDI',
+      scheduled: '  RUNNN    ITS\r\n BAAARAT ',
+      long: 'The wedding starts at 6 PM in the garden. Please arrive early.',
+      private: 'This test alert is just for this device.',
+    }
+    for (const [id, body] of Object.entries(messages)) {
       const payload = id === 'private'
-        ? { id, soundCheck: true, title: 'Sound check', body: 'This test alert is just for this device.' }
-        : { id, title: 'MJ WEDDING', body: id === 'now' ? 'BHAGO\nHALDI' : 'BHAGO HALDI' }
+        ? { id, soundCheck: true, title: 'Sound check', body }
+        : { id, title: 'MJ WEDDING', body }
       const event = new PushEvent('push', { data: JSON.stringify(payload) })
       let done
       event.waitUntil = (work) => { done = work }
@@ -144,17 +150,19 @@ try {
     }
     const announcements = (await self.registration.getNotifications())
       .filter((item) => item.data?.updates)
-      .map((item) => [item.tag, item.silent, item.renotify]).sort()
+      .map((item) => [item.tag, item.title, item.body, item.silent, item.renotify]).sort()
     return { requested, announcements }
   })
   assert.deepEqual(result.requested, [
-    ['MJ WEDDING', 'BHAGO HALDI', false, false, '/icon-192.png', 'announcement-now'],
-    ['MJ WEDDING', 'BHAGO HALDI', false, false, '/icon-192.png', 'announcement-scheduled'],
-    ['Sound check', 'This test alert is just for this device.', false, true, '/icon-192.png', 'mj-sound-check'],
+    ['BHAGO HALDI', false, false, false, '/icon-192.png', 'announcement-now'],
+    ['RUNNN ITS BAAARAT', false, false, false, '/icon-192.png', 'announcement-scheduled'],
+    ['The wedding starts at…', false, false, false, '/icon-192.png', 'announcement-long'],
+    ['Sound check', false, false, true, '/icon-192.png', 'mj-sound-check'],
   ])
   assert.deepEqual(result.announcements, [
-    ['announcement-now', false, false],
-    ['announcement-scheduled', false, false],
+    ['announcement-long', 'The wedding starts at…', '', false, false],
+    ['announcement-now', 'BHAGO HALDI', '', false, false],
+    ['announcement-scheduled', 'RUNNN ITS BAAARAT', '', false, false],
   ])
   console.log('Silent guest alerts, owner-only sound checks and closed-page notifications passed in Chromium.')
 } finally {

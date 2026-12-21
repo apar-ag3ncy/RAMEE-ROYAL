@@ -1,11 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { occurrences, calendarText } from '../src/events.ts'
+import { occurrences, calendarText, reminderTitle } from '../src/events.ts'
 
 const feed = JSON.parse(readFileSync(new URL('../public/events.json', import.meta.url), 'utf8'))
 const entries = occurrences(feed)
 const base = feed.events[0]
+
+test('all event and meal reminders fit the compact notification title', () => {
+  for (const event of entries) {
+    const title = reminderTitle(event, 10)
+    assert.ok(title.length <= 22, title)
+    assert.doesNotMatch(title, /[\r\n]/)
+    assert.match(title, / · 10m$/)
+  }
+  assert.equal(reminderTitle(base, 10), 'Haldi · 10m')
+  assert.equal(reminderTitle(entries.find((e) => e.id === 'mahima-baraat'), 5), 'Mahima’s Baraat · 5m')
+})
 
 test('the complete itinerary stays in host order for 15–17 February only', () => {
   const expected = {

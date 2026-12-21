@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   BellSimple,
   CalendarPlus,
@@ -49,7 +50,7 @@ export function EventDetails({
   data: Schedule
   visit: Visit
   back: () => void
-  toast: string
+  toast: ReactNode
   openLook: (look: Look) => void
 }) {
   const art = eventArt(item.id)

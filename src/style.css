@@ -481,6 +481,17 @@ small {
   pointer-events: none;
   z-index: 4;
 }
+.toast .event-alert > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.toast .event-alert strong {
+  font-weight: 680;
+  margin-bottom: 2px;
+}
 .selected > .toast {
   top: calc(var(--safe-t) + 62px);
   bottom: auto;

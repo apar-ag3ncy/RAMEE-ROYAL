@@ -33,7 +33,6 @@ export function PrivateSoundCheck() {
       if (!current) throw Error()
       if (!delayed) {
         const options = {
-          body: 'This test alert is just for this device.',
           icon: '/icon-192.png',
           silent: false,
           tag: 'mj-sound-check',

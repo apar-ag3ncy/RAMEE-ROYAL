@@ -26,7 +26,7 @@ export function Sheet({
   title: string
   children: ReactNode
   close: () => void
-  toast: string
+  toast: ReactNode
   cover?: string
   wedding?: { reminders: ReactNode; sections: ReactNode }
 }) {

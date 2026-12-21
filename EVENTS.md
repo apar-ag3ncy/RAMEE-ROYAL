@@ -35,7 +35,9 @@ Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or
 
 Allowing notifications, signing in and setting a reminder are silent. Guests only see the option to turn wedding alerts on or off. Complete room sign-in to receive announcements.
 
-Both **Send now** and **Schedule** request the phone’s normal notification tone. The title is **MJ WEDDING**. Keep the message short so it fits on one line. The phone can wrap longer text.
+Both **Send now** and **Schedule** request the phone’s normal notification tone. The phone receives a short preview of the message as its only text field. Put the key detail in the first 22 characters. Tapping opens the complete announcements in Events. In the guide, the announcement banner shows **MJ WEDDING** above one line of message text.
+
+Event and meal reminders put the name and countdown together in the phone alert. Tapping opens Events or Meals. The phone controls the source label, text size and wrapping, so the number of visible lines can vary.
 
 iOS automatically adds “from” and the name saved on the Home Screen. If it still shows “Guest guide”, turn off alerts in the old app. In Safari, use **Share → Add to Home Screen** and confirm the name **MaJaNiLife**. Open the new icon, sign in and allow notifications.
 

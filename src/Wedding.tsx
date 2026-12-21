@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Clock,
   Hourglass,
@@ -331,7 +331,7 @@ export function Planner({
   close: () => void
   visit: (p: Place, at: Bookmark) => void
   order: (at: Bookmark) => void
-  toast: string
+  toast: ReactNode
   onRead?: (id: string) => void
 }) {
   const { live, today } = highlights(data.events, data.now)

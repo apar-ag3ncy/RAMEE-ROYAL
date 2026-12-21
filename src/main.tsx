@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -147,7 +148,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState<ReactNode>('')
   const [book, setBook] = useState<Bookmark>({
     section: location.hash === '#meals' ? 'meal' : 'event',
     showUpdates: location.hash === '#updates',
@@ -183,9 +184,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       )
   }
   const timer = useRef(0)
-  const notify = useCallback((value: string) => {
+  const notify = useCallback((value: string, heading?: string) => {
     clearTimeout(timer.current)
-    setToast(value)
+    setToast(heading ? (
+      <span className="event-alert">
+        <strong>{heading}</strong>
+        <span>{value}</span>
+      </span>
+    ) : value)
     timer.current = window.setTimeout(() => setToast(''), 4000)
   }, [])
   const events = useEvents(notify, session.data?.updates, !!session.data || !!session.error)
@@ -206,7 +212,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       lastAnnouncement.current !== undefined &&
       latest.id !== lastAnnouncement.current
     )
-      notify(latest.message)
+      notify(latest.message, 'MJ WEDDING')
     lastAnnouncement.current = guest ? (latest?.id ?? '') : undefined
   }, [guest, notify, page])
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
@@ -246,7 +252,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     if (!active) map.current?.home()
   }, [active, backPage])
   const openEvents = useEffectEvent((event: Event) => {
-    go('events', true, (event as CustomEvent).detail === true)
+    const detail = (event as CustomEvent).detail
+    go(detail === 'meal' ? 'meals' : 'events', true, detail === true)
     void session.sync()
   })
   useEffect(() => {

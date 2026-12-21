@@ -39,6 +39,23 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
+// iOS adds "from <app>" and Android supplies a source header. Give the
+// system just one short title. The full announcement stays in Events.
+function alertTitle(body) {
+  const text = typeof body === 'string' ? body.replace(/\s+/gu, ' ').trim() : ''
+  if (!text) return 'MJ WEDDING'
+  const limit = 22
+  if (text.length <= limit) return text
+  const chars = typeof Intl.Segmenter === 'function'
+    ? Array.from(new Intl.Segmenter().segment(text), (part) => part.segment)
+    : Array.from(text)
+  if (chars.length <= limit) return text
+  const prefix = chars.slice(0, limit - 1).join('')
+  const space = prefix.lastIndexOf(' ')
+  const cut = chars[limit - 1] !== ' ' && space >= 12 ? prefix.slice(0, space) : prefix
+  return cut.trimEnd() + '…'
+}
+
 self.addEventListener('push', (event) => {
   let notice
   try {
@@ -47,11 +64,8 @@ self.addEventListener('push', (event) => {
     // A notification still needs to be visible if its payload cannot be read.
   }
   const test = notice?.soundCheck === true
-  const message = typeof notice?.body === 'string' ? notice.body.trim().replace(/\s+/gu, ' ') : ''
-  // iOS supplies the source line and the installed app icon itself.
   event.waitUntil(
-    self.registration.showNotification(test ? 'Sound check' : 'MJ WEDDING', {
-      body: message || 'Open MaJaNiLife for details.',
+    self.registration.showNotification(test ? 'Sound check' : alertTitle(notice?.body), {
       icon: '/icon-192.png',
       // Send now and scheduled announcements use the phone's own alert tone.
       // Each announcement has a fresh tag. A retry replaces the same alert quietly.
@@ -69,6 +83,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const updates = event.notification.data?.updates === true
+      const meal = !updates && event.notification.data?.meal === true
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const guide = windows.find((client) => {
         const url = new URL(client.url)
@@ -77,13 +92,13 @@ self.addEventListener('notificationclick', (event) => {
       if (guide) {
         try {
           await guide.focus()
-          guide.postMessage({ type: 'open-events', updates })
+          guide.postMessage({ type: 'open-events', updates, meal })
           return
         } catch {
           // The guest may have closed the guide since matchAll().
         }
       }
-      await self.clients.openWindow(updates ? '/#updates' : '/#events')
+      await self.clients.openWindow(updates ? '/#updates' : meal ? '/#meals' : '/#events')
     })(),
   )
 })
