@@ -27,6 +27,7 @@ export type Section = ResortEvent['kind']
 export interface Bookmark {
   section: Section
   reminders: boolean
+  showUpdates?: boolean
   offset: number
   itemId?: string
   day?: number
@@ -171,11 +172,13 @@ function DateBar({
   openLook,
   selected,
   changes,
+  showUpdates,
   offset,
 }: {
   openLook: (look: Look) => void
   selected: RefObject<number>
   changes: Announcement[]
+  showUpdates?: boolean
   offset: number
 }) {
   const dates = useRef<HTMLDivElement>(null)
@@ -293,7 +296,7 @@ function DateBar({
         ))}
       </div>
       {changes.length > 0 && (
-        <details className="updates">
+        <details className="updates" open={showUpdates}>
           <summary aria-live="polite">
             <BellSimple size={20} />
             <b>{changes[0].message}</b>
@@ -442,7 +445,13 @@ export function Planner({
             </div>
           ) : (
             list.length > 0 && (
-              <DateBar openLook={openLook} selected={selected} offset={page.offset} changes={changes} />
+              <DateBar
+                openLook={openLook}
+                selected={selected}
+                offset={page.offset}
+                changes={changes}
+                showUpdates={page.showUpdates}
+              />
             )
           )}
           {data.error && (

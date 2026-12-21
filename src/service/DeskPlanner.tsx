@@ -1,8 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { occurrences, startTime, type ResortEvent } from '../events'
-import { BellSimple, CaretRight } from '../icons'
+import { BellSimple, CalendarDays, CaretRight } from '../icons'
 import { findPlace, places } from '../places'
-import { changed, ChangedRecord, FormTitle, textField, time, useDeskListPosition, type DeskProps } from './DeskControls'
+import { changed, ChangedRecord, FormTitle, textField, useDeskListPosition, type DeskProps } from './DeskControls'
+
+const announcementTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
 
 // Keep dayparts in the itinerary until an exact time has been confirmed.
 function clock(value: string) {
@@ -150,7 +156,10 @@ function EditEvent({
             placeholder="Optional message for guests"
           />
         </label>
-        <small>Leave blank to announce the event, date, start time and venue.</small>
+        <small>
+          Guests with notifications on will get a push alert. Leave blank to send the event, date,
+          start time and venue.
+        </small>
         {error && (
           <p className="desk-error" role="alert">
             {error}
@@ -164,17 +173,94 @@ function EditEvent({
 
 function Announcements({ data, send, busy }: DeskProps) {
   const [message, setMessage] = useState('')
+  const [schedule, setSchedule] = useState(false)
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [cancelling, setCancelling] = useState<string>()
+  const pending = useRef<{ requestId: string; message: string; scheduledFor?: number } | null>(null)
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+  const subscribers = data.pushSubscribers
+  const scheduled = data.scheduledAnnouncements ?? []
+  const published = data.announcements ?? []
+
+  function clearFeedback() {
+    setStatus('')
+    setError('')
+  }
+
+  function chooseSchedule(later: boolean) {
+    setSchedule(later)
+    clearFeedback()
+  }
+
   async function publish(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (await send({ action: 'announce', message: message.trim() })) setMessage('')
+    const form = e.currentTarget
+    const fields = new FormData(form)
+    const body = message.trim()
+    if (!body || busy) return
+    clearFeedback()
+    let scheduledFor: number | undefined
+    if (schedule) {
+      // The browser's date and time controls have no time zone. Always interpret them in Udaipur.
+      const date = textField(fields, 'date')
+      const clockTime = textField(fields, 'time')
+      scheduledFor = Date.parse(date + 'T' + clockTime + '+05:30')
+      if (!Number.isFinite(scheduledFor) || scheduledFor <= Date.now()) {
+        setError('Choose a future date and time in India (IST).')
+        return
+      }
+    }
+    // Reuse the same key if a response was lost after the server accepted the announcement.
+    if (pending.current?.message !== body || pending.current.scheduledFor !== scheduledFor) {
+      pending.current = { requestId: crypto.randomUUID(), message: body, scheduledFor }
+    }
+    if (await send({ action: 'announce', ...pending.current })) {
+      pending.current = null
+      setMessage('')
+      form.reset()
+      setStatus(
+        scheduledFor
+          ? 'Scheduled for ' + announcementTime.format(scheduledFor) + ' IST.'
+          : 'Announcement published.',
+      )
+    }
+  }
+
+  async function cancel(id: string) {
+    clearFeedback()
+    if (await send({ action: 'cancelAnnouncement', id })) {
+      setCancelling(undefined)
+      setStatus('Scheduled announcement cancelled.')
+    }
   }
   return (
     <details className="desk-fold">
       <summary>
         <BellSimple size={18} aria-hidden /> Announcements
       </summary>
-      <form onSubmit={publish}>
+      <form onSubmit={publish} onChange={clearFeedback}>
         <fieldset disabled={busy}>
+          <div className="desk-send-mode" role="group" aria-label="Delivery time">
+            <button type="button" aria-pressed={!schedule} onClick={() => chooseSchedule(false)}>
+              <BellSimple size={17} aria-hidden /> Send now
+            </button>
+            <button type="button" aria-pressed={schedule} onClick={() => chooseSchedule(true)}>
+              <CalendarDays size={17} aria-hidden /> Schedule
+            </button>
+          </div>
+          {schedule && (
+            <div className="desk-send-time">
+              <label>
+                Date · IST
+                <input type="date" name="date" min={today} defaultValue={today} required />
+              </label>
+              <label>
+                Time · IST
+                <input type="time" name="time" required />
+              </label>
+            </div>
+          )}
           <label>
             Message to all guests
             <textarea
@@ -185,19 +271,64 @@ function Announcements({ data, send, busy }: DeskProps) {
               onChange={(e) => setMessage(e.target.value)}
             />
           </label>
+          <small>
+            {subscribers === 0 && 'No devices have push alerts on yet. '}
+            {subscribers === 1 && '1 device has push enabled. '}
+            {subscribers !== undefined && subscribers > 1 && subscribers + ' devices have push enabled. '}
+            All signed-in guests can read this in Events.
+          </small>
+          {error && (
+            <p className="desk-error" role="alert">
+              {error}
+            </p>
+          )}
           <button className="desk-primary" disabled={!message.trim()}>
-            Send announcement
+            {schedule ? 'Schedule announcement' : 'Send announcement'}
           </button>
         </fieldset>
       </form>
-      <div aria-live="polite">
-        {data.announcements?.map((a) => (
-          <article className="desk-request" key={a.id}>
-            <small>{time.format(a.createdAt)} IST</small>
-            {a.message}
-          </article>
-        ))}
-      </div>
+      {status && (
+        <p className="desk-request" role="status">
+          {status}
+        </p>
+      )}
+      {scheduled.length > 0 && <h4 className="desk-day">Scheduled</h4>}
+      {scheduled.map((a) => (
+        <article className="desk-request" key={a.id}>
+          <strong>{announcementTime.format(a.scheduledFor)} IST</strong>
+          {a.message}
+          {cancelling === a.id ? (
+            <div className="desk-actions">
+              <button className="desk-light" disabled={busy} onClick={() => setCancelling(undefined)}>
+                Keep
+              </button>
+              <button className="desk-danger" disabled={busy} onClick={() => cancel(a.id)}>
+                Confirm cancellation
+              </button>
+            </div>
+          ) : (
+            <button className="desk-light" disabled={busy} onClick={() => setCancelling(a.id)}>
+              Cancel announcement
+            </button>
+          )}
+        </article>
+      ))}
+      {published.length > 0 && <h4 className="desk-day">Published</h4>}
+      {published.map((a) => (
+        <article className="desk-request" key={a.id}>
+          <small>{announcementTime.format(a.createdAt)} IST</small>
+          {a.message}
+          {a.pushSent != null && (
+            <small>
+              {a.pushSent || a.pushPending || a.pushFailed
+                ? 'Push services accepted ' + a.pushSent
+                : 'No devices opted in at send time.'}
+              {!!a.pushPending && ' · ' + a.pushPending + ' pending'}
+              {!!a.pushFailed && ' · ' + a.pushFailed + ' failed'}
+            </small>
+          )}
+        </article>
+      ))}
     </details>
   )
 }

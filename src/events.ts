@@ -240,7 +240,8 @@ export function useEvents(
       if (e.key === key || e.key === null) setSelected(readSelections())
     }
     function open(e: MessageEvent) {
-      if (e.data?.type === 'open-events') window.dispatchEvent(new Event('open-events'))
+      if (e.data?.type === 'open-events')
+        window.dispatchEvent(new CustomEvent('open-events', { detail: e.data.updates === true }))
     }
     let worker: ServiceWorkerContainer | undefined
     try {

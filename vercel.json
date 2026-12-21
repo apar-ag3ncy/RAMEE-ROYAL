@@ -1,5 +1,13 @@
 {
   "regions": ["bom1"],
+  "functions": {
+    "api/deliver.mjs": {
+      "maxDuration": 120,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "mj-wedding-alerts", "retryAfterSeconds": 10, "maxDeliveries": 15 }
+      ]
+    }
+  },
   "headers": [
     {
       "source": "/",

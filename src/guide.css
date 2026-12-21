@@ -908,6 +908,17 @@
   text-align: left;
   min-height: 44px;
 }
+.stay-alerts {
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+  min-height: 46px;
+  color: var(--navy);
+  font-size: 15px;
+}
+.stay-alerts svg:last-child {
+  margin-left: auto;
+}
 .private-details p {
   margin: 10px 0 0;
 }
@@ -1088,14 +1099,21 @@
   inset: 0 0 var(--dock-height);
   background: var(--page-wash);
 }
+.home-notices {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
 .home-update {
-  margin: 6px auto 0;
-  padding: 8px 15px;
+  padding: 8px clamp(9px, 3.4cqw, 15px);
   color: var(--navy);
   background: var(--porcelain);
   border-radius: 24px;
   gap: 7px;
-  font-size: 13px;
+  font-size: clamp(12px, 3.4cqw, 13px);
 }
 .invitation:has(.home-update) {
   padding-bottom: min(5dvh, 40px);
@@ -1139,9 +1157,11 @@
   margin-block: 0 6px;
 }
 @media (max-height: 420px) {
+  .home-notices {
+    margin-top: 4px;
+  }
   .home-update {
     min-height: 34px;
-    margin-top: 1px;
   }
   .invitation:has(.home-update) {
     padding-bottom: 0;

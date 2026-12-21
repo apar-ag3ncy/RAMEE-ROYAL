@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createService } from './http.mjs'
+import { RoomService } from './room-service.mjs'
+import { deliverPush, queueOptions } from './delivery.mjs'
 
 import { teams } from './wedding.mjs'
 
@@ -60,12 +62,25 @@ async function preview() {
     mkdirSync('.room-service', { recursive: true, mode: 0o700 })
   }
   const db = createClient({ url: pathToFileURL(testFile || '.room-service/local.db').href })
-  return createService({
-    db,
-    adminSecret: codes.staff,
-    teamSecrets,
-    demo: { fixtures },
-  })
+  const demo = { fixtures }
+  const store = new RoomService(db, codes.staff, demo, teamSecrets)
+  // Keep the demo isolated from production queues. Resume pending work
+  // from the local database on the first request after a restart.
+  function enqueue(id, at, hop = 0, attempt = 0) {
+    const { delaySeconds } = queueOptions(id, hop, at)
+    setTimeout(async () => {
+      try {
+        await deliverPush(store, { id, hop }, enqueue)
+      } catch {
+        if (attempt < 5) enqueue(id, Date.now() + 5000, hop, attempt + 1)
+      }
+    }, delaySeconds * 1000).unref()
+  }
+  await store.ready()
+  const jobs = await db.execute(`SELECT id,scheduledFor FROM pushJobs WHERE state='scheduled'
+    OR id IN (SELECT jobId FROM pushDeliveries WHERE state='pending')`)
+  for (const job of jobs.rows) enqueue(job.id, job.scheduledFor ?? Date.now())
+  return createService({ store, demo, enqueue })
 }
 let service
 export default async function handler(req, res) {

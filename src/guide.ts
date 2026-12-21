@@ -21,6 +21,7 @@ export function pageFromHash(hash: string): Page {
   const key = hash.slice(1)
   if (key === 'service') return 'mart'
   if (key === 'explore') return 'map'
+  if (key === 'updates') return 'events'
   return pages.find((p) => p === key) ?? 'home'
 }
 

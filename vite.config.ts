@@ -37,7 +37,7 @@ const titleFont = resolveTitleFont()
 function attachService({ middlewares }: { middlewares: Connect.Server }) {
   const handler = new URL('./server/dev.mjs', import.meta.url).href
   middlewares.use(async (req, res, next) => {
-    if (req.url?.split('?')[0] !== '/api/service') return next()
+    if (!['/api/service', '/api/push'].includes(req.url?.split('?')[0] || '')) return next()
     try {
       await (await import(handler)).default(req, res)
     } catch (error) {

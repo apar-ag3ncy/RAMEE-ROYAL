@@ -50,8 +50,8 @@ async function jsonBody(req) {
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, adminPin, demo, teamSecrets, staffCodes }) {
-  const store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin, staffCodes)
+export function createService({ db, adminSecret, adminPin, demo, teamSecrets, staffCodes, enqueue,
+  store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin, staffCodes) }) {
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
   const setCookie = (res, value, seconds) => {
     const flags = 'Path=/; HttpOnly; SameSite=Strict' + (demo ? '' : '; Secure')
@@ -64,7 +64,9 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       const { host, origin } = req.headers
       if (demo && (!localHost.test(host) || !localClient.test(req.socket.remoteAddress)))
         return send(res, 403, { error: 'Preview is only available on localhost.' })
-      const catalog = new URL(req.url || '/', 'https://localhost').searchParams.get('catalog') === '1'
+      const url = new URL(req.url || '/', 'https://localhost')
+      const push = url.pathname === '/api/push'
+      const catalog = !push && url.searchParams.get('catalog') === '1'
       if (req.method !== 'GET' && (catalog || req.method !== 'POST')) {
         res.setHeader('Allow', catalog ? 'GET' : 'GET, POST')
         return send(res, 405, { error: 'Method not allowed.' })
@@ -85,6 +87,10 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       }
       const token = readCookie(cookie)
       const data = req.method === 'POST' ? await jsonBody(req) : null
+      if (push) {
+        const config = await store.manageAlerts(token, data, req.headers['x-service-actor'], enqueue)
+        return send(res, 200, config)
+      }
       let result
       if (data?.action === 'requestOtp' || data?.action === 'verifyOtp')
         return send(res, 400, { error: 'Sign in with your assigned room number.' })
@@ -99,7 +105,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
         setCookie(res, newToken, login.seconds)
         result = (await store.snapshot(newToken)).body
       } else if (data) {
-        const extra = await store.write(token, data, req.headers['x-service-actor'])
+        const extra = await store.write(token, data, req.headers['x-service-actor'], enqueue)
         if (data.action === 'logout') {
           setCookie(res, '', 0)
           result = await store.anonymous()

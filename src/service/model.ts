@@ -1,4 +1,4 @@
-import type { DirectoryEntry, Stay, Team, WeddingCommand, WeddingData } from './weddingModel'
+import type { Announcement, DirectoryEntry, Stay, Team, WeddingCommand, WeddingData } from './weddingModel'
 // All monetary amounts are whole INR. Timestamps are Unix milliseconds.
 export const categories = ['Snacks', 'Drinks', 'Essentials', 'Food'] as const
 export const photos = [
@@ -75,7 +75,19 @@ export const stageLabel: Record<Status, string> = {
   Cancelled: 'Cancelled',
 }
 type Shared = WeddingData & { products: Product[]; orders: Order[] }
-export type AdminSnapshot = Shared & { role: 'admin'; team?: Team | 'owner'; guests: Guest[] }
+export type PublishedAnnouncement = Announcement & {
+  pushSent?: number
+  pushFailed?: number
+  pushPending?: number
+}
+export type AdminSnapshot = Omit<Shared, 'announcements'> & {
+  role: 'admin'
+  team?: Team | 'owner'
+  guests: Guest[]
+  pushSubscribers?: number
+  scheduledAnnouncements?: { id: string; message: string; scheduledFor: number }[]
+  announcements?: PublishedAnnouncement[]
+}
 export type GuestSnapshot = Shared & {
   role: 'guest'
   deviceId: string

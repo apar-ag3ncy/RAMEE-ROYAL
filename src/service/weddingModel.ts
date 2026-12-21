@@ -100,6 +100,7 @@ export type WeddingCommand =
     }
   | { action: 'saveStay'; id: string; stay: Stay }
   | { action: 'saveEvent'; event: EventChange; message?: string }
-  | { action: 'announce'; message: string }
+  | { action: 'announce'; message: string; requestId: string; scheduledFor?: number }
+  | { action: 'cancelAnnouncement'; id: string }
   | { action: 'settings'; settings: Settings }
   | { action: 'assign'; id: string; assignee: string }

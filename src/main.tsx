@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookmarkSimple,
@@ -33,6 +42,7 @@ const Planner = lazy(() =>
   import('./Wedding').then((m) => ({ default: m.Planner })).catch(unavailable),
 )
 const Stay = lazy(() => import('./Stay').then((m) => ({ default: m.Stay })).catch(unavailable))
+const WeddingAlerts = lazy(() => import('./WeddingAlerts').catch(unavailable))
 const People = lazy(() =>
   import('./service/GuestExtras').then((m) => ({ default: m.Directory })).catch(unavailable),
 )
@@ -56,6 +66,7 @@ if (import.meta.env.DEV && isLocalPreview('font', 'android')) {
   document.documentElement.style.setProperty('--body', 'var(--android-body)')
 }
 const panels = {
+  alerts: 'Wedding alerts',
   directory: 'Explore',
   tour: 'Resort tour',
   gps: 'My location',
@@ -138,12 +149,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [toast, setToast] = useState('')
   const [book, setBook] = useState<Bookmark>({
     section: location.hash === '#meals' ? 'meal' : 'event',
+    showUpdates: location.hash === '#updates',
     reminders: false,
     offset: 0,
   })
   const [backPage, setBackPage] = useState<Page>()
-  function go(next: Page, push = true) {
-    if (push && location.hash !== '#' + next) history.pushState(null, '', '#' + next)
+  function go(next: Page, push = true, showUpdates = false) {
+    const hash = showUpdates ? '#updates' : '#' + next
+    if (push && location.hash !== hash) history.pushState(null, '', hash)
     setBuggyStop(
       next === 'buggy' && active
         ? (buggyPlaces.find((p) => p.id === active.id)?.name ??
@@ -162,6 +175,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       setBook(
         (!push && history.state?.itinerary) || {
           section: next === 'meals' ? 'meal' : 'event',
+          showUpdates,
           reminders: false,
           offset: 0,
         },
@@ -213,11 +227,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     }
     if (!active) map.current?.home()
   }, [active, backPage])
+  const openEvents = useEffectEvent((event: Event) => {
+    go('events', true, (event as CustomEvent).detail === true)
+    void session.sync()
+  })
   useEffect(() => {
-    const openEvents = () => go('events')
     const fromHash = () => {
       cleanAdminLink()
-      go(pageFromHash(location.hash), false)
+      go(pageFromHash(location.hash), false, location.hash === '#updates')
     }
     window.addEventListener('hashchange', fromHash)
     window.addEventListener('open-events', openEvents)
@@ -577,8 +594,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 <Home
                   guest={guest}
                   unread={unread}
+                  alerts={() => setPanel('alerts')}
                   staff={staff}
-                  go={go}
+                  go={(next) => go(next, true, next === 'events')}
                   night={night}
                   now={events.now}
                 />
@@ -598,6 +616,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   <Stay
                     key={page + guest.deviceId}
                     data={guest}
+                    alerts={() => setPanel('alerts')}
                     send={session.sync}
                     busy={session.busy}
                     room={openRoom}
@@ -623,6 +642,15 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         )}
         {panel && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
+            {panel === 'alerts' && (
+              <Suspense fallback={<p role="status">Checking notifications…</p>}>
+                {guest ? (
+                  <WeddingAlerts key={guest.deviceId} actor={guest.guest.id} />
+                ) : (
+                  <p role="status">Sign in again to manage wedding alerts.</p>
+                )}
+              </Suspense>
+            )}
             {panel === 'directory' && (
               <Directory events={events.events} select={select} saved={saved} toggle={toggle} />
             )}

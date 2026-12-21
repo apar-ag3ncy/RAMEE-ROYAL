@@ -10,6 +10,9 @@ import { createClient } from '@libsql/client'
 import { createService } from '../server/http.mjs'
 import production from '../api/service.mjs'
 import { teams } from '../server/wedding.mjs'
+import { RoomService } from '../server/room-service.mjs'
+import { deliverPush, queueOptions } from '../server/delivery.mjs'
+import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 
 const host = 'wedding.example'
 const origin = 'https://' + host
@@ -45,8 +48,9 @@ const staples = [
   ['powerbank', 'Powerbank', 'Essentials'],
 ]
 
-async function request(handler, data, headers = {}, ip = '127.0.0.1') {
+async function request(handler, data, headers = {}, ip = '127.0.0.1', url = '/api/service') {
   const req = Readable.from(data ? [Buffer.from(JSON.stringify(data))] : [])
+  req.url = url
   req.body = undefined
   req.method = data ? 'POST' : 'GET'
   req.socket = { remoteAddress: ip }
@@ -1393,4 +1397,166 @@ test('guests can sign in and order only after a room is assigned', async (t) => 
   const checkedIn = await waiting.send({ ...order, room: '405' })
   assert.equal(checkedIn.orders[0].destination, 'Room 405')
   assert.equal((await staff.send()).orders[0].name, name)
+})
+
+async function alertFixture(t) {
+  const queue = []
+  const enqueue = async (id, at, hop = 0) => queue.push({ id, at, hop })
+  const f = await assignedRoom(t, { enqueue })
+  const store = new RoomService(f.db, f.adminSecret)
+  const addPhone = async () => {
+    const phone = f.client()
+    const session = await phone.login('42')
+    const alerts = async (data, status = 200) => {
+      const result = await request(f.handler, data, {
+        cookie: phone.cookie, 'x-service-actor': session.guest.id,
+      }, undefined, '/api/push')
+      assert.equal(result.status, status)
+      return result.body
+    }
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/' + randomUUID(),
+      keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
+    }
+    const subscribe = () => alerts({ action: 'subscribe', subscription })
+    return { phone, alerts, subscribe, subscription }
+  }
+  return { ...f, addPhone, store, enqueue, queue }
+}
+
+test('Web Push binds a browser to its guest, keeps secrets private and respects opt-out and sign-out', async (t) => {
+  const { handler, staff, addPhone } = await alertFixture(t)
+  assert.equal((await request(handler, null, {}, undefined, '/api/push')).status, 401)
+  const { phone, alerts, subscribe, subscription } = await addPhone()
+  await alerts({ action: 'checkQueue' }, 403)
+  const config = await alerts()
+  assert.equal(config.subscribed, false)
+  assert.equal(Buffer.from(config.publicKey, 'base64url').length, 65)
+  assert.equal(config.privateKey, undefined)
+  for (const endpoint of ['https://example.org/', 'https://fcm.googleapis.com.example.org/123', 'http://fcm.googleapis.com/123']) {
+    await alerts({ action: 'subscribe', subscription: { ...subscription, endpoint } }, 400)
+  }
+  await alerts({ action: 'subscribe', subscription: { ...subscription, keys: {} } }, 400)
+  assert.equal((await subscribe()).subscribed, true)
+  await subscribe()
+  const admin = await staff.send()
+  assert.equal(admin.pushSubscribers, 1)
+  assert.ok(!JSON.stringify(admin).includes(subscription.endpoint))
+  assert.equal((await phone.send()).pushSubscribers, undefined)
+  const other = await addPhone()
+  assert.equal((await other.alerts()).publicKey, config.publicKey)
+  await other.alerts({ action: 'unsubscribe' })
+  assert.equal((await alerts()).subscribed, true)
+  await alerts({ action: 'unsubscribe', endpoint: subscription.endpoint })
+  assert.equal((await staff.send()).pushSubscribers, 0)
+  await subscribe()
+  await phone.send({ action: 'logout' })
+  assert.equal((await staff.send()).pushSubscribers, 0)
+})
+
+test('only the owner can check the queue without posting a guest announcement', async (t) => {
+  const { handler, staff, queue } = await alertFixture(t)
+  const result = await request(handler, { action: 'checkQueue' }, {
+    cookie: staff.cookie, 'x-service-actor': 'admin',
+  }, undefined, '/api/push')
+  assert.equal(result.status, 200)
+  assert.match(result.body.id, /^check-/)
+  assert.equal(queue[0].id, result.body.id)
+  const admin = await staff.send()
+  assert.deepEqual(admin.announcements, [])
+  assert.deepEqual(admin.scheduledAnnouncements, [])
+})
+
+test('send now signs encrypted Web Push, retries only transient failures and retires expired subscriptions', async (t) => {
+  const { staff, addPhone, store, queue, enqueue } = await alertFixture(t)
+  const phones = [await addPhone(), await addPhone(), await addPhone()]
+  for (const p of phones) {
+    await p.alerts()
+    await p.subscribe()
+  }
+  const command = { action: 'announce', message: 'Poolside at 9 AM', requestId: randomUUID() }
+  const published = await staff.send(command)
+  assert.equal(published.announcements[0].pushPending, 3)
+  await staff.send(command)
+  await staff.send({ ...command, message: 'Other' }, 409)
+  assert.equal(queue.length, 1)
+  const sent = []
+  const send = async (subscription, payload, options) => {
+    const request = generateRequestDetails(subscription, payload, options)
+    assert.ok(request.headers.Authorization.startsWith('vapid '))
+    assert.ok(!request.body.includes(command.message))
+    const { body, id } = JSON.parse(payload)
+    assert.equal(body, command.message)
+    assert.equal(id, published.announcements[0].id)
+    sent.push(subscription.endpoint)
+    if (subscription.endpoint === phones[1].subscription.endpoint) throw { statusCode: 410 }
+    if (subscription.endpoint === phones[2].subscription.endpoint && sent.length <= 3)
+      throw { statusCode: 503 }
+  }
+  const job = queue.shift()
+  await deliverPush(store, job, enqueue, send)
+  const admin = await staff.send()
+  assert.equal(admin.pushSubscribers, 2)
+  const first = admin.announcements[0]
+  assert.deepEqual([first.pushSent, first.pushFailed, first.pushPending], [1, 1, 1])
+  assert.equal((await phones[0].phone.send()).announcements[0].pushSent, undefined)
+  assert.ok(queue[0].at > Date.now())
+  t.mock.method(Date, 'now', () => queue[0].at + 1)
+  await deliverPush(store, queue[0], enqueue, send)
+  await deliverPush(store, job, enqueue, send)
+  assert.equal(sent.length, 4)
+  assert.equal(sent[3], phones[2].subscription.endpoint)
+  assert.equal((await staff.send()).announcements[0].pushSent, 2)
+})
+
+test('scheduled announcements wait for IST time, use current opt-ins and honour cancellation', async (t) => {
+  let now = Date.parse('2027-02-01T09:00:00+05:30')
+  t.mock.method(Date, 'now', () => now)
+  const { addPhone, store, staff, enqueue, queue } = await alertFixture(t)
+  const { phone, subscribe, alerts } = await addPhone()
+  const scheduledFor = Date.parse('2027-02-16T09:00:00+05:30')
+  const command = { action: 'announce', message: 'Baraat at the pool', requestId: randomUUID(), scheduledFor }
+  await phone.send(command, 403)
+  await staff.send({ ...command, scheduledFor: now - 1 }, 400)
+  await staff.send(command)
+  const admin = await staff.send(command)
+  assert.equal(queue.length, 1)
+  assert.equal(admin.scheduledAnnouncements[0].scheduledFor, scheduledFor)
+  assert.deepEqual(admin.announcements, [])
+  const snapshot = await phone.send()
+  assert.equal(snapshot.scheduledAnnouncements, undefined)
+  assert.ok(!JSON.stringify(snapshot).includes(command.message))
+  const { id, hop } = queue[0]
+  assert.equal(queueOptions(id, hop, scheduledFor).delaySeconds, 6 * 86400)
+  const sent = []
+  const send = async (_, payload) => sent.push(JSON.parse(payload))
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.equal(queue[1].at, scheduledFor)
+  assert.equal(queue[1].hop, 1)
+  assert.equal(sent.length, 0)
+  await alerts()
+  await subscribe()
+  const other = await staff.send({ ...command, message: 'Cancel me', requestId: randomUUID() })
+  const cancel = { action: 'cancelAnnouncement', id: other.scheduledAnnouncements.find((a) => a.message === 'Cancel me').id }
+  await phone.send(cancel, 403)
+  await staff.send(cancel)
+  now = scheduledFor
+  await deliverPush(store, queue[2], enqueue, send)
+  await deliverPush(store, queue[1], enqueue, send)
+  await deliverPush(store, queue[1], enqueue, send)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].body, command.message)
+  const updated = await staff.staffLogin()
+  assert.equal(updated.scheduledAnnouncements.length, 0)
+  assert.equal(updated.announcements.length, 1)
+  assert.equal(updated.announcements[0].createdAt, now)
+  await staff.send({ ...cancel, id }, 409)
+})
+
+test('a queue admission failure rolls back the message and allows a clean retry', async (t) => {
+  const { staff } = await assignedRoom(t, { enqueue: async () => { throw Error('Unavailable') } })
+  await staff.send({ action: 'announce', message: 'Try later', scheduledFor: Date.now() + 60000 }, 503)
+  const admin = await staff.send()
+  assert.deepEqual(admin.announcements, [])
+  assert.deepEqual(admin.scheduledAnnouncements, [])
 })

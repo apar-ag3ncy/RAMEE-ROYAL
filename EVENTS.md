@@ -25,7 +25,17 @@ The itinerary marks a confirmed start as happening now until the supplied end ti
 5. Revise the `pending` list in the same JSON file as details are confirmed. An empty list removes the pending confirmations panel from both sections.
 6. Update the relevant schedule checks in [tests/events.test.mjs](tests/events.test.mjs) and run `npm test`. Publish the revised schedule with the guide. Open pages refresh every minute and when guests return. A failed refresh retains the last valid itinerary until the page reloads.
 
-## Reminders
+## Wedding alerts
+
+In **Events → Announcements**, choose **Send now** or **Schedule**. Enter the date and time in India Standard Time for scheduled messages. The server sends the announcement even when the dashboard is closed. Use **Cancel announcement** to withdraw a pending message. **Save and announce** on an event also sends an immediate update.
+
+Guests can sign in, open **Wedding alerts** on Home or My Stay, and tap **Turn on notifications**. On iPhone, use Safari’s **Share → Add to Home Screen** and open the guide from its icon first. Each phone needs its own permission. Guests can turn alerts off in the same panel. Signing out stops alerts for that device. The guest feed in Events also keeps the latest 30 announcements.
+
+The dashboard counts phones whose push service accepted a notification. The phone’s connection and notification settings affect when it appears. Keep announcements suitable for a lock screen.
+
+Vercel Queues invokes `api/deliver.mjs` in production. The worker checks the scheduled time and cancellation state, renews delays beyond six days, and retries temporary failures. The encrypted event database holds subscriptions and the signing key pair. The local preview uses its own database and timers.
+
+## Personal reminders
 
 Fiesta de Haldi and Mahima’s Baraat are the two events with confirmed clock times. Reminders use Indian Standard Time, regardless of the guest’s phone time zone. Guests’ selections stay in their own browsers. If storage is unavailable, selections last for the current visit.
 

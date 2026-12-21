@@ -65,7 +65,7 @@ const role = async (team, width = 320) => {
     viewport: { width, height: team === 'desk' ? 568 : 720 },
     isMobile: true,
     hasTouch: true,
-    timezoneId: 'Asia/Kolkata',
+    timezoneId: team === 'planner' ? 'America/Los_Angeles' : 'Asia/Kolkata',
   })
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(12000)
@@ -232,8 +232,11 @@ try {
   assert.ok(updated.announcements[0].message.includes('7:30 PM'))
   await fits('events')
   await page.getByText('Announcements', { exact: true }).tap()
+  assert.equal(await page.getByRole('button', { name: 'Send now' }).getAttribute('aria-pressed'), 'true')
   await fill('Message to all guests', 'Welcome')
-  await save('Send announcement')
+  const immediate = await save('Send announcement')
+  assert.equal(immediate.announcements[0].message, 'Welcome')
+  assert.equal(immediate.pushSubscribers, 0)
   await tap('Requests')
   await fits('requests')
   await role('transport', 390)
@@ -283,6 +286,37 @@ try {
   assert.equal((await save('Save contacts')).settings.contacts.hospitality, '+12025550115')
   await role('mart')
   await role('planner')
+  await page.getByText('Announcements', { exact: true }).tap()
+  await tap('Schedule')
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  await fill('Date · IST', date)
+  await fill('Time · IST', '00:05')
+  await fill('Message to all guests', 'Midnight festivities')
+  await fits('schedule')
+  // Lose the first reply. A second tap must not duplicate the scheduled message.
+  let first
+  const loseReply = async (route) => {
+    const req = route.request()
+    if (req.method() !== 'POST' || req.postDataJSON()?.action !== 'announce') return route.continue()
+    first = req.postDataJSON()
+    await route.fetch()
+    await route.abort()
+  }
+  await page.route('**/api/service', loseReply)
+  await tap('Schedule announcement')
+  await page.getByText(/Couldn’t connect/).waitFor()
+  await page.unroute('**/api/service', loseReply)
+  assert.ok(first.requestId)
+  assert.equal(first.scheduledFor, Date.parse(date + 'T00:05:00+05:30'))
+  const scheduled = await save('Schedule announcement')
+  assert.equal(scheduled.scheduledAnnouncements.length, 1)
+  assert.equal(scheduled.scheduledAnnouncements[0].scheduledFor, first.scheduledFor)
+  assert.equal(scheduled.announcements[0].message, 'Welcome')
+  await fits('scheduled')
+  await tap('Cancel announcement')
+  await tap('Keep')
+  await tap('Cancel announcement')
+  assert.equal((await save('Confirm cancellation')).scheduledAnnouncements.length, 0)
   await role('hotel')
   await role('medical')
   const verify = await (await guest.request.get(base + 'api/service')).json()

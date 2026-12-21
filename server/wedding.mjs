@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import schedule from '../public/events.json' with { type: 'json' }
 import { ServiceError, flag, mobileNumber, requireValue, row, text } from './validation.mjs'
+import { announce, cancelAnnouncement, pushSchema } from './push.mjs'
 
 const requestTeams = {
   buggy: 'transport',
@@ -61,6 +62,7 @@ export const weddingSchema = [
   `CREATE TABLE IF NOT EXISTS announcements (
     id TEXT PRIMARY KEY, message TEXT NOT NULL, createdAt INTEGER NOT NULL
   )`,
+  ...pushSchema,
 ]
 
 export function weddingStatements(query) {
@@ -76,10 +78,22 @@ export function weddingStatements(query) {
     query('SELECT event FROM me CROSS JOIN eventUpdates'),
     query(`SELECT id,message,createdAt FROM me CROSS JOIN announcements
       ORDER BY createdAt DESC, announcements.rowid DESC LIMIT 30`),
+    query(`SELECT j.id,j.message,j.scheduledFor FROM me CROSS JOIN pushJobs j
+      WHERE me.team IN ('owner','planner') AND j.state='scheduled' ORDER BY j.scheduledFor`),
+    query(`SELECT (SELECT COUNT(*) FROM pushSubscriptions) AS subscribers
+      FROM me WHERE me.team IN ('owner','planner')`),
+    query(`SELECT j.id, COUNT(d.subscriptionId) FILTER(WHERE d.state='sent') AS pushSent,
+      COUNT(d.subscriptionId) FILTER(WHERE d.state='failed') AS pushFailed,
+      COUNT(d.subscriptionId) FILTER(WHERE d.state='pending') AS pushPending
+      FROM me CROSS JOIN pushJobs j LEFT JOIN pushDeliveries d ON j.id=d.jobId
+      WHERE me.team IN ('owner','planner') AND j.id IN (
+        SELECT id FROM announcements ORDER BY createdAt DESC,rowid DESC LIMIT 30)
+      GROUP BY j.id`),
   ]
 }
 
-export function weddingSnapshot([requests, settings, events, announcements]) {
+export function weddingSnapshot([requests, settings, events, announcements, scheduled, audience, counts]) {
+  const stats = new Map(counts.rows.map((item) => [item.id, item]))
   return {
     requests: requests.rows.map((request) => ({
       ...request,
@@ -92,7 +106,11 @@ export function weddingSnapshot([requests, settings, events, announcements]) {
     })),
     settings: JSON.parse(settings.rows[0]?.settings ?? '{}'),
     updates: events.rows.map(({ event }) => JSON.parse(event)),
-    announcements: announcements.rows,
+    announcements: announcements.rows.map((a) => ({ ...a, ...stats.get(a.id) })),
+    ...(audience.rows.length && {
+      scheduledAnnouncements: scheduled.rows,
+      pushSubscribers: audience.rows[0].subscribers,
+    }),
   }
 }
 
@@ -237,6 +255,7 @@ export async function patchStay(tx, id, stay, team) {
         }
         profile.shareContact = false
         await tx.batch([
+          { sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] },
           { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
           {
             sql: `INSERT INTO stays(guestId,mobile,profile) VALUES (?,?,'{}')
@@ -394,14 +413,7 @@ export async function canDeliver(tx, timestamp) {
   requireValue(open, 'Choose a time within MJ Mart delivery hours.', 409)
 }
 
-async function announce(tx, message) {
-  await tx.execute({
-    sql: 'INSERT INTO announcements(id,message,createdAt) VALUES (?,?,?)',
-    args: [randomUUID(), text(message, 300), Date.now()],
-  })
-}
-
-async function saveEvent(tx, input, message) {
+async function saveEvent(tx, input, message, dispatch) {
   record(input)
   const id = text(input.id, 64)
   const original = schedule.events.find((event) => event.id === id)
@@ -447,10 +459,10 @@ async function saveEvent(tx, input, message) {
     event.timeLabel || original.timeLabel,
     event.venue || original.venue,
   ]
-  await announce(tx, message || summary.join(' · '))
+  await announce(tx, { message: message || summary.join(' · ') }, dispatch)
 }
 
-export async function writeWedding(tx, me, data) {
+export async function writeWedding(tx, me, data, dispatch) {
   if (me.guestId) {
     if (data.action === 'request') return createRequest(tx, me, data.request, data.requestId)
     if (data.action === 'rsvp') {
@@ -472,10 +484,13 @@ export async function writeWedding(tx, me, data) {
       return saveSettings(tx, me, data.settings)
     case 'saveEvent':
       assertAccess(me, 'planner')
-      return saveEvent(tx, data.event, data.message)
+      return saveEvent(tx, data.event, data.message, dispatch)
     case 'announce':
       assertAccess(me, 'planner')
-      return announce(tx, data.message)
+      return announce(tx, data, dispatch)
+    case 'cancelAnnouncement':
+      assertAccess(me, 'planner')
+      return cancelAnnouncement(tx, data.id)
     case 'assign': {
       assertAccess(me, 'mart')
       const id = text(data.id, 64)

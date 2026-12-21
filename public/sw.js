@@ -39,19 +39,43 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
-// The open guide schedules alerts.
+self.addEventListener('push', (event) => {
+  let notice
+  try {
+    notice = event.data?.json()
+  } catch {
+    // A notification still needs to be visible if its payload cannot be read.
+  }
+  event.waitUntil(
+    self.registration.showNotification(notice?.title || 'Wedding update', {
+      body: notice?.body || 'Open the guest guide for the latest announcement.',
+      icon: '/icon-192.png',
+      tag: notice?.id ? 'announcement-' + notice.id : undefined,
+      data: { updates: true },
+    }),
+  )
+})
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(
     (async () => {
+      const updates = event.notification.data?.updates === true
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const guide = windows.find((client) => new URL(client.url).pathname === '/')
+      const guide = windows.find((client) => {
+        const url = new URL(client.url)
+        return url.pathname === '/' && url.hash !== '#admin'
+      })
       if (guide) {
-        guide.postMessage({ type: 'open-events' })
-        await guide.focus()
-      } else {
-        await self.clients.openWindow('/#events')
+        try {
+          await guide.focus()
+          guide.postMessage({ type: 'open-events', updates })
+          return
+        } catch {
+          // The guest may have closed the guide since matchAll().
+        }
       }
+      await self.clients.openWindow(updates ? '/#updates' : '/#events')
     })(),
   )
 })

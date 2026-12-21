@@ -486,6 +486,33 @@
   color: #176040;
   font-size: 11px;
 }
+.desk-send-mode,
+.desk-send-time {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.desk-send-mode {
+  padding: 4px;
+  background: white;
+  border-radius: 20px;
+}
+.desk-send-mode button {
+  gap: 6px;
+  border-radius: 16px;
+  color: var(--royal);
+}
+.desk-send-mode button[aria-pressed='true'] {
+  background: var(--action-gradient);
+  color: white;
+}
+.desk-send-time {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+}
+.desk-send-time input {
+  padding-inline: 9px;
+}
 .desk .desk-day {
   font-size: 13px;
   letter-spacing: 0.04em;

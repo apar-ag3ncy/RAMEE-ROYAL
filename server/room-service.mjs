@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
 
 import { flag, requireValue, row, text } from './validation.mjs'
+import { phoneAlerts } from './push.mjs'
 import {
   assertAccess,
   canDeliver,
@@ -470,6 +471,10 @@ export class RoomService {
     const now = Date.now()
     await tx.batch([
       {
+        sql: 'DELETE FROM pushSubscriptions WHERE deviceId IN (SELECT id FROM martSessions WHERE tokenHash IN (?,?))',
+        args: this.sessionKeys(previous),
+      },
+      {
         sql: 'DELETE FROM sessions WHERE tokenHash IN (?,?) OR expires<=?',
         args: [...this.sessionKeys(previous), now],
       },
@@ -548,8 +553,31 @@ export class RoomService {
     return login
   }
 
-  async write(token, data, expectedActor) {
+  async manageAlerts(token, data, expectedActor, enqueue) {
     requireValue(token, 'Please sign in again.', 401)
+    const result = await this.transaction(async (tx) => {
+      const me = await row(tx, sessionQuery, ...this.sessionKeys(token), Date.now())
+      requireValue(me, 'Please sign in again.', 401)
+      requireValue((me.martId || me.guestId || 'admin') === expectedActor,
+        'The signed-in account changed. Refresh to continue.', 409)
+      if (data?.action === 'checkQueue') {
+        requireValue(this.validSession(me)?.team === 'owner', 'Owner access required.', 403)
+        return
+      }
+      return phoneAlerts(tx, me, data)
+    })
+    // Let the owner verify a deployment without ever creating a guest message.
+    if (data?.action === 'checkQueue') {
+      const id = 'check-' + randomUUID()
+      await enqueue(id, Date.now() + 5000)
+      return { id }
+    }
+    return result
+  }
+
+  async write(token, data, expectedActor, enqueue) {
+    requireValue(token, 'Please sign in again.', 401)
+    const dispatch = { id: randomUUID(), enqueue }
     return this.transaction(async (tx) => {
       // Every change to the feed and its revision commits or rolls back together.
       const [session] = await tx.batch([
@@ -566,6 +594,8 @@ export class RoomService {
         409,
       )
       if (data.action === 'logout') {
+        if (me.deviceId)
+          await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE deviceId=?', args: [me.deviceId] })
         await tx.execute({ sql: 'DELETE FROM sessions WHERE tokenHash=?', args: [me.tokenHash] })
         return
       }
@@ -603,7 +633,7 @@ export class RoomService {
         assertAccess(me, 'hospitality')
         return saveGuest(tx, data, me.team)
       }
-      return writeWedding(tx, me, data)
+      return writeWedding(tx, me, data, dispatch)
     })
   }
 }
@@ -684,6 +714,7 @@ async function saveGuest(tx, data, team) {
     })
     if (name !== guest.name || room !== guest.room) {
       await resetSharing(tx, id)
+      await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] })
       await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     }
     if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
@@ -695,6 +726,7 @@ async function saveGuest(tx, data, team) {
     requireValue(guest, 'Guest not found.', 404)
     await checkGuestIdentity(tx, guest)
   }
+  await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] })
   if (data.action === 'signOutGuest') {
     await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     return

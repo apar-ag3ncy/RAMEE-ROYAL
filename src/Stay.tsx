@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
+import { BellSimple, Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard, PrivateDetails } from './service/GuestExtras'
 import { time } from './service/ShopControls'
@@ -24,6 +24,7 @@ type Props = {
   send: Send
   busy: boolean
   room: (id: string, number: string) => void
+  alerts: () => void
   initial?: RequestKind | 'help'
   buggyStop?: string
 }
@@ -178,7 +179,7 @@ function HelpForm({
   )
 }
 
-export function Stay({ data, send, busy, room, initial, buggyStop }: Props) {
+export function Stay({ data, send, busy, room, alerts, initial, buggyStop }: Props) {
   const { guest, orders, requests = [], settings } = data
   const { stay = {} } = guest
   const [kind, setKind] = useState<RequestKind | undefined>(
@@ -286,6 +287,11 @@ export function Stay({ data, send, busy, room, initial, buggyStop }: Props) {
                     </>
                   )}
                 </dl>
+                <button className="stay-alerts" aria-haspopup="dialog" onClick={alerts}>
+                  <BellSimple size={19} aria-hidden />
+                  Wedding alerts
+                  <CaretRight size={15} aria-hidden />
+                </button>
                 <button className="quiet" onClick={() => ask('room')}>
                   Wrong room? Contact hospitality <CaretRight size={14} />
                 </button>
