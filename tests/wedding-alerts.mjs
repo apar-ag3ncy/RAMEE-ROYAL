@@ -115,7 +115,7 @@ try {
     for (const id of ['now', 'scheduled', 'private']) {
       const payload = id === 'private'
         ? { id, soundCheck: true, title: 'Sound check', body: 'This test alert is just for this device.' }
-        : { id, title: 'MJ Wedding Update', body: 'Same message' }
+        : { id, title: 'MJ WEDDING', body: id === 'now' ? 'BHAGO\nHALDI' : 'BHAGO HALDI' }
       const event = new PushEvent('push', { data: JSON.stringify(payload) })
       let done
       event.waitUntil = (work) => { done = work }
@@ -128,8 +128,8 @@ try {
     return { requested, announcements }
   })
   assert.deepEqual(result.requested, [
-    ['MJ Wedding Update', 'Same message', false, false, '/icon-192.png', 'announcement-now'],
-    ['MJ Wedding Update', 'Same message', false, false, '/icon-192.png', 'announcement-scheduled'],
+    ['MJ WEDDING', 'BHAGO HALDI', false, false, '/icon-192.png', 'announcement-now'],
+    ['MJ WEDDING', 'BHAGO HALDI', false, false, '/icon-192.png', 'announcement-scheduled'],
     ['Sound check', 'This test alert is just for this device.', false, true, '/icon-192.png', 'mj-sound-check'],
   ])
   assert.deepEqual(result.announcements, [

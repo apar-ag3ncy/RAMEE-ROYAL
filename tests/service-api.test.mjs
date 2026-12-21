@@ -1545,7 +1545,7 @@ test('send now signs encrypted Web Push, retries only transient failures and ret
     await p.alerts()
     await p.subscribe()
   }
-  const command = { action: 'announce', message: 'Poolside at 9 AM', requestId: randomUUID() }
+  const command = { action: 'announce', message: 'BHAGO\nHALDI', requestId: randomUUID() }
   const published = await staff.send(command)
   assert.equal(published.announcements[0].pushPending, 3)
   await staff.send(command)
@@ -1555,10 +1555,10 @@ test('send now signs encrypted Web Push, retries only transient failures and ret
   const send = async (subscription, payload, options) => {
     const request = generateRequestDetails(subscription, payload, options)
     assert.ok(request.headers.Authorization.startsWith('vapid '))
-    assert.ok(!request.body.includes(command.message))
+    assert.ok(!request.body.includes('BHAGO HALDI'))
     const { body, id, title } = JSON.parse(payload)
-    assert.equal(title, 'MJ Wedding Update')
-    assert.equal(body, command.message)
+    assert.equal(title, 'MJ WEDDING')
+    assert.equal(body, 'BHAGO HALDI')
     assert.equal(id, published.announcements[0].id)
     sent.push(subscription.endpoint)
     if (subscription.endpoint === phones[1].subscription.endpoint) throw { statusCode: 410 }
@@ -1618,7 +1618,7 @@ test('scheduled announcements wait for IST time, use current opt-ins and honour 
   await deliverPush(store, queue[1], enqueue, send)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].body, command.message)
-  assert.equal(sent[0].title, 'MJ Wedding Update')
+  assert.equal(sent[0].title, 'MJ WEDDING')
   const updated = await staff.staffLogin()
   assert.equal(updated.scheduledAnnouncements.length, 0)
   assert.equal(updated.announcements.length, 1)

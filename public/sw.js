@@ -47,10 +47,11 @@ self.addEventListener('push', (event) => {
     // A notification still needs to be visible if its payload cannot be read.
   }
   const test = notice?.soundCheck === true
+  const message = typeof notice?.body === 'string' ? notice.body.trim().replace(/\s+/gu, ' ') : ''
   // iOS supplies the source line and the installed app icon itself.
   event.waitUntil(
-    self.registration.showNotification(test ? 'Sound check' : 'MJ Wedding Update', {
-      body: notice?.body || 'Open MaJaNiLife for the latest announcement.',
+    self.registration.showNotification(test ? 'Sound check' : 'MJ WEDDING', {
+      body: message || 'Open MaJaNiLife for details.',
       icon: '/icon-192.png',
       // Send now and scheduled announcements use the phone's own alert tone.
       // Each announcement has a fresh tag. A retry replaces the same alert quietly.

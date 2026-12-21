@@ -44,7 +44,7 @@ async function claim(tx, id) {
     args: [now + leaseMs, id, p.id],
   })))
   const vapid = await row(tx, 'SELECT publicKey,privateKey FROM pushKeys WHERE id=1')
-  const payload = JSON.stringify({ id, title: 'MJ Wedding Update', body: job.message })
+  const payload = JSON.stringify({ id, title: 'MJ WEDDING', body: job.message })
   return { phones, payload, vapid }
 }
 

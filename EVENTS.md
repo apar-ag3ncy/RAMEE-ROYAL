@@ -35,7 +35,9 @@ Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or
 
 When you allow notifications, MaJaNiLife shows one private **Sound check** on that device. Complete room sign-in to receive announcements. Signing in or reloading the guide won’t repeat the test.
 
-Both **Send now** and **Schedule** request the phone’s normal notification tone. Guests see **MJ Wedding Update** and the message. iOS adds the installed app’s name to the banner.
+Both **Send now** and **Schedule** request the phone’s normal notification tone. The title is **MJ WEDDING**. Keep the message short so it fits on one line. The phone can wrap longer text.
+
+iOS automatically adds “from” and the name saved on the Home Screen. If it still shows “Guest guide”, turn off alerts in the old app. In Safari, use **Share → Add to Home Screen** and confirm the name **MaJaNiLife**. Open the new icon, sign in and allow notifications.
 
 Under **My Stay → Wedding alerts**, choose **Test sound** for an immediate check or **Test in 15s** for a private push. Once the button says **Scheduled**, close the app and stay signed in. Only that device receives the test. It stays out of the announcements feed.
 
