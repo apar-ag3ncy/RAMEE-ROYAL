@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookmarkSimple,
@@ -14,21 +14,36 @@ import { WindRose, Locator } from './Wayfinding'
 import './style.css'
 import './wedding.css'
 import { ResortMap, type MapControls } from './Map'
+import { warmMap } from './flight/thread'
 import { gpsText, useGPS } from './gps'
 import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
-import { findPlace, desk, places, type Place } from './places'
+import { findPlace, desk, places, buggyPlaces, type Place } from './places'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
-import { Planner, type Bookmark } from './Wedding'
+import type { Bookmark } from './Wedding'
 import { roomLabel } from './service/model'
-import Service, { useService } from './service/Service'
+import Service, { unavailable, useService } from './service/Service'
 import { Home } from './Home'
-import { Stay } from './Stay'
-import { Directory as People } from './service/GuestExtras'
 import { pageFromHash, type Page } from './guide'
 import { Dock, ExploreTabs, MapTools } from './Navigation'
 import './guide.css'
+
+const Planner = lazy(() =>
+  import('./Wedding').then((m) => ({ default: m.Planner })).catch(unavailable),
+)
+const Stay = lazy(() => import('./Stay').then((m) => ({ default: m.Stay })).catch(unavailable))
+const People = lazy(() =>
+  import('./service/GuestExtras').then((m) => ({ default: m.Directory })).catch(unavailable),
+)
+const serviceTitles: Partial<Record<Page, string>> = {
+  mart: 'MJ Mart',
+  directory: 'Guest directory',
+  buggy: 'Request a buggy',
+  room: 'Room correction',
+  medical: 'Medical help',
+  help: 'Get help',
+}
 
 // Old staff bookmarks can contain a retired pairing token. Never submit it.
 function cleanAdminLink() {
@@ -77,20 +92,45 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [fallback, setFallback] = useState(false)
   const [night, setNight] = useState(() => afterDark(Date.now()))
   const [panel, setPanel] = useState<Panel | null>(null)
-  const [page, setPage] = useState<Page>(() =>
-    preview || (!location.hash && !navigator.onLine) ? 'map' : pageFromHash(location.hash),
+  const [requestedPage, setPage] = useState<Page>(() =>
+    preview ? 'map' : pageFromHash(location.hash),
   )
-  const session = useService(page === 'admin')
+  const session = useService()
   const guest = session.data?.role === 'guest' ? session.data : undefined
+  const staff = session.data?.role === 'admin'
+  // Only the authenticated session determines access. Keep a guest's intended
+  // task (such as checkout) and replace mismatched links in browser history.
+  const isServicePage = !['home', 'invite', 'map', 'events', 'meals'].includes(requestedPage)
+  const page =
+    staff && isServicePage ? 'admin' : guest && requestedPage === 'admin' ? 'stay' : requestedPage
+  useLayoutEffect(() => {
+    if (page === requestedPage) return
+    history.replaceState(null, '', '#' + page)
+    setPage(page)
+  }, [page, requestedPage])
   const isMap = page === 'map'
   const planner = page === 'events' || page === 'meals'
-  const requiresGuest = !['home', 'map', 'events', 'meals'].includes(page)
-  const service = page === 'admin' || page === 'mart' || (requiresGuest && !guest)
+  const service = page === 'mart' || (isServicePage && !guest)
   const [mapStarted, setMapStarted] = useState(isMap)
   useEffect(() => {
     if (isMap) setMapStarted(true)
   }, [isMap])
+  // Prioritize the actual Home content. Let idle network time cover the
+  // next tap without starting the 3D scene behind the guest guide.
+  useEffect(() => {
+    if (mapStarted || page !== 'home') return
+    let idle: number | undefined
+    const timer = setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(warmMap)
+      else warmMap()
+    }, 3000)
+    return () => {
+      clearTimeout(timer)
+      if (idle !== undefined) window.cancelIdleCallback(idle)
+    }
+  }, [mapStarted, page])
   const [roomFocus, setRoomFocus] = useState<{ id: string; number: string }>()
+  const [buggyStop, setBuggyStop] = useState<string>()
   const [active, setActive] = useState<Place>()
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
@@ -104,6 +144,12 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const [backPage, setBackPage] = useState<Page>()
   function go(next: Page, push = true) {
     if (push && location.hash !== '#' + next) history.pushState(null, '', '#' + next)
+    setBuggyStop(
+      next === 'buggy' && active
+        ? (buggyPlaces.find((p) => p.id === active.id)?.name ??
+            buggyPlaces.find((p) => p.stop === active.stop)?.name)
+        : undefined,
+    )
     setPage(next)
     setPanel(null)
     setToast('')
@@ -113,7 +159,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     setActive(undefined)
     setBackPage(undefined)
     if (next === 'events' || next === 'meals')
-      setBook({ section: next === 'meals' ? 'meal' : 'event', reminders: false, offset: 0 })
+      setBook(
+        (!push && history.state?.itinerary) || {
+          section: next === 'meals' ? 'meal' : 'event',
+          reminders: false,
+          offset: 0,
+        },
+      )
   }
   const timer = useRef(0)
   const notify = useCallback((value: string) => {
@@ -122,6 +174,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     timer.current = window.setTimeout(() => setToast(''), 4000)
   }, [])
   const events = useEvents(notify, session.data?.updates, !!session.data || !!session.error)
+  const latestId = guest?.announcements?.[0]?.id
+  const seenKey = 'royal.updates.' + (guest?.deviceId ?? '')
+  const [lastRead, markRead] = useState<{ key: string; id: string }>()
+  const unread =
+    !!latestId &&
+    !(lastRead?.key === seenKey && latestId === lastRead.id) &&
+    latestId !== read(seenKey)
   const lastAnnouncement = useRef<string | undefined>(undefined)
   useEffect(() => {
     const latest = guest?.announcements?.[0]
@@ -138,7 +197,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
-  const originKey = origin === 'live' && !gps.fix ? defaultStart : origin
+  const needsOrigin = origin === 'live' && !gps.fix
+  const originKey = needsOrigin ? '' : origin
   const from = originKey === 'live' && gps.fix ? gps.fix.point : originKey
   const directions = active && from ? route(from, active.stop) : null
   const reset = useCallback(() => {
@@ -250,6 +310,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     backPage === 'events' || backPage === 'meals'
       ? events.events.find((e) => e.id === book.itemId && e.placeId === activeKey)
       : undefined
+  const routeHint =
+    active?.id === 'amritam'
+      ? 'From reception, go to Amritam on the first floor.'
+      : sharedRoom
+        ? 'Room area only. Confirm your floor and door at reception.'
+        : (scheduled?.venue ??
+          (active?.stop === 'reception' && active.id !== 'reception' ? active.about : ''))
   const opened = activeKey && saved.includes(activeKey)
   const locate = () => {
     if (gps.fix) map.current?.locate()
@@ -362,14 +429,17 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   )}
                   <button
                     className="round soft"
-                    aria-label={directions ? 'End route' : 'Close place'}
-                    onClick={() => (directions ? setOrigin('') : reset())}
+                    aria-label={directions || needsOrigin ? 'End route' : 'Close place'}
+                    onClick={() => (directions || needsOrigin ? setOrigin('') : reset())}
                   >
                     <X />
                   </button>
                 </div>
-                {directions ? (
+                {directions || needsOrigin ? (
                   <>
+                    {needsOrigin && (
+                      <p role="status">Location unavailable. Choose a new starting point.</p>
+                    )}
                     <label className="from">
                       From
                       <select
@@ -381,6 +451,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                           } else setOrigin(v)
                         }}
                       >
+                        {needsOrigin && (
+                          <option disabled value="">
+                            Choose a start
+                          </option>
+                        )}
                         <option value="live">My location</option>
                         {origins
                           .filter((p) => p.stop !== active.stop && p.id !== 'tanatan')
@@ -391,21 +466,24 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                           ))}
                       </select>
                     </label>
-                    <div className="walk">
-                      <PersonSimpleWalk />
-                      {directions.gap > 25
-                        ? 'Route from nearest path'
-                        : directions.meters < 6
-                          ? 'Near the destination'
-                          : 'About ' +
-                            Math.max(1, Math.round(directions.meters / 70)) +
-                            ' min · ' +
-                            Math.round(directions.meters / 5) * 5 +
-                            ' m'}
-                      <a href={desk}>
-                        Reception <Phone />
-                      </a>
-                    </div>
+                    {directions && (
+                      <div className="walk">
+                        <PersonSimpleWalk />
+                        {directions.gap > 25
+                          ? 'Route from nearest path'
+                          : directions.meters < 6
+                            ? 'Near the destination'
+                            : 'About ' +
+                              Math.max(1, Math.round(directions.meters / 70)) +
+                              ' min · ' +
+                              Math.round(directions.meters / 5) * 5 +
+                              ' m'}
+                        <a href={desk}>
+                          Reception <Phone />
+                        </a>
+                      </div>
+                    )}
+                    {directions && routeHint && <p className="route-hint">{routeHint}</p>}
                     <small>Estimated outdoor path. Confirm access with the resort.</small>
                   </>
                 ) : (
@@ -458,87 +536,96 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             )}
           </div>
         )}
-        {planner && (
-          <Planner
-            from={book}
-            changes={guest?.announcements}
-            data={events}
-            close={close}
-            toast={toast}
-            order={() => go('mart')}
-            visit={(place, at) => {
-              setBook(at)
-              visit(place)
-            }}
-          />
-        )}
-        {service ? (
-          <Service
-            key={page}
-            session={session}
-            staff={page === 'admin'}
-            mart={page === 'mart'}
-            label={
-              page === 'mart'
-                ? 'MJ Mart'
-                : page === 'directory'
-                  ? 'Guest directory'
-                  : page === 'invite'
-                    ? 'Invitation'
-                    : 'My stay'
-            }
-            close={close}
-            directory={() => go('directory')}
-            wrongRoom={() => go('room')}
-          />
-        ) : (
-          <>
-            {(page === 'home' || page === 'invite') && (
-              <Home
-                guest={guest}
-                staff={session.data?.role === 'admin'}
-                go={go}
-                night={night}
-                now={events.now}
-              />
-            )}
-            {guest && page === 'directory' && (
-              <div className="guide-page directory-page">
-                <ExploreTabs page={page} go={go} />
-                <People data={guest} send={session.sync} busy={session.busy} room={openRoom} />
-              </div>
-            )}
-            {guest &&
-              (page === 'stay' ||
-                page === 'help' ||
-                page === 'buggy' ||
-                page === 'medical' ||
-                page === 'room') && (
-                <Stay
-                  key={page + guest.deviceId}
-                  data={guest}
-                  send={session.sync}
-                  busy={session.busy}
-                  room={openRoom}
-                  initial={page === 'stay' ? undefined : page}
+        <Suspense
+          fallback={
+            <div className="guide-wait" role="status">
+              Opening…
+            </div>
+          }
+        >
+          {planner && (
+            <Planner
+              from={book}
+              changes={guest?.announcements}
+              onRead={(id) => {
+                markRead({ key: seenKey, id })
+                save(seenKey, id)
+              }}
+              data={events}
+              close={close}
+              toast={toast}
+              order={() => go('mart')}
+              visit={(place, at) => {
+                setBook(at)
+                visit(place)
+              }}
+            />
+          )}
+          {service ? (
+            <Service
+              key={staff ? 'desk' : page}
+              session={session}
+              mart={page === 'mart'}
+              label={serviceTitles[page] ?? 'Sign in'}
+              close={close}
+              directory={() => go('directory')}
+              wrongRoom={() => go('room')}
+            />
+          ) : (
+            <>
+              {(page === 'home' || page === 'invite') && (
+                <Home
+                  guest={guest}
+                  unread={unread}
+                  staff={staff}
+                  go={go}
+                  night={night}
+                  now={events.now}
                 />
               )}
-            {guest && (session.error || session.offline) && (
-              <button
-                role="alert"
-                onClick={session.error ? session.dismiss : () => session.sync()}
-                className="guest-error"
-              >
-                {session.error || 'Updates paused. Tap to retry.'}
-                <X size={15} />
-              </button>
-            )}
-          </>
+              {guest && page === 'directory' && (
+                <div className="guide-page directory-page">
+                  <ExploreTabs page={page} go={go} />
+                  <People data={guest} send={session.sync} busy={session.busy} room={openRoom} />
+                </div>
+              )}
+              {guest &&
+                (page === 'stay' ||
+                  page === 'help' ||
+                  page === 'buggy' ||
+                  page === 'medical' ||
+                  page === 'room') && (
+                  <Stay
+                    key={page + guest.deviceId}
+                    data={guest}
+                    send={session.sync}
+                    busy={session.busy}
+                    room={openRoom}
+                    buggyStop={buggyStop}
+                    initial={page === 'stay' ? undefined : page}
+                  />
+                )}
+              {guest && (session.error || session.offline) && (
+                <button
+                  role="alert"
+                  onClick={session.error ? session.dismiss : () => session.sync()}
+                  className="guest-error"
+                >
+                  {session.error || 'Updates paused. Tap to retry.'}
+                  <X size={15} />
+                </button>
+              )}
+            </>
+          )}
+        </Suspense>
+        {!(staff && page === 'admin') && (
+          <Dock page={page === 'admin' ? 'stay' : page} go={go} unread={unread} />
         )}
-        {page !== 'admin' && <Dock page={page} go={go} />}
         {panel && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
-            {panel === 'directory' && <Directory select={select} saved={saved} toggle={toggle} />}
+            {panel === 'directory' && (
+              <Directory events={events.events} select={select} saved={saved} toggle={toggle} />
+            )}
             {panel === 'tour' && (
               <Tour
                 retry={

@@ -53,6 +53,28 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
+/* Swipes and trackpads stay native. Only ease in-page navigation.
+   The itinerary and catalogue restore their own positions before paint. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(
+    .guide-page,
+    .rs-login,
+    .rs-scroll:not(.shop-cart),
+    .desk-scroll,
+    .detail,
+    dialog:not(.planner) .sheet-content,
+    .categories,
+    .look-layout,
+    .shop-slots
+  ) {
+    scroll-behavior: smooth;
+  }
+}
+:where(.guide-page, .rs-login, .rs-scroll, .desk-scroll, .detail, .sheet-content, .look-layout) {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 10px;
+}
 button,
 input,
 textarea,
@@ -681,7 +703,10 @@ dialog::backdrop {
 .categories {
   display: flex;
   gap: 7px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding: 12px 20px;
   margin: auto -20px;
@@ -1007,6 +1032,15 @@ dialog {
 .map-loading .spinner {
   width: 14px;
   height: 14px;
+}
+.map-loading button {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: var(--navy);
+  color: white;
+  font-size: 13px;
 }
 .model .path {
   pointer-events: none;

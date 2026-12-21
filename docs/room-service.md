@@ -2,9 +2,9 @@
 
 ## Try both sides locally
 
-Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Sign in** then **Try as guest**. In a second tab use [Service desk](http://localhost:5174/#admin) and choose **Try as staff**. The two hostnames keep the cookies separate. A separate browser profile also works.
+Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Sign in** and enter `204`. In a second tab, open [Home](http://localhost:5174/), choose **Sign in** and enter `ROYAL-DESK`. The two hostnames keep the cookies separate. A separate browser profile also works.
 
-The local code shortcuts only appear when the loopback API supplies sample credentials. Its fictional assignments, products and orders live in the ignored `.room-service/local.db` SQLite database. Changes survive restarts. Use only fictional data here. The hosted handler has no sample logins, records or automatic staff access. The GPS simulator is a separate development-only tool.
+Local sample credentials work only on the loopback API. Fictional assignments, products and orders live in the ignored `.room-service/local.db` SQLite database. Changes survive restarts. Use only fictional data here. The hosted handler has no sample logins, records or automatic staff access. The GPS simulator is a separate development-only tool.
 
 ## Guest journey
 
@@ -24,7 +24,7 @@ The local code shortcuts only appear when the loopback API supplies sample crede
 
 Anyone who knows a single guest's room number can submit an order for that room. Confirm the recipient on delivery. Room sign-in never lists occupants or opens private stay details. Use distinct registered names for shared rooms. If two names match, confirm distinct full names with the guests and update the records. Register a new profile for each new guest and revoke the previous guest at checkout.
 
-1. Open `/#admin` and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [guest and team setup](sign-in.md). Staff sessions last eight hours.
+1. Choose **Sign in** on Home and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [guest and team setup](sign-in.md). Staff sessions last eight hours.
 2. Under **Guests**, select **Add guest** and enter a name. The contact number is optional. You can register guests before check-in. Assign a numbered room, suite, cottage or villa to enable ordering. Examples include `204`, `A-204` and `Suite 42`. The form shows the sign-in number. No invitation code is generated. **Sign out devices** invalidates current sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest's name or room removes the shared listing until the guest opts in again.
 3. Under **Products**, add an item with a name, description, category and optional image. The [product illustrations](shop-photos.md) are examples. Staff can mark a product unavailable at any time. The server rechecks names and availability at checkout.
 4. Under **Orders**, check the guest name, assigned room, requested time and item preferences, then tap **Start packing**, **Send for delivery** and **Mark delivered**. Staff can cancel an active order. Completed and cancelled tickets move to **History**. The desk checks for changes every six seconds and guest screens every ten seconds while visible. These are in-app updates, without background push notifications.
@@ -32,11 +32,11 @@ Anyone who knows a single guest's room number can submit an order for that room.
 
 ## Admin sign-in
 
-Open [the staff dashboard](https://majanilife.vercel.app/#admin) and enter the shared admin code. Each browser receives a separate eight-hour session. Signing out of one browser leaves the others signed in. A successful staff sign-in replaces a guest session in the same browser. Use a separate browser or private tab to test checkout at the same time.
+On [Home](https://majanilife.vercel.app/), tap **Sign in** and enter the admin code. The existing `/#admin` bookmark also opens the shared form. Each browser receives a separate eight-hour session. Signing out of one browser leaves the others signed in. If already signed in as a guest, sign out of **My Stay** before switching accounts. Use a separate browser or private tab to test checkout at the same time.
 
 The shared code gives full owner access, including private guest requests, contact information and room assignments. Keep it separate from guest invitations. Use a strong code and distribute it only to authorized admins. Individual team credentials still work for staff who need fewer permissions.
 
-To replace or disable the shared code, change or remove the production secret named ROOM_SERVICE_ADMIN_PIN and redeploy. The updated deployment rejects previous shared-code sessions. Keep the independent owner secret unchanged for recovery. After five failed staff attempts on one IP address, staff sign-in pauses for up to five minutes. Guest attempts have a separate limit.
+To replace or disable the shared code, change or remove the production secret named ROOM_SERVICE_ADMIN_PIN and redeploy. The updated deployment rejects previous shared-code sessions. Keep the independent owner secret unchanged for recovery. After five failed staff-code attempts on one IP address, staff sign-in pauses for up to five minutes. Entries in room-number format have a separate limit.
 
 ## Production setup
 

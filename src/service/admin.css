@@ -156,6 +156,23 @@
   border-color: transparent;
   background: var(--soft);
 }
+/* Keep search handy while scrolling large guest, product and order lists. */
+@media (min-height: 540px) {
+  .desk-guest-tools {
+    display: contents;
+  }
+  .desk-search {
+    position: sticky;
+    top: 4px;
+    z-index: 1;
+    border-radius: 24px;
+    background: var(--porcelain);
+    box-shadow: 0 0 0 4px #f5f8fc, 0 3px 10px #15325812;
+  }
+  .desk-scroll:has(.desk-search) {
+    scroll-padding-top: 66px;
+  }
+}
 .desk input::placeholder,
 .desk textarea::placeholder {
   font-size: clamp(12px, 3.45cqw, 15px);
@@ -253,6 +270,24 @@
 }
 .desk-actions p {
   width: 100%;
+}
+.desk-actions label {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.desk-priority {
+  flex: none;
+  margin: 0 var(--inset) 5px;
+  background: var(--action-gradient);
+  color: white;
+  border-radius: 18px;
+  gap: 6px;
+}
+.desk-ticket[data-priority='true'] {
+  border-color: var(--navy);
+  border-inline-start-width: 5px;
+  background: var(--rs-tint);
 }
 .desk-actions button {
   flex: 1 1 auto;
@@ -397,6 +432,7 @@
   gap: 16px;
 }
 .desk-filter,
+.desk-guest-tools > .desk-fold,
 .desk-scroll > .desk-fold {
   margin-bottom: 12px;
 }
@@ -473,4 +509,51 @@
   color: var(--navy);
   padding: 5px 10px;
   font-weight: 600;
+}
+
+.desk fieldset label small {
+  margin-top: 0;
+}
+@media (max-height: 460px) {
+  .rs:has(.desk) .rs-head {
+    padding-block: max(env(safe-area-inset-top), 2px) 2px;
+  }
+  .rs:has(.desk) .rs-head h2 {
+    font-size: 14px;
+  }
+  .desk {
+    --inset: max(10px, var(--side-inset));
+  }
+  .desk-tabs {
+    padding: 1px;
+    margin: 4px var(--inset);
+  }
+  .desk-team {
+    margin-top: 3px;
+  }
+  .desk-bar {
+    margin-block: 0 4px;
+  }
+  .desk .desk-priority {
+    min-height: 32px;
+  }
+  .desk-scroll > .desk-fold,
+  .desk-guest-tools > .desk-fold,
+  .desk-search,
+  .desk-filter {
+    margin-bottom: 4px;
+  }
+  @container (min-width: 490px) {
+    .desk-guest-tools:not(:has(details[open])) {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: minmax(170px, 1fr) 1.5fr;
+    }
+    .desk-tabs:has(:nth-child(6)) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .desk-tabs button {
+      font-size: 11px;
+    }
+  }
 }

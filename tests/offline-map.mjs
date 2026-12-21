@@ -31,9 +31,24 @@ try {
   assert.ok(saved.some((key) => /^\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(key)))
   assert.ok(saved.some((key) => /^\/assets\/inter-latin-[\w-]+\.woff2$/.test(key)))
   assert.ok(saved.includes('/flight/royal-day.webp') && saved.includes('/flight/royal-night.webp'))
+  for (const name of ['aravalli-sky', 'scrub', 'neem']) {
+    assert.ok(saved.includes('/flight/' + name + '-small.webp'))
+    assert.ok(saved.includes('/flight/' + name + '.webp'))
+  }
   assert.ok(saved.some((key) => key.startsWith('/assets/world.worker-')))
   assert.ok(saved.every((key) => !/^\/(?:api|service|assets\/(?:Walk|Admin|GuestShop)-)/.test(key)))
   await new Promise((resolve) => server.close(resolve))
+  // The origin is shut down. WebKit's network emulation can also disable
+  // service worker navigations, so signal the offline state separately there.
+  if (RENDERER === 'webkit')
+    await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { value: false }))
+  else await page.context().setOffline(true)
+  await page.evaluate(() => history.replaceState(null, '', '/'))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await button('Open resort map').waitFor()
+  assert.equal(await page.locator('.world').count(), 0, 'offline launch opens Home')
+  await button('Open resort map').tap()
+  await page.locator('.model.loaded .world[data-renderer]').waitFor()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.model.loaded .world[data-renderer]').waitFor()
   await button('Map saved offline').waitFor()

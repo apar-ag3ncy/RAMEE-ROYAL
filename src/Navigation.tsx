@@ -23,7 +23,24 @@ const tabs = [
 ] as const
 
 type Navigation = { page: Page; go: (next: Page) => void }
-export function Dock({ page, go }: Navigation) {
+// A second tap returns the current list to its start, preserving any filters,
+// forms and basket. The map continues to handle its own navigation.
+function returnToTop() {
+  const firstDay = document.querySelector<HTMLButtonElement>('.planner .date-options button')
+  if (firstDay) {
+    firstDay.click()
+    return
+  }
+  const pane = document.querySelector(
+    '.guide-page, .planner .sheet-content, .shop-list, .rs-scroll, .rs-login',
+  )
+  pane?.scrollTo({
+    top: 0,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
+}
+
+export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
   const selected =
     page === 'invite'
       ? 'home'
@@ -38,9 +55,20 @@ export function Dock({ page, go }: Navigation) {
   return (
     <nav className="wedding-dock" aria-label="Wedding guide">
       {tabs.map(([id, title, Icon]) => (
-        <button key={id} onClick={() => go(id)} aria-current={id === selected ? 'page' : undefined}>
+        <button
+          key={id}
+          aria-description={id === 'events' && unread ? 'New guest update' : undefined}
+          onClick={() => {
+            // The itinerary switches sections in place and updates the hash.
+            const current = id === 'events' ? location.hash === '#events' : page === id
+            if (current && id !== 'map') returnToTop()
+            else go(id)
+          }}
+          aria-current={id === selected ? 'page' : undefined}
+        >
           <Icon aria-hidden size={24} />
           {title}
+          {id === 'events' && unread && <i className="dock-alert" aria-hidden />}
         </button>
       ))}
       <span

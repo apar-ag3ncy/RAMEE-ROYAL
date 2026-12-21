@@ -201,6 +201,97 @@ test('staff-only login rejects guest codes and preserves the guest session until
 })
 
 const roomLogin = { action: 'login', roomLogin: true, code: '42', name: 'Guest one' }
+const unifiedLogin = (code, name) => ({ action: 'login', unified: true, code, name })
+
+test('one sign-in resolves assigned rooms and shared names without granting private access', async (t) => {
+  const { client, staff, id, handler } = await assignedRoom(t)
+  const phone = client()
+  await staff.send({ action: 'saveGuest', name: 'Guest two', room: 'A-007' })
+  const first = await phone.send(unifiedLogin(' a007 '))
+  assert.equal(first.role, 'guest')
+  assert.equal(first.roomOnly, true)
+  assert.equal(first.guest.room, 'A-007')
+  assert.equal(first.guest.name, '')
+  const cookie = phone.cookie
+  await staff.send({ action: 'saveGuest', name: 'Guest three', room: 'Suite 42' })
+  const challenge = await phone.send(unifiedLogin('42'))
+  assert.deepEqual(challenge, { role: null, needsGuestName: true })
+  const failure = await phone.send(unifiedLogin('42', 'Someone else'), 401)
+  assert.deepEqual(await phone.send(unifiedLogin('A7'), 401), failure)
+  assert.deepEqual(await phone.send(unifiedLogin('Villa 42'), 401), failure)
+  assert.equal(phone.cookie, cookie)
+  assert.equal((await phone.send()).guest.id, first.guest.id)
+  const shared = await phone.send(unifiedLogin('suite 42', '  GUEST  one '))
+  assert.equal(shared.roomOnly, true)
+  assert.equal(shared.guest.name, 'Guest one')
+  assert.equal(shared.guest.room, 'Suite 42')
+  assert.deepEqual(shared.directory, [])
+  assert.equal((await request(handler, undefined, { cookie })).body.role, null)
+  await phone.send({ action: 'requestAccess' })
+  await staff.send({ action: 'approveDevice', id: shared.guest.id })
+  assert.equal((await phone.send()).guest.id, id)
+  await staff.send({ action: 'revoke', id })
+  assert.equal((await phone.send()).role, null)
+})
+
+test('one sign-in recognizes owner, team and individual codes and respects revocation', async (t) => {
+  const adminPin = 'desk-' + randomUUID()
+  const teamSecrets = { mart: randomUUID() }
+  const person = randomUUID()
+  const { client, db, adminSecret } = await assignedRoom(t, {
+    adminPin, teamSecrets, staffCodes: { hotel: [person] },
+  })
+  const rotated = createService({ db, adminSecret, adminPin, teamSecrets })
+  for (const [code, team] of [
+    [adminSecret, 'owner'], [adminPin, 'owner'], [teamSecrets.mart, 'mart'], [person, 'hotel'],
+  ]) {
+    const phone = client()
+    const result = await phone.send(unifiedLogin(code))
+    assert.equal(result.role, 'admin')
+    assert.equal(result.team, team)
+    assert.ok(!JSON.stringify(result).includes(code))
+    if (team !== 'owner') {
+      assert.deepEqual(result.guests, [])
+      await phone.send({ action: 'saveGuest', name: 'Guest', room: '100' }, 403)
+    }
+    const fresh = await request(rotated, undefined, { cookie: phone.cookie })
+    if (code === person) assert.equal(fresh.body.role, null)
+    else assert.equal(fresh.body.team, team)
+  }
+})
+
+test('one sign-in fails closed on mixed modes and ambiguous legacy credentials', async (t) => {
+  const number = '123456789012345678901234'
+  const { client, staff, adminSecret } = await assignedRoom(t, { teamSecrets: { hotel: number } })
+  await staff.send({ action: 'saveGuest', name: 'Example', room: number })
+  const phone = client()
+  const failure = await phone.send(unifiedLogin('404'), 401)
+  for (const login of [
+    unifiedLogin('unknown-code'),
+    unifiedLogin(adminSecret, 'Guest one'),
+    unifiedLogin(number),
+    { ...unifiedLogin(adminSecret), staff: true },
+    { ...unifiedLogin('42'), staff: false },
+    { ...unifiedLogin('42'), roomLogin: true },
+  ]) {
+    assert.deepEqual(await phone.send(login, 401), failure)
+    assert.equal(phone.cookie, undefined)
+  }
+  assert.equal((await client().staffLogin(number)).team, 'hotel')
+  assert.equal((await client().login(number)).role, 'guest')
+})
+
+test('one sign-in counts mistyped codes against existing independent staff and guest limits', async (t) => {
+  const { client, adminSecret } = await assignedRoom(t)
+  const phone = client()
+  for (let i = 0; i < 5; i++) await phone.send(unifiedLogin(adminSecret + 'x'), 401)
+  await phone.send(unifiedLogin(adminSecret), 429)
+  await phone.send({ action: 'login', staff: true, code: adminSecret }, 429)
+  assert.equal((await phone.send(unifiedLogin('42'))).roomOnly, true)
+  for (let i = 0; i < 15; i++) await phone.send(unifiedLogin('404'), 401)
+  await phone.send(unifiedLogin('42'), 429)
+  await phone.send(roomLogin, 429)
+})
 
 test('room sign-in matches an active guest in a shared room and cannot grant staff access', async (t) => {
   const { staff, client, order, adminSecret, id } = await setup(t)
@@ -229,8 +320,68 @@ test('room sign-in matches an active guest in a shared room and cannot grant sta
   assert.equal(received.id, orderId)
   assert.equal(received.name, 'Guest two')
   assert.notEqual(received.guestId, id)
-  await staff.send(roommate)
-  await client().send({ ...roomLogin, name: roommate.name }, 401)
+  await staff.send(roommate, 409)
+  assert.equal((await client().send({ ...roomLogin, name: roommate.name })).role, 'guest')
+})
+
+test('accepts matching room labels and blocks normalized collisions even on edit and restore', async (t) => {
+  const { staff, client, id, db } = await assignedRoom(t)
+  assert.equal((await client().login('suite 42')).guest.room, 'Suite 42')
+  const duplicate = { action: 'saveGuest', name: 'GUEST   one', room: '42' }
+  await staff.send(duplicate, 409)
+  const second = await staff.send({ ...duplicate, room: '43' })
+  const other = second.guests.find(g => g.id !== id)
+  await staff.send({ ...duplicate, id: other.id }, 409)
+  await staff.send({ action: 'revoke', id })
+  await staff.send({ ...duplicate, id: other.id })
+  await staff.send({ action: 'restore', id }, 409)
+  // Preserve the fail-closed behavior for legacy collisions.
+  await db.execute({ sql: 'UPDATE guests SET active=1 WHERE id=?', args: [id] })
+  await client().send(roomLogin, 401)
+})
+
+test('room moves preserve the original service location and request retries create a single ticket', async (t) => {
+  const { staff, guest, client, id, db } = await setup(t)
+  const phone = client()
+  await phone.login('Suite 42')
+  const request = { action: 'request', requestId: randomUUID(), request: { kind: 'housekeeping', note: '' } }
+  const first = await phone.send(request)
+  assert.equal((await phone.send(request)).requests.length, 1)
+  assert.equal((await phone.send(request)).requests[0].id, first.requests[0].id)
+  const second = client()
+  await second.login('42')
+  await second.send(request, 409)
+  await phone.send({ ...request, request: { kind: 'towels', note: '' } }, 409)
+  for (const kind of ['lost', 'special', 'room'])
+    await guest.send({ action: 'request', request: { kind, note: '    ' } }, 400)
+  assert.equal((await staff.send()).requests.length, 1)
+  const moved = await staff.send({ action: 'saveGuest', name: 'Guest one', id, room: '307' })
+  assert.equal(moved.requests[0].room, 'Suite 42')
+  assert.equal(moved.guests[0].room, '307')
+  assert.equal((await db.execute('SELECT count(*) AS n FROM stayRequests')).rows[0].n, 1)
+})
+
+test('scheduled early fulfillment needs confirmation and an assignee, with reversible delivery', async (t) => {
+  const { staff, guest, order, db } = await setup(t)
+  const { orderId: id } = await guest.send({ ...order, scheduledFor: Date.now() + 3600_000 })
+  const advance = (status, confirmEarly = true) => ({ action: 'status', id, status, confirmEarly })
+  await staff.send(advance('Preparing', false), 409)
+  await staff.send(advance('Preparing'))
+  await staff.send(advance('On the way'), 409)
+  await staff.send({ action: 'assign', id, assignee: 'Staff' })
+  await staff.send(advance('On the way'))
+  await staff.send(advance('Delivered', false), 409)
+  await staff.send(advance('Delivered'))
+  const undo = { ...advance('On the way'), correction: true, correctionReason: 'Incorrect tap' }
+  await guest.send(undo, 409)
+  await staff.send({ ...undo, correctionReason: '' }, 400)
+  await staff.send(undo)
+  assert.equal((await guest.send()).orders[0].status, 'On the way')
+  assert.equal((await db.execute('SELECT reason FROM orderChanges')).rows[0].reason, 'Incorrect tap')
+  await staff.send(advance('Cancelled'), 400)
+  await staff.send({ ...advance('Cancelled'), cancelReason: 'Out of stock' })
+  assert.equal((await guest.send()).orders[0].cancelReason, 'Out of stock')
+  await staff.send(undo, 409)
 })
 
 test('room sign-in limits orders, cancellations and requests to the current session', async (t) => {
@@ -300,7 +451,7 @@ test('moving or revoking a guest invalidates room sign-in without transferring a
   await phone.send(moved, 401)
 })
 
-test('shared admin PIN opens the full desk directly on independent browsers only in staff mode', async (t) => {
+test('legacy staff mode accepts the admin PIN independently and guest mode rejects it', async (t) => {
   const adminPin = 'desk-' + randomUUID().slice(0, 6)
   const { handler, guest, staff, client, adminSecret, id, order } = await setup(t, { adminPin })
   const login = { action: 'login', staff: true, code: adminPin }
@@ -360,6 +511,42 @@ test('rotating or disabling the shared code revokes its sessions but preserves o
     assert.equal((await request(fresh, undefined, { cookie: owner.cookie })).body.team, 'owner')
     if (newPin) assert.equal((await request(fresh, { ...login, code: newPin })).body.team, 'owner')
   }
+})
+
+test('individual team credentials are scoped and independently revocable', async (t) => {
+  const first = randomUUID()
+  const second = randomUUID()
+  const teamSecrets = { mart: randomUUID() }
+  const adminPin = randomUUID()
+  const { client, db, adminSecret } = fixture(t, {
+    teamSecrets, adminPin, staffCodes: { mart: [first, second] },
+  })
+  const staff = [client(), client(), client(), client()]
+  for (const [index, code] of [first, second, teamSecrets.mart, adminPin].entries()) {
+    const session = await staff[index].staffLogin(code)
+    assert.equal(session.team, index === 3 ? 'owner' : 'mart')
+    assert.ok(!JSON.stringify(session).includes(code))
+  }
+  await staff[0].send({ action: 'saveGuest', room: '201', name: 'Test' }, 403)
+  await client().login(second, 401)
+  const config = { db, adminSecret, teamSecrets, adminPin }
+  const rotated = createService({ ...config, staffCodes: { mart: [second] } })
+  const login = { action: 'login', staff: true, code: first }
+  assert.equal((await request(rotated, login)).status, 401)
+  for (const [index, { cookie }] of staff.entries()) {
+    const { body } = await request(rotated, undefined, { cookie })
+    if (!index) assert.equal(body.role, null)
+    else assert.equal(body.team, index === 3 ? 'owner' : 'mart')
+  }
+  const write = { action: 'settings', settings: { martPaused: true } }
+  const send = (actor) => request(rotated, write, { cookie: actor.cookie, 'x-service-actor': 'admin' })
+  assert.equal((await send(staff[0])).status, 401)
+  assert.equal((await send(staff[1])).status, 200)
+  for (const staffCodes of [
+    null, [], { owner: [first] }, { mart: first }, { mart: ['short'] },
+    { mart: [first], hotel: [first] }, { hotel: [teamSecrets.mart] },
+    { medical: [adminSecret] }, { hospitality: [adminPin] },
+  ]) assert.throws(() => createService({ ...config, staffCodes }))
 })
 
 test('staff and guest failure limits are independent on shared resort Wi-Fi', async (t) => {

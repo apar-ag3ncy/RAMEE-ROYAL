@@ -1,6 +1,7 @@
 import { surface as makeSurface, type Painter } from './paint'
 import * as T from 'three'
 import { meterPerPixel } from '../geo'
+import { release, type Landscape, type LandscapeImage } from './landscape'
 import type { SkyFactory } from './renderer'
 
 // Add relief outside the measured property. These ridges are scenic, not an elevation survey.
@@ -84,48 +85,51 @@ function highwaySurface(ground: T.BufferGeometry) {
   return road
 }
 
-export type Landscape = Promise<ImageBitmap[] | undefined>
-
-function terrainTextures(photos?: Landscape) {
-  if (photos) {
-    const textures = Array.from({ length: 3 }, () => new T.Texture<ImageBitmap>())
-    const ready = photos.then((images) => {
-      if (!images) return false
-      textures.forEach((texture, index) => {
-        // WebGL ignores UNPACK_FLIP_Y for ImageBitmap. Both backends use
-        // the same orientation applied by the worker at decode time.
-        texture.flipY = false
-        texture.image = images[index]
-        texture.needsUpdate = true
-        texture.addEventListener('dispose', () => texture.image.close())
+function terrainTextures(photos: Landscape) {
+  const textures = photos.map(() => new T.Texture<LandscapeImage>())
+  const upgrades: Array<() => Promise<boolean>> = []
+  const ready = Promise.all(
+    photos.map(async (photo, i) => {
+      const level = await photo
+      if (!level) return false
+      const tex = textures[i]
+      let disposed = false
+      tex.flipY = typeof document !== 'undefined'
+      tex.image = level.image
+      tex.needsUpdate = true
+      tex.addEventListener('dispose', () => {
+        disposed = true
+        release(tex.image)
       })
+      const original = level.original
+      if (original)
+        upgrades.push(async () => {
+          const full = await original()
+          if (disposed) {
+            release(full)
+            return false
+          }
+          release(tex.image)
+          tex.image = full
+          tex.needsUpdate = true
+          return true
+        })
       return true
-    })
-    return { textures, ready }
-  }
-  const manager = new T.LoadingManager()
-  const ready = new Promise<boolean>((resolve) => {
-    manager.onLoad = () => resolve(true)
-    manager.onError = () => resolve(false)
-  })
-  const loader = new T.TextureLoader(manager)
-  const textures = [
-    loader.load('/flight/aravalli-sky.webp'),
-    loader.load('/flight/scrub.webp'),
-    loader.load('/flight/neem.webp'),
-  ]
-  return { textures, ready }
+    }),
+  ).then((results) => results.every(Boolean))
+  return { textures, ready, upgrades }
 }
 
 export function environment(
   scene: T.Scene,
   night: boolean,
-  gpuSky?: SkyFactory,
-  photos?: Landscape,
+  gpuSky: SkyFactory | undefined,
+  photos: Landscape,
 ) {
   const {
     textures: [air, scrub, leaves],
     ready,
+    upgrades,
   } = terrainTextures(photos)
   air.colorSpace = scrub.colorSpace = T.SRGBColorSpace
   air.wrapS = T.MirroredRepeatWrapping
@@ -377,7 +381,7 @@ export function environment(
     birds(seconds)
     mist(seconds, distance)
   }
-  return { updateValley, leaves, ready, undergrowth }
+  return { updateValley, leaves, ready, upgrades, undergrowth }
 }
 
 // Low banks of mist over the outer ridges. The same noise tile is layered at

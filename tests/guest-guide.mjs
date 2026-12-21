@@ -130,7 +130,11 @@ async function bodyFont(selector) {
     )
   // Chromium on macOS normalizes BlinkMacSystemFont to system-ui.
   assert.equal(new Set(families).size, 1, selector)
-  assert.match(families[0], /^SF UI Display, SF Pro Display, .*Inter, system-ui, sans-serif$/, selector)
+  assert.match(
+    families[0],
+    /^SF UI Display, SF Pro Display, .*Inter, system-ui, sans-serif$/,
+    selector,
+  )
   const casing = await page
     .locator(selector)
     .first()
@@ -139,10 +143,13 @@ async function bodyFont(selector) {
   if (usesInter) await checkDownloadedFace(selector, 'Inter', /inter/i)
 }
 async function titleFont(selector) {
-  const [family, casing] = await page.locator(selector).first().evaluate((node) => {
-    const style = getComputedStyle(node)
-    return [style.fontFamily, style.textTransform]
-  })
+  const [family, casing] = await page
+    .locator(selector)
+    .first()
+    .evaluate((node) => {
+      const style = getComputedStyle(node)
+      return [style.fontFamily, style.textTransform]
+    })
   assert.match(family, /^["']?Wedding Titles/, selector)
   assert.equal(casing, 'uppercase', selector + ' should use Blair capitals')
   await checkDownloadedFace(selector, 'Wedding Titles', /blair/i)
@@ -154,7 +161,13 @@ async function checkDownloadedFace(selector, family, expected) {
   }, family)
   assert.ok(loaded, selector + ' needs the downloadable ' + family + ' face')
   // Form control glyphs live in the user-agent shadow tree.
-  if (wk || (await page.locator(selector).first().evaluate((el) => el.matches('input,select'))))
+  if (
+    wk ||
+    (await page
+      .locator(selector)
+      .first()
+      .evaluate((el) => el.matches('input,select')))
+  )
     return
   const client = await page.context().newCDPSession(page)
   await client.send('DOM.enable')
@@ -180,9 +193,15 @@ try {
   page.on('request', track)
   await page.goto(url)
   await checkHome('day')
+  assert.equal(await dock.locator('[aria-current=page]').innerText(), 'Home')
+  assert.equal(new Set(preloads.filter((src) => src.includes('/guide/map-'))).size, 1)
   await page.evaluate(() => document.fonts.ready)
   usesInter = preloads.some((src) => /\/assets\/inter-latin-[\w-]+\.woff2$/.test(src))
-  assert.equal(usesInter, process.platform !== 'darwin', 'Load Inter only without native Apple fonts')
+  assert.equal(
+    usesInter,
+    process.platform !== 'darwin',
+    'Load Inter only without native Apple fonts',
+  )
   assert.deepEqual(await dock.locator('button').allTextContents(), [
     'Home',
     'Events',
@@ -216,9 +235,17 @@ try {
   assert.equal(await dock.locator('[aria-current=page]').innerText(), 'Explore')
   await tab('Home')
   await checkHome('day')
-  await tap('Guest sign in')
+  assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).count(), 1)
+  await tap('Sign in')
   await page.waitForURL('**/#stay')
-  await label('Room number').fill('204')
+  const code = label('Room number or access code')
+  await code.fill('204')
+  assert.equal(await code.getAttribute('type'), 'password')
+  await tap('Show code')
+  assert.equal(await code.getAttribute('type'), 'text')
+  assert.equal(await code.inputValue(), '204')
+  await tap('Hide code')
+  assert.equal(await code.getAttribute('type'), 'password')
   assert.equal(await page.locator('.rs-login img').count(), 0)
   assert.equal(await page.locator('.rs-login input').count(), 1)
   assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|mobile|one-time/i)
@@ -272,6 +299,22 @@ try {
   await page.locator('.detail').waitFor()
   assert.match(await page.locator('.detail').innerText(), /Suite 307/i)
   await tap('Close place')
+  await tab('Explore')
+  await tap('Infinity Pool')
+  await tap('Buggy')
+  await tap('Pick me up here')
+  assert.equal(await page.locator('.help-form select').nth(1).inputValue(), 'Infinity Pool')
+  await tap('Take me here')
+  assert.equal(await page.locator('.help-form select').nth(1).inputValue(), '')
+  assert.equal(await page.locator('.help-form select').nth(2).inputValue(), 'Infinity Pool')
+  await tab('Home')
+  await tap('Get help')
+  const sendButton = page.getByRole('button', { name: 'Send request' })
+  for (const type of ['special', 'room', 'lost']) {
+    await page.locator('.help-form select').first().selectOption(type)
+    await page.locator('.help-form textarea').fill('   ')
+    assert.ok(await sendButton.isDisabled())
+  }
   await tab('Home')
   await tap('Request a buggy')
   const selects = page.locator('.help-form select')
@@ -279,7 +322,20 @@ try {
   await selects.nth(2).selectOption({ index: 1 })
   await shot('buggy')
   await bodyFont('.help-form select')
-  const ride = (await write(() => tap('Send request'))).requests[0]
+  // Lose just the HTTP response, after transport has received the request.
+  const drop = async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const received = await route.fetch()
+    assert.ok(received.ok())
+    await route.abort()
+  }
+  await page.route('**/api/service', drop)
+  await tap('Send request')
+  await page.locator('.guest-error').filter({ hasText: 'Confirmation unavailable' }).waitFor()
+  await page.unroute('**/api/service', drop)
+  const confirmed = await write(() => tap('Send request'))
+  assert.equal(confirmed.requests.length, 1, 'Retry should return the existing ride')
+  const ride = confirmed.requests[0]
   const transport = await other('ROYAL-TRANSPORT')
   await transport({
     action: 'updateRequest',
@@ -373,7 +429,9 @@ try {
   await refresh()
   await checkHome('day')
   await shot('home-during-haldi')
-  await tab('Events')
+  await page.locator('.dock-alert').waitFor()
+  await tap('New guest update')
+  await page.locator('.dock-alert').waitFor({ state: 'detached' })
   await page.getByText('7:00 PM', { exact: true }).first().waitFor()
   await titleFont('.programme-title h3')
   await titleFont('.event[data-event="haldi"] .event-word')
@@ -427,7 +485,7 @@ try {
   await tab('My Stay')
   await write(() => tap('Sign out'))
   await page.goto(url + '#directory')
-  await label('Room number').waitFor()
+  await label('Room number or access code').waitFor()
   assert.equal(await page.locator('.rs-login input').count(), 1)
   assert.equal(await page.locator('.guest-rows').count(), 0)
   assert.deepEqual(errors, [])

@@ -28,6 +28,18 @@
   border-color: var(--royal);
 }
 
+@media (min-height: 540px) {
+  .sheet-content:has(.place-filters) {
+    scroll-padding-top: 150px;
+  }
+  .place-filters {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--porcelain);
+  }
+}
+
 .directory .categories {
   padding-block: 12px 10px;
   gap: 4px;

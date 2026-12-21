@@ -66,14 +66,14 @@ async function publicMenu(page) {
   assert.doesNotMatch(await shop.innerText(), /Room 204|Suite 509|Anaya Mehta|Test Guest/i)
   await shopScreen(page)
 }
+const codeField = (page) => field(page, 'Room number or access code')
 async function login(page, code) {
-  const staff = new URL(page.url()).hash === '#admin'
-  await field(page, staff ? 'Access code' : 'Room number').fill(code)
-  if (!staff) {
-    assert.equal(await page.locator('.rs-login input').count(), 1)
-    assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|one-time|mobile/i)
-  }
-  await tap(page, 'Sign in')
+  const form = page.locator('.rs-login')
+  await codeField(page).fill(code)
+  assert.equal(await codeField(page).getAttribute('type'), 'password')
+  assert.equal(await form.locator('input').count(), 1)
+  assert.doesNotMatch(await form.innerText(), /private code|one-time|mobile|try as staff|try as guest/i)
+  await tap(form, 'Sign in')
 }
 async function approveDirectory(page, staff) {
   const reply = page.waitForResponse(
@@ -206,6 +206,7 @@ async function weddingShop(page) {
     assert.equal(await add.innerText(), '')
     const box = await add.boundingBox()
     assert.ok(box && Math.abs(box.width - box.height) <= 1, 'Square add button for ' + name)
+    assert.ok(box.width >= 44, 'Large enough touch target for ' + name)
   }
   await cartCount(page, 0)
   const add = await button(page, 'Add Kurkure').boundingBox()
@@ -272,6 +273,8 @@ async function weddingShop(page) {
   await search.fill('power bank')
   await button(page, 'Add Powerbank').waitFor()
   await shot(page, 'powerbank')
+  await search.fill('band aid')
+  await button(page, 'Add Band-Aid').waitFor()
   await tap(page, 'Close search')
   await tap(page, 'My Stay')
   await tap(page, 'Medical help')
@@ -302,73 +305,221 @@ async function favourites(page) {
   await button(page, 'Save Garden tacos').waitFor()
 }
 
-async function staffSignIn() {
+async function cartRecovery(engine) {
+  const page = await screen(engine, 320, 568)
+  await addOne(page, 'Kurkure')
+  const note = page.locator('.shop-cart textarea')
+  await note.fill('Bring with lunch')
+  await tap(page, 'Schedule')
+  await page.getByRole('radio').nth(2).check()
+  await tap(page, 'Confirm time')
+  const time = await page.locator('.shop-delivering p').innerText()
+  assert.match(time, /IST/)
+  await tap(page, 'My Stay')
+  await login(page, '204')
+  await page.locator('.stay-page').waitFor()
+  await tap(page, 'MJ Mart')
+  await cartCount(page, 1)
+  await button(page.locator('.shop-head'), 'Orders').waitFor()
+  await tap(page, /View cart/)
+  await button(page, 'Place order').waitFor()
+  await page.goBack()
+  await cartCount(page, 1)
+  await tap(page, /View cart/)
+  await page.reload()
+  await button(page, 'Place order').waitFor()
+  assert.equal(await note.inputValue(), 'Bring with lunch')
+  assert.equal(await page.locator('.shop-delivering p').innerText(), time)
+  await checkRoom(page, 'Room delivery', 'Room 204')
+  await fits(page)
+  await tap(page, 'Back to menu')
+  await tap(page, 'Orders')
+  await page.getByText(/No orders in this session/).waitFor()
+  await tap(page, 'Back to menu')
+  await tap(page, 'Sign out')
+  await publicMenu(page)
+  assert.equal(
+    await page.evaluate(() => JSON.stringify(sessionStorage).includes('Bring with lunch')),
+    false,
+  )
+  await tap(page, 'Sign in')
+  await login(page, '307')
+  await checkHeader(page, '', 'Suite 307')
+  await cartCount(page, 0)
+  await addOne(page, 'Dairy Milk')
+  assert.equal(await note.inputValue(), '')
+  await visible(page, 'Room delivery')
+  await button(page, 'Schedule').waitFor()
+  await page.context().close()
+}
+
+async function cartScrollRecovery(page) {
+  const list = page.locator('.shop-list')
+  const rail = page.locator('.shop-rail')
+  const cart = page.locator('.shop-cart')
+  const offset = (pane) => pane.evaluate((node) => node.scrollTop)
+  const move = async (pane, top) => {
+    await pane.evaluate((node, top) => node.scrollTo({ top, behavior: 'instant' }), top)
+    const actual = await offset(pane)
+    assert.ok(actual > 0, 'Expected a scrollable pane on the narrow phone')
+    return actual
+  }
+  const listTop = await move(list, 600)
+  const railTop = await move(rail, 80)
+  await tap(page, /View cart/)
+  const cartTop = await move(cart, 100)
+  await tap(page, 'Back to menu')
+  await button(page, /View cart/).waitFor()
+  assert.equal(await offset(list), listTop)
+  assert.equal(await offset(rail), railTop)
+  await tap(page, /View cart/)
+  assert.equal(await offset(cart), cartTop)
+  await tap(page, 'Sign in to order')
+  await tap(page, 'Back to cart')
+  assert.equal(await offset(cart), cartTop)
+  return cartTop
+}
+
+async function availableTimes() {
+  const staff = await screen(browser, 390, 844, '#admin')
+  await login(staff, 'ROYAL-DESK')
+  await button(staff, 'Products').waitFor()
+  async function hours(martOpen, martClose) {
+    const res = await staff.request.post(base + 'api/service', {
+      headers: { Origin: base.slice(0, -1), 'X-Service-Actor': 'admin' },
+      data: { action: 'settings', settings: { martOpen, martClose } },
+    })
+    assert.ok(res.ok())
+  }
+  await hours('22:00', '03:00')
+  const page = await screen(browser, 320, 568)
+  await page.clock.setFixedTime(new Date('2027-02-15T21:15:00+05:30'))
+  await page.reload()
+  await addOne(page, 'Dairy Milk')
+  await tap(page, 'Choose an available time')
+  const options = page.getByRole('radio')
+  await options.first().waitFor()
+  assert.equal(await options.count(), 10)
+  assert.match(await page.locator('.shop-slots label').first().innerText(), /10:00 pm/i)
+  assert.match(await page.locator('.shop-slots label').last().innerText(), /2:30 am/i)
+  assert.ok(await button(page, 'Confirm time').isDisabled())
+  await options.last().check()
+  await tap(page, 'Confirm time')
+  await button(page, 'Sign in to order').waitFor()
+  await tap(page, 'Change time')
+  assert.ok(await options.last().isChecked())
+  assert.ok(
+    await page.locator('.shop-slots').evaluate((pane) => {
+      const selected = pane.querySelector('input:checked').parentElement.getBoundingClientRect()
+      const bounds = pane.getBoundingClientRect()
+      return selected.top >= bounds.top && selected.bottom <= bounds.bottom
+    }),
+    'The selected delivery time should be visible on reopening the sheet',
+  )
+  await page.context().close()
+  await hours('', '')
+  await staff.context().close()
+}
+
+async function unifiedSignIn() {
   const page = await screen(browser, 390, 844, '#service')
   const go = (hash) =>
     page.evaluate((next) => {
       location.hash = next
     }, hash)
-  await publicMenu(page)
-  await tap(page, 'Sign in')
-  await tap(page, 'Try as guest')
-  await checkHeader(page, '', 'Room 204')
-  await go('#admin')
-  await visible(page, 'Staff sign in')
-  assert.equal(await page.locator('.rs-shop').count(), 0)
-  for (const code of ['incorrect', '204', 'ROYAL-204']) {
+  const submit = async (code, expected) => {
     const reply = page.waitForResponse(
       (r) => r.request().method() === 'POST' && r.url().endsWith('/api/service'),
     )
     await login(page, code)
     const response = await reply
-    assert.equal(response.status(), 401)
-    assert.deepEqual(response.request().postDataJSON(), { action: 'login', code, staff: true })
-    await visible(page, 'Check your staff access code and try again.')
-    await tap(page, 'Dismiss message')
+    assert.equal(response.status(), expected)
+    assert.deepEqual(response.request().postDataJSON(), { action: 'login', unified: true, code })
+    return response.json()
   }
-  await go('#mart')
+  const guestOnly = async () => {
+    await page.waitForURL('**/#stay')
+    await page.locator('.stay-room').filter({ hasText: 'Room 204' }).waitFor()
+    assert.equal(await page.locator('.desk,.rs-login,.rs-shop').count(), 0)
+  }
+  const staffOnly = async () => {
+    await page.waitForURL('**/#admin')
+    await button(page, 'Guests').waitFor()
+    assert.equal(await page.locator('.stay-page,.rs-login,.rs-shop').count(), 0)
+  }
+
+  // A guest opening a staff link keeps their own session without a staff prompt.
+  await publicMenu(page)
+  await tap(page, 'Sign in')
+  assert.equal((await submit('204', 200)).role, 'guest')
   await checkHeader(page, '', 'Room 204')
   await go('#admin')
-  await visible(page, 'Staff sign in')
-
-  await login(page, 'ROYAL-DESK')
-  await button(page, 'Guests').waitFor()
+  await guestOnly()
+  await go('#mart')
+  await checkHeader(page, '', 'Room 204')
   await tap(page, 'Sign out')
-  await field(page, 'Access code').waitFor()
+  await publicMenu(page)
 
-  // Opening an old bookmark leaves only the ordinary staff sign-in page.
+  // Direct admin entry accepts either kind of credential. The server chooses the role.
+  await go('#admin')
+  await codeField(page).waitFor()
+  assert.equal(new URL(page.url()).hash, '#admin')
+  for (const code of ['incorrect', 'ROYAL-204']) {
+    await submit(code, 401)
+    await visible(page, 'Check your room number or access code and try again.')
+    await tap(page, 'Dismiss message')
+  }
+  assert.equal((await submit('204', 200)).role, 'guest')
+  await guestOnly()
+  await tap(page, 'Sign out')
+  await codeField(page).waitFor()
+
+  // Old links discard pairing tokens without submitting them.
   await go('#admin/retired-link')
   await page.waitForURL('**/#admin')
-  await visible(page, 'Enter your team’s access code.')
-  const request = page.waitForRequest(
-    (r) => r.method() === 'POST' && r.url().endsWith('/api/service'),
-  )
-  await login(page, 'ROYAL-DESK')
-  assert.deepEqual((await request).postDataJSON(), {
-    action: 'login',
-    code: 'ROYAL-DESK',
-    staff: true,
-  })
-  await button(page, 'Guests').waitFor()
+  assert.equal((await submit('ROYAL-DESK', 200)).role, 'admin')
+  await staffOnly()
+  for (const hash of ['#stay', '#mart', '#buggy', '#directory']) {
+    await go(hash)
+    await staffOnly()
+  }
+  await tap(page, 'Sign out')
+  await codeField(page).waitFor()
+
+  // Staff credentials at checkout open the desk and never place the guest order.
+  await go('#mart')
+  await publicMenu(page)
+  await addOne(page, 'Kurkure')
+  await tap(page, 'Sign in to order')
+  const staff = await submit('ROYAL-DESK', 200)
+  assert.equal(staff.role, 'admin')
+  assert.equal(staff.orders.length, 0)
+  await staffOnly()
+  await tap(page, 'Sign out')
+  await codeField(page).waitFor()
+  await go('#mart')
+  await publicMenu(page)
   await page.context().close()
-  console.log('Direct staff sign-in, guest session recovery and old bookmark cleanup passed.')
+  console.log('Unified sign-in, role separation, guest session recovery and bookmark cleanup passed.')
 }
 
 async function run() {
-  await staffSignIn()
+  await unifiedSignIn()
+  await availableTimes()
+  for (const engine of [browser, safari]) await cartRecovery(engine)
   const guest = await screen(browser, 390, 844)
   const staff = await screen(browser, 390, 844, '#admin')
   const suite = await screen(safari, 320, 640)
   await publicMenu(guest)
   await shot(guest, 'public-menu')
   await tap(guest, 'Sign in')
-  await button(guest, 'Try as guest').waitFor()
+  await codeField(guest).waitFor()
   await guest.evaluate(() => document.fonts.ready)
   await shot(guest, 'login')
   await login(guest, 'ROYAL-204')
   await guest.locator('.rs-alert').waitFor()
   await login(guest, '204')
-  await tap(staff, 'Try as staff')
+  await login(staff, 'ROYAL-DESK')
   await checkHeader(guest, '', 'Room 204')
   // Decode off-screen catalogue images too, without waiting for a user scroll.
   await guest.locator('.rs-shop img').evaluateAll((nodes) =>
@@ -527,13 +678,20 @@ async function run() {
   await noPricing(ticket)
   await fits(staff)
   await shot(staff, 'queue')
+  await tap(staff, 'Assign delivery')
+  await field(staff, 'Delivery staff').fill('Test runner')
+  await tap(staff, 'Assign')
+  await visible(ticket, 'Assigned to Test runner')
   await tap(staff, 'Start packing')
+  await tap(staff, 'Confirm early')
   await tap(staff, 'Send for delivery')
+  await tap(staff, 'Confirm early')
   await visible(staff, 'Out for delivery')
   await refresh(guest)
   await visible(guest, 'Out for delivery')
   await tap(staff, 'Mark delivered')
-  await button(staff, 'Mark delivered').waitFor({ state: 'hidden' })
+  await tap(staff, 'Confirm early')
+  await ticket.waitFor({ state: 'hidden' })
   await refresh(guest)
   await visible(guest, 'Delivered')
   console.log(
@@ -555,6 +713,7 @@ async function run() {
   await tap(suite, 'Cancel order')
   await tap(suite, 'Confirm cancellation')
   await visible(suite, 'Cancelled')
+  assert.doesNotMatch(await suite.locator('.rs-shop').innerText(), /received by MJ Mart/i)
   await tap(guest, 'Back to menu')
   await tap(guest, 'Buy Again')
   await button(guest, 'Add Garden tacos').waitFor()
@@ -580,7 +739,7 @@ async function run() {
   await refresh(suite)
   await publicMenu(suite)
   await tap(staff, 'Sign out')
-  await field(staff, 'Access code').waitFor()
+  await codeField(staff).waitFor()
   await guest.reload()
   await checkHeader(guest, 'Anaya Mehta', 'Room 204')
   const resources = await guest.evaluate(() =>
@@ -628,7 +787,7 @@ async function run() {
   await shopScreen(guest)
   await shot(guest, 'public-cart')
   await tap(guest, 'Sign in to order')
-  await field(guest, 'Room number').waitFor()
+  await codeField(guest).waitFor()
   assert.equal(await guest.locator('.rs-login input').count(), 1)
   assert.equal(await button(guest, /Use mobile number|Use a private guest code/).count(), 0)
   await tap(guest, 'Back to cart')
@@ -676,15 +835,16 @@ async function run() {
   ]
   for (const name of names) await tap(phone, 'Add ' + name)
   await cartCount(phone, names.length)
-  await tap(phone, /View cart/)
+  const cartTop = await cartScrollRecovery(phone)
   await visible(phone, names.length + ' items')
   await tap(phone, 'Sign in to order')
-  await field(phone, 'Room number').fill('307')
+  await codeField(phone).fill('307')
   assert.equal(await field(phone, 'Guest name').count(), 0)
   await fits(phone)
   await shot(phone, 'room-login')
   await tap(phone, 'Sign in')
   await button(phone, 'Place order').waitFor()
+  assert.equal(await phone.locator('.shop-cart').evaluate((node) => node.scrollTop), cartTop)
   await visible(phone, names.length + ' items')
   await checkRoom(phone, 'Room delivery', 'Suite 307')
   assert.equal(await phone.getByText('Kabir Rao').count(), 0)
@@ -696,7 +856,7 @@ async function run() {
     names,
   )
   assert.equal(full.destination, 'Suite 307')
-  await tap(staff, 'Try as staff')
+  await login(staff, 'ROYAL-DESK')
   const receipt = staff.getByRole('article', {
     name: 'Order #' + full.id.slice(0, 6).toUpperCase(),
   })
@@ -731,7 +891,7 @@ async function run() {
   await button(staff, /Second Guest/).waitFor()
   await addOne(phone, 'Kurkure')
   await tap(phone, 'Sign in to order')
-  await field(phone, 'Room number').fill('307')
+  await codeField(phone).fill('307')
   await tap(phone, 'Sign in')
   await field(phone, 'Guest name').waitFor()
   await fits(phone)
@@ -743,7 +903,7 @@ async function run() {
   assert.equal(await button(phone, 'Place order').count(), 0)
   assert.doesNotMatch(await phone.locator('.rs').innerText(), /Kabir Rao|Second Guest/)
   // Changing rooms clears the previous room's identity prompt and name.
-  await field(phone, 'Room number').fill('204')
+  await codeField(phone).fill('204')
   assert.equal(await field(phone, 'Guest name').count(), 0)
   await login(phone, '307')
   assert.equal(await field(phone, 'Guest name').inputValue(), '')

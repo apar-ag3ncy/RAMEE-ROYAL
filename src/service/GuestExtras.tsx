@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { revealResults } from './scroll'
 import { MagnifyingGlass, VenuePin, Phone } from '../icons'
 import {
   requestTime,
@@ -28,13 +29,14 @@ export function PrivateDetails({ data, send, busy }: Props) {
       <h2>Private details</h2>
       {requested && requested !== expired ? (
         <p role="status">
-          Show this screen to hospitality within 10 minutes. Requested at{' '}
-          <strong>{requestTime.format(requested)} IST</strong>.
+          Requested at <strong>{requestTime.format(requested)} IST</strong>. Show this screen to
+          hospitality within 10 minutes so they can match the time and approve this device.
         </p>
       ) : (
         <>
           <p>
-            To see the guest directory, transfers and past activity, show this device to hospitality.
+            For the directory, transfers and past activity, ask reception for the hospitality team.
+            Tap below when you’re with them. They have 10 minutes to approve this device.
           </p>
           <button
             className="guide-action"
@@ -75,13 +77,24 @@ function Search({
 export function OrderCard({ order, send, busy }: { order: Order; send: Send; busy: boolean }) {
   const [confirm, setConfirm] = useState(false)
   const step = stages.findIndex((label) => label === order.status)
+  const closed = order.status === 'Cancelled' || order.status === 'Delivered'
   return (
     <article className="rs-order" data-state={order.status}>
       <header>
         <strong>#{order.id.slice(0, 6).toUpperCase()}</strong>
-        <time>{time.format(order.createdAt)}</time>
+        <time>
+          {closed && order.updatedAt
+            ? 'Closed · ' + time.format(order.updatedAt)
+            : time.format(order.createdAt)} IST
+        </time>
       </header>
       <h3 role="status">{stageLabel[order.status]}</h3>
+      {order.status === 'Cancelled' && (
+        <p>
+          {order.cancelReason && <strong>{order.cancelReason} </strong>}You can place a new order
+          from the menu.
+        </p>
+      )}
       {step >= 0 && (
         <div className="rs-progress" aria-hidden>
           {stages.map((s, i) => (
@@ -92,10 +105,11 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
       <p className="rs-location">
         <VenuePin size={17} aria-hidden />
         <span>
-          <strong>{order.destination}</strong>{order.name && ' · ' + order.name}
+          <strong>{order.destination}</strong>
+          {order.name && ' · ' + order.name}
         </span>
       </p>
-      {order.scheduledFor && <p>Requested for {time.format(order.scheduledFor)} IST</p>}
+      {!closed && order.scheduledFor && <p>Requested for {time.format(order.scheduledFor)} IST</p>}
       {order.note && <p>{order.note}</p>}
       <ul>
         {order.items.map((item) => (
@@ -132,6 +146,7 @@ export function Directory({
 }: Props & { room: (id: string, number: string) => void }) {
   const [term, setTerm] = useState('')
   const [side, setSide] = useState('all')
+  const filters = useRef<HTMLDivElement>(null)
   if (data.roomOnly)
     return (
       <div className="people">
@@ -180,17 +195,33 @@ export function Directory({
         )}
       </section>
       <h2>Guest directory</h2>
-      <Search label="Search by name or family" value={term} setValue={setTerm} />
-      <div className="side-filter">
-        {[
-          ['all', 'All'],
-          ['bride', 'Bride’s side'],
-          ['groom', 'Groom’s side'],
-        ].map(([key, label]) => (
-          <button key={key} aria-pressed={side === key} onClick={() => setSide(key)}>
-            {label}
-          </button>
-        ))}
+      <div className="people-filters" ref={filters}>
+        <Search
+          label="Search by name or family"
+          value={term}
+          setValue={(next) => {
+            revealResults(filters.current!)
+            setTerm(next)
+          }}
+        />
+        <div className="side-filter">
+          {[
+            ['all', 'All'],
+            ['bride', 'Bride’s side'],
+            ['groom', 'Groom’s side'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              aria-pressed={side === key}
+              onClick={() => {
+                revealResults(filters.current!)
+                setSide(key)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <ul className="guide-card guest-rows">
         {people.map((p, i) => (

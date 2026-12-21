@@ -37,12 +37,17 @@
         document.documentElement.dataset.opening = theme
         const sheet = !['#map', '#explore'].includes(location.hash)
         if (sheet) document.documentElement.dataset.sheet = 'true'
-        else {
+        if (!sheet || ['', '#home', '#invite'].includes(location.hash)) {
           const frame = document.createElement('link')
           frame.rel = 'preload'
           frame.as = 'image'
           frame.fetchPriority = 'high'
-          frame.href = '/flight/first-' + theme + '.webp'
+          if (sheet) {
+            const base = '/guide/map-' + theme
+            frame.href = base + '.webp'
+            frame.imageSrcset = base + '-640.webp 640w, ' + base + '.webp 900w'
+            frame.imageSizes = '(max-width: 560px) 92vw, 640px'
+          } else frame.href = '/flight/first-' + theme + '.webp'
           document.head.appendChild(frame)
         }
       }

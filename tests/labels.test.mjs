@@ -38,3 +38,15 @@ test('labels move clear of the buggy and download buttons while panning', () => 
   assert.ok(shifted !== null && shifted + 58 < tools.left)
   assert.equal(labelCenter(308, 240, 58, 390, [], undefined, tools), 308)
 })
+
+test('measured Blair label widths leave room for both reception and the hall', () => {
+  for (const [w, x, y, hallX, hallY] of [
+    [390, 157, 212, 243, 240],
+    [360, 145, 180, 222, 205],
+  ]) {
+    const next = { x: hallX, y: hallY, r: 77.5 }
+    const center = labelCenter(x, y, 64.5, w, [], undefined, undefined, next)
+    const hall = labelCenter(hallX, hallY, next.r, w, [{ x, y, center, r: 64.5 }])
+    assert.ok(center !== null && hall !== null && hall - center >= 149)
+  }
+})

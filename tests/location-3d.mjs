@@ -88,6 +88,38 @@ try {
   assert.deepEqual(errors, [])
   console.log('DPR 3, free pan, follow, lighting, stop and reload OK')
   await c.close()
+  // Use a new, real-time context so simulated daylight changes do not
+  // interfere with the timestamps on new GPS readings.
+  const routePage = await browser.newPage({
+    ...options,
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce',
+  })
+  routePage.on('pageerror', (e) => errors.push(e.message))
+  const pressRoute = (name) => routePage.getByRole('button', { name, exact: true }).first().tap()
+  await routePage.goto(url)
+  await routePage.locator('.model.loaded').waitFor()
+  await pressRoute('Locate me')
+  await pressRoute('Use my location')
+  await routePage.locator('.you').waitFor()
+  await pressRoute('Search the resort')
+  await routePage.locator('[data-search-focus]').fill('Amritam Restaurant, First Floor')
+  await routePage.locator('.result .item').filter({ hasText: 'Amritam' }).first().tap()
+  await pressRoute('View route')
+  const from = routePage.locator('.from select')
+  assert.equal(await from.inputValue(), 'live')
+  assert.match(await routePage.locator('.route-hint').innerText(), /first floor/i)
+  await routePage.context().setGeolocation({ latitude: 19.076, longitude: 72.8777, accuracy: 10 })
+  await routePage.getByText(/outside the resort/).waitFor()
+  await pressRoute('Cancel')
+  await routePage.getByText(/Choose a new starting point/).waitFor()
+  assert.equal(await from.inputValue(), '')
+  assert.equal(await routePage.locator('.walk').count(), 0)
+  await from.selectOption('gate')
+  await routePage.locator('.walk').waitFor()
+  assert.deepEqual(errors, [])
+  await routePage.close()
+  console.log('Floor instructions and route pause after leaving the resort OK')
   const q = await browser.newPage({ ...options, deviceScaleFactor: 1 })
   await q.addInitScript(() => {
     // Block the offscreen route too. WorkerNavigator has a separate GPU.

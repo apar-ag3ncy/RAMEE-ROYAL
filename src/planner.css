@@ -1,0 +1,550 @@
+/* Let the itinerary scroll behind its glass dock. Other tabs keep their own surface. */
+.app dialog.planner.tab-panel {
+  bottom: 0;
+}
+.app:has(.planner[open]) .wedding-dock {
+  --dock-text: #d8e2ef;
+  --dock-active: white;
+  --dock-tint: var(--glass-light);
+  background: var(--glass-navy);
+  border-color: #ffffff24;
+}
+
+.planner .sheet {
+  --gutter: max(clamp(12px, 3.8cqw, 20px), var(--side-inset), (100cqw - 1040px) / 2);
+  --mist: #102746;
+  --muted: #d0dced;
+  --line: #ffffff29;
+  --frost: inset 0 0 0 1px #ffffff25;
+  height: 100%;
+  max-height: 100%;
+  container-type: inline-size;
+  border-radius: 0;
+  border: 0;
+  background: linear-gradient(var(--mist) 0 190px, transparent 55%), var(--night-wash);
+  color: white;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.planner .sheet header {
+  background:
+    radial-gradient(ellipse 80% 125% at 16% -30%, #ffffff2b, transparent 92%),
+    linear-gradient(176deg, #214671, var(--mist) 82%);
+  padding: max(15px, env(safe-area-inset-top)) var(--gutter) 4px;
+}
+.planner .sheet header::before {
+  background: var(--line);
+  top: max(6px, env(safe-area-inset-top) - 12px);
+}
+.planner .sheet header .round,
+.planner .planner-tabs {
+  color: white;
+  background: var(--glass-light);
+  box-shadow: var(--frost);
+}
+.planner .sheet header .round {
+  width: 44px;
+  height: 44px;
+}
+.planner .panel-heading h2,
+.programme:has(.dates) .celebration-day:first-of-type .day-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.planner-tabs {
+  display: flex;
+  padding: 3px;
+  border-radius: 26px;
+}
+.planner-tabs button {
+  gap: 6px;
+  border-radius: 24px;
+  height: 41px;
+  min-width: clamp(83px, 25cqw, 112px);
+  padding-inline: 7px;
+  font-size: clamp(13px, 3.7cqw, 15px);
+  font-weight: 570;
+  letter-spacing: -0.01em;
+}
+.planner-tabs button svg {
+  width: 18px;
+  height: 18px;
+}
+.planner-tabs button[aria-pressed='true'],
+.planner .sheet header .reminder-filter[aria-pressed='true'] {
+  background: var(--porcelain);
+  color: var(--ink);
+}
+.planner button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
+.reminder-filter {
+  position: relative;
+}
+.reminder-filter span {
+  position: absolute;
+  right: -4px;
+  top: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 660;
+  padding-inline: 4px;
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  border: 2px solid var(--mist);
+}
+.planner .sheet-content {
+  flex: 1;
+  padding: 0 var(--gutter) calc(var(--dock-height) + 18px);
+  scroll-padding-bottom: calc(var(--dock-height) + 8px);
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.planner .sheet .toast {
+  bottom: calc(var(--dock-height) + 10px);
+}
+.programme {
+  display: flow-root;
+  position: relative;
+  animation: reveal-agenda 0.2s ease-out;
+}
+@keyframes reveal-agenda {
+  from {
+    opacity: 0.7;
+  }
+}
+.programme h3 {
+  margin: 0;
+  letter-spacing: 0.025em;
+}
+.programme-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 3px 0;
+}
+.programme-title h3,
+.reminder-heading h3 {
+  font-size: clamp(13px, 4.35cqw, 22px);
+}
+.programme-title h3 span {
+  color: var(--muted);
+}
+.looks-link {
+  flex-shrink: 0;
+  font-size: clamp(12px, 3.5cqw, 14px);
+  font-weight: 510;
+  letter-spacing: -0.012em;
+  min-height: 44px;
+  gap: 6px;
+}
+.dates {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) 8px;
+  background: var(--mist);
+}
+.date-options {
+  --date-gap: 6px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--date-gap);
+}
+.date-options::before {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  border-radius: 25px;
+  left: 0;
+  width: calc((100% - 2 * var(--date-gap)) / 3);
+  top: 3px;
+  bottom: 3px;
+  background: var(--glass-light);
+  box-shadow: var(--frost);
+  transition: transform 0.24s var(--ease);
+}
+.dates[data-day='1'] .date-options::before {
+  transform: translateX(calc(100% + var(--date-gap)));
+}
+.dates[data-day='2'] .date-options::before {
+  transform: translateX(calc(200% + var(--date-gap) * 2));
+}
+.date-options button {
+  position: relative;
+  min-height: 44px;
+  color: var(--muted);
+  border-radius: 25px;
+  font-size: 14px;
+  font-weight: 510;
+  gap: 6px;
+  transition: color 0.16s ease;
+}
+.date-options time {
+  font-weight: 620;
+  font-size: 16px;
+}
+.date-options button[aria-pressed='true'] {
+  color: white;
+}
+.celebration-day {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(45%, 290px, 100%), 1fr));
+  column-gap: 17px;
+}
+.day-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 15px 3px;
+}
+.day-heading time {
+  flex: none;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+  padding-right: 10px;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 660;
+  letter-spacing: 0.1em;
+}
+.day-heading h3 {
+  font-size: clamp(14px, 4.1cqw, 19px);
+}
+/* The photograph clips only the lower edge of the display word. */
+.event {
+  container-type: inline-size;
+  margin-bottom: clamp(15px, 4cqw, 20px);
+}
+.event-info {
+  display: block;
+  padding: 8px 6px 0;
+  color: var(--muted);
+  font-size: clamp(13px, 3.6cqw, 15px);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.event-info strong {
+  color: white;
+  font-weight: 570;
+}
+.event-info span::before {
+  content: ' · ';
+}
+.event-body {
+  display: block;
+  --pad: clamp(12px, 4.8cqw, 20px);
+  position: relative;
+  isolation: isolate;
+  min-height: 62cqw;
+  padding: var(--pad) var(--pad) 32cqw;
+  border-radius: clamp(22px, 7.6cqw, 34px);
+  overflow: hidden;
+  background: linear-gradient(145deg, #436283, var(--navy));
+  color: white;
+}
+.event-cover,
+.event-body::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.event-cover {
+  z-index: -2;
+  object-fit: cover;
+  transition: transform 0.48s var(--spring);
+}
+.event-body::before {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(180deg, #0412243b, #05101b08 28%, #030b1644 54%, #040914af);
+  box-shadow: inset 0 0 0 1px #ffffff1c;
+  border-radius: inherit;
+}
+.event-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.event-time,
+.event-date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 24px;
+  color: white;
+  background: linear-gradient(115deg, #153258bd, #071c37a1);
+  border: 1px solid #ffffff55;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  text-shadow: 0 1px 3px #03142870;
+}
+.event-time {
+  gap: 6px;
+  min-height: 33px;
+  padding: 6px 12px;
+  font-weight: 550;
+  font-size: clamp(12px, 3.65cqw, 14px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.event-time svg,
+.event-date {
+  flex: none;
+}
+.event-date {
+  font-size: 12px;
+  min-height: 33px;
+  padding-inline: 9px;
+  font-weight: 570;
+}
+.reminder-guide {
+  color: var(--muted);
+  line-height: 1.45;
+}
+.sheet.photo-sheet .toast {
+  top: 12px;
+  bottom: auto;
+  left: 12px;
+  transform: none;
+  width: fit-content;
+  max-width: calc(100% - 80px);
+  padding: 8px 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.event-live {
+  display: inline-block;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  margin-top: 6px;
+  color: var(--navy);
+  background: white;
+}
+.event-more {
+  display: block;
+  width: 100%;
+  font: 400 14px/1.25 var(--body);
+  text-transform: none;
+  text-align: left;
+  letter-spacing: normal;
+}
+.event-more:active {
+  transform: none;
+}
+/* A swipe should not also start a zoom on the photo under the finger. */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .event-more:active .event-cover {
+    transform: scale(1.035);
+    transition-duration: 0.18s;
+  }
+}
+.event-word {
+  position: absolute;
+  left: 50%;
+  bottom: -0.23em;
+  transform: translateX(-50%);
+  display: block;
+  width: max-content;
+  font: 500 11.5cqw/1 var(--title);
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+  padding-right: 0.03em;
+  white-space: nowrap;
+  color: white;
+}
+/* Blair uses wide capitals. Fit the widest word of each length, leaving
+   an inset on both sides so only the lower edge is cropped. */
+.event-word:is([data-letters='3'], [data-letters='4']) {
+  font-size: 23cqw;
+}
+.event-word[data-letters='5'] {
+  font-size: 21.4cqw;
+}
+.event-word[data-letters='6'] {
+  font-size: 16.5cqw;
+}
+.event-word[data-letters='7'] {
+  font-size: 14.1cqw;
+}
+.event-word[data-letters='8'] {
+  font-size: 12cqw;
+}
+.event[data-event='welcome'] .event-word {
+  font-size: 13.35cqw;
+}
+.event[data-event='lunch'] .event-word {
+  font-size: 19cqw;
+}
+.event[data-event='mexican-lunch'] .event-word {
+  font-size: 20.5cqw;
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .event-word {
+    background: linear-gradient(117deg, #ffffffba 3%, #ffffff87 50%, #ffffff47 94%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-stroke: 0.65px #ffffff42;
+    color: transparent;
+  }
+}
+.reminder-heading {
+  margin: 18px 0;
+}
+.reminder-heading p,
+.programme > p,
+.pending ul {
+  color: var(--muted);
+}
+.pending {
+  margin: 22px 0 0;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+.pending summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  font-weight: 550;
+}
+.pending summary::-webkit-details-marker {
+  display: none;
+}
+.pending[open] svg {
+  transform: rotate(90deg);
+}
+.pending ul {
+  padding-left: 20px;
+  margin-top: 0;
+  line-height: 1.6;
+}
+.programme-foot {
+  margin: 6px 0;
+  text-align: center;
+  font-size: 12px;
+}
+.planner .updates {
+  margin: 0 0 2px;
+  padding: 0 14px;
+  color: white;
+  background: var(--action-gradient);
+  max-height: 32dvh;
+}
+.planner .updates summary {
+  min-height: 44px;
+}
+.planner .updates:not([open]) b {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.planner .updates[open] {
+  padding-block: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meal-service {
+  width: 100%;
+  padding: 0 16px;
+  min-height: 46px;
+  margin: 0 0 12px;
+  justify-content: flex-start;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 23px;
+  box-shadow: var(--frost);
+  background: var(--glass-light);
+  color: white;
+}
+.meal-service svg:last-child {
+  margin-left: auto;
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .planner .sheet header {
+    padding-block: max(6px, env(safe-area-inset-top)) 2px;
+  }
+  .celebration-day {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
+  }
+  .dates {
+    display: flex;
+    flex-wrap: wrap;
+    flex-direction: row-reverse;
+    align-items: center;
+    padding-bottom: 3px;
+    gap: 10px;
+  }
+  .date-options {
+    flex: 1;
+  }
+  .planner .updates {
+    flex: 0 0 100%;
+  }
+  .programme-title {
+    padding-top: 0;
+  }
+  .programme-title h3 {
+    display: none;
+  }
+  .event {
+    width: min(100%, 420px);
+    margin-inline: auto;
+  }
+  .photo-sheet .panel-heading h2 {
+    font-size: 25px;
+  }
+}
+@container (max-width: 348px) {
+  .looks-link {
+    font-size: 13px;
+  }
+  .event-time {
+    padding-inline: 9px;
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --navy: #08244c;
+  }
+  .app:has(.planner[open]) .wedding-dock,
+  .event-time,
+  .event-date {
+    background: var(--navy);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .event .event-body .event-word {
+    bottom: 0;
+    color: white;
+    background: none;
+  }
+  .event-body::before {
+    background: linear-gradient(transparent 20%, #041224de 60%);
+  }
+}

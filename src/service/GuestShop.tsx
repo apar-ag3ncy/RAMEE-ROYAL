@@ -3,14 +3,14 @@ import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
 import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
 import { CartBar, Heart, type Line } from './ShopControls'
-import ShopMenu, { type Filter } from './ShopMenu'
+import ShopMenu, { type Filter, type ShopScroll } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
 import { Cart, defaults } from './Cart'
 import { isRoomNumber } from './room.mjs'
 import './shop.css'
 
 type Tab = 'Menu' | 'Orders' | 'Directory' | 'Cart' | 'Favourites' | 'Buy Again'
-type Basket = { key: string; lines: Line[] }
+type Basket = { key: string; lines: Line[]; options: typeof defaults }
 type Props = {
   data?: GuestSnapshot
   login: ReactNode
@@ -22,16 +22,18 @@ type Props = {
   directory: () => void
   wrongRoom: () => void
 }
-function newBasket(lines: Line[] = []): Basket {
-  return { key: crypto.randomUUID(), lines }
+function newBasket(lines: Line[] = [], options = defaults): Basket {
+  return { key: crypto.randomUUID(), lines, options }
 }
-// Persist only item selections. Delivery, notes and guest identity stay out of storage.
-function readBasket(key: string): Basket {
+// Keep the draft and its retry key together, scoped to the current tab and session.
+// A room or recipient must always come from the active, server-verified guest.
+function readBasket(key: string): Basket | undefined {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
     if (
       typeof saved?.key === 'string' &&
       Array.isArray(saved.lines) &&
+      saved.lines.length > 0 &&
       saved.lines.every(
         (l: Line) =>
           typeof l?.name === 'string' &&
@@ -42,14 +44,20 @@ function readBasket(key: string): Basket {
       ) &&
       saved.lines.reduce((total: number, line: Line) => total + line.quantity, 0) <= 25
     ) {
+      const { note = '', scheduledFor } = saved.options ?? {}
+      if (typeof note !== 'string' || note.length > 180) return
+      if (scheduledFor !== undefined && !Number.isSafeInteger(scheduledFor)) return
+      const options = { note, scheduledFor }
       if (saved.lines.some((l: Line) => l.price !== 0))
-        return newBasket(saved.lines.map((l: Line) => ({ ...l, price: 0 })))
-      return saved
+        return newBasket(
+          saved.lines.map((l: Line) => ({ ...l, price: 0 })),
+          options,
+        )
+      return { key: saved.key, lines: saved.lines, options }
     }
   } catch {
     /* Storage may be disabled. */
   }
-  return newBasket()
 }
 function readFavourites(key: string): string[] {
   try {
@@ -67,8 +75,8 @@ type Catalog = Pick<GuestSnapshot, 'products' | 'settings'>
 type Draft = {
   basket: Basket
   saved: string[]
-  options: typeof defaults
   checkout: boolean
+  position: ShopScroll
 }
 
 const publicBasket = 'royal.basket.public'
@@ -139,9 +147,10 @@ export default function GuestShop(props: Props) {
   const [draft, setDraft] = useState<Draft>()
   const deviceId = data?.deviceId
 
-  // Only an explicit in-shop sign-in carries a draft across the account boundary.
+  // A signed-out cart can enter the same tab's first signed-in session, even
+  // when the guest used My Stay to sign in. Never fall back to another guest.
   useEffect(() => {
-    if (!deviceId || !draft) return
+    if (!deviceId) return
     setDraft(undefined)
     try {
       sessionStorage.removeItem(publicBasket)
@@ -217,20 +226,28 @@ function Storefront({
   const storageKey = data ? 'royal.basket.' + data.deviceId : publicBasket
   const favouritesKey = data ? 'royal.favourites.' + data.deviceId : publicFavourites
   const [saved, setSaved] = useState(() => [
-    ...new Set([...readFavourites(favouritesKey), ...(draft?.saved ?? [])]),
+    ...new Set([
+      ...readFavourites(favouritesKey),
+      ...(draft?.saved ?? (data ? readFavourites(publicFavourites) : [])),
+    ]),
   ])
-  const [basket, setBasket] = useState(() =>
-    draft?.basket.lines.length ? draft.basket : readBasket(storageKey),
+  const [basket, setBasket] = useState(
+    () =>
+      draft?.basket ?? readBasket(storageKey) ?? (data && readBasket(publicBasket)) ?? newBasket(),
   )
-  const [tab, setTab] = useState<Tab>(draft?.checkout ? 'Cart' : 'Menu')
+  const [tab, setTab] = useState<Tab>(() =>
+    draft?.checkout || (history.state?.mart === 'Cart' && basket.lines.length) ? 'Cart' : 'Menu',
+  )
   const [returnTo, setReturnTo] = useState<'Cart' | 'Menu'>('Menu')
   const [filter, setFilter] = useState<Filter>('All Items')
   const [term, setTerm] = useState('')
   const [searching, setSearching] = useState(false)
-  const [options, setOptions] = useState(draft?.options ?? defaults)
+  const { options } = basket
   const deliveryClosed = martHours(menu.settings, options.scheduledFor ?? now).closed
-  const [confirmed, setConfirmed] = useState('')
-  const scrollY = useRef(0)
+  const activeOrders = orders.filter(
+    (o) => o.status !== 'Delivered' && o.status !== 'Cancelled',
+  ).length
+  const position = useRef<ShopScroll>(draft?.position ?? { list: 0, rail: 0, cart: 0 })
   const head = useRef<HTMLElement>(null)
   const favourites = tab === 'Favourites'
   const browsing = tab === 'Menu' || favourites || tab === 'Buy Again'
@@ -254,11 +271,9 @@ function Storefront({
     }
   }, [saved, favouritesKey])
   function reset() {
-    scrollY.current = 0
     setFilter('All Items')
     setTerm('')
     setSearching(false)
-    setTab('Menu')
   }
   function go(next: Tab) {
     if (next === 'Directory') return directory()
@@ -266,11 +281,16 @@ function Storefront({
       setReturnTo(tab === 'Cart' ? 'Cart' : 'Menu')
       reset()
     }
-    setConfirmed('')
+    // Keep one secondary shop entry. Back from checkout returns to the menu
+    // with the current cart intact. No order data is stored in browser history.
+    if (next === 'Menu') {
+      if (history.state?.mart) history.back()
+    } else if (history.state?.mart) history.replaceState({ ...history.state, mart: next }, '')
+    else history.pushState({ ...history.state, mart: next }, '')
     setTab(next)
   }
   function signIn() {
-    setDraft({ basket, saved, options, checkout: tab === 'Cart' })
+    setDraft({ basket, saved, checkout: tab === 'Cart', position: position.current })
   }
   function back() {
     if (busy) return
@@ -282,7 +302,6 @@ function Storefront({
     if (browsing && searching) {
       setSearching(false)
       setTerm('')
-      scrollY.current = 0
     } else if (favourites) {
       reset()
       go(returnTo)
@@ -290,7 +309,8 @@ function Storefront({
     else go('Menu')
   }
   useLayoutEffect(() => {
-    if (!signingIn && searching && browsing) head.current?.querySelector('input')?.focus()
+    if (!signingIn && searching && browsing)
+      head.current?.querySelector('input')?.focus({ preventScroll: true })
     else head.current?.querySelector('h2')?.focus({ preventScroll: true })
   }, [tab, searching, browsing, signingIn])
   useEffect(() => {
@@ -303,9 +323,22 @@ function Storefront({
     dialog?.addEventListener('cancel', cancel)
     return () => dialog?.removeEventListener('cancel', cancel)
   })
-  function changed() {
-    setBasket((b) => newBasket(b.lines))
-  }
+  useEffect(() => {
+    function navigate(event: PopStateEvent) {
+      if (location.hash !== '#mart' && location.hash !== '#service') return
+      const next = event.state?.mart
+      if (signingIn) {
+        setDraft(undefined)
+        dismiss()
+      }
+      if (next === 'Cart' && count) setTab('Cart')
+      else if (next === 'Favourites' || (guest && (next === 'Orders' || next === 'Buy Again')))
+        setTab(next)
+      else setTab('Menu')
+    }
+    window.addEventListener('popstate', navigate)
+    return () => window.removeEventListener('popstate', navigate)
+  }, [signingIn, count, guest, setDraft, dismiss])
   function update(line: Line) {
     if (line.quantity < 0 || line.quantity > 10 || busy) return
     const next = lines.some((l) => l.id === line.id)
@@ -313,8 +346,7 @@ function Storefront({
       : [...lines, line]
     const items = next.filter((l) => l.quantity > 0)
     if (items.reduce((n, l) => n + l.quantity, 0) > 25) return
-    setBasket(newBasket(items))
-    if (!items.length) setOptions(defaults)
+    setBasket(newBasket(items, items.length ? options : defaults))
   }
   const cart = { lines, count, update }
   async function place() {
@@ -340,11 +372,20 @@ function Storefront({
       refresh()
       return
     }
+    // The guest may have switched sections while the request was in flight.
+    // A confirmed order must not reappear as an unsent cart on their next visit.
+    if (!head.current?.isConnected) {
+      try {
+        if (readBasket(storageKey)?.key === basket.key) sessionStorage.removeItem(storageKey)
+      } catch {
+        /* No saved draft to remove. */
+      }
+      return
+    }
     setBasket(newBasket())
-    setOptions(defaults)
+    position.current = { list: 0, rail: 0, cart: 0 }
     reset()
     go('Orders')
-    setConfirmed(result.orderId)
   }
   if (signingIn)
     return (
@@ -402,18 +443,14 @@ function Storefront({
               aria-label="Search food, drinks and essentials"
               placeholder="Search items"
               value={term}
-              onChange={(e) => {
-                setTerm(e.target.value)
-                scrollY.current = 0
-              }}
+              onChange={(e) => setTerm(e.target.value)}
             />
             {!!term && (
               <button
                 aria-label="Clear search"
                 onClick={() => {
                   setTerm('')
-                  scrollY.current = 0
-                  head.current?.querySelector('input')?.focus()
+                  head.current?.querySelector('input')?.focus({ preventScroll: true })
                 }}
               >
                 <X size={19} aria-hidden />
@@ -422,6 +459,12 @@ function Storefront({
           </>
         ) : (
           <>
+            {browsing && guest && (
+              <button className="shop-orders" aria-label="Orders" onClick={() => go('Orders')}>
+                Orders
+                {activeOrders > 0 && <b>{activeOrders}</b>}
+              </button>
+            )}
             {(browsing || tab === 'Cart') && (
               <button
                 className="shop-favs"
@@ -439,7 +482,6 @@ function Storefront({
                 onClick={() => {
                   setSearching(true)
                   setFilter('All Items')
-                  scrollY.current = 0
                 }}
               >
                 <MagnifyingGlass size={24} aria-hidden />
@@ -448,11 +490,20 @@ function Storefront({
           </>
         )}
       </header>
-      {(browsing || tab === 'Cart') && (hours.closed || count >= 25) && (
-        <div className="mart-hours" role="status">
-          {hours.closed ? hours.label : 'Cart limit reached · 25 items'}
-        </div>
-      )}
+      {(browsing || tab === 'Cart') &&
+        (hours.closed || count >= 25 || (tab === 'Cart' && deliveryClosed)) && (
+          <div className="mart-hours" role="status">
+            {tab === 'Cart' && options.scheduledFor && deliveryClosed && !menu.settings?.martPaused
+              ? 'Outside delivery hours · ' +
+                menu.settings?.martOpen +
+                '–' +
+                menu.settings?.martClose +
+                ' IST'
+              : hours.closed
+                ? hours.label
+                : 'Cart limit reached · 25 items'}
+          </div>
+        )}
       {browsing && (
         <ShopMenu
           cart={cart}
@@ -463,7 +514,6 @@ function Storefront({
             setTerm('')
             setSearching(false)
             setFilter(name)
-            scrollY.current = 0
           }}
           favourites={favourites}
           buyAgain={tab === 'Buy Again'}
@@ -476,14 +526,19 @@ function Storefront({
           open={go}
           account={guest ? () => send({ action: 'logout' }) : signIn}
           busy={busy}
-          reset={reset}
-          scrollY={scrollY}
+          reset={() => {
+            reset()
+            go('Menu')
+          }}
+          position={position}
         />
       )}
       {browsing && <CartBar count={count} open={() => go('Cart')} />}
       {tab === 'Cart' && (
         <Cart
+          position={position}
           closed={deliveryClosed}
+          settings={menu.settings}
           guest={guest}
           roomOnly={data?.roomOnly}
           signIn={signIn}
@@ -491,10 +546,7 @@ function Storefront({
           cart={cart}
           products={products}
           options={options}
-          change={(v) => {
-            setOptions((prev) => ({ ...prev, ...v }))
-            changed()
-          }}
+          change={(v) => setBasket((b) => newBasket(b.lines, { ...b.options, ...v }))}
           place={place}
           back={() => go('Menu')}
           busy={busy}
@@ -502,16 +554,19 @@ function Storefront({
       )}
       {tab === 'Orders' && (
         <div className="rs-scroll">
-          {confirmed && (
-            <div className="rs-success" role="status">
-              Order #{confirmed.slice(0, 6).toUpperCase()} received by MJ Mart.
-            </div>
-          )}
           {!orders.length && (
             <div className="rs-empty">
               <Clock size={32} aria-hidden />
-              You haven’t ordered yet.<button onClick={() => go('Menu')}>Browse menu</button>
+              {data?.roomOnly
+                ? 'No orders in this session. For earlier orders, request access in My Stay.'
+                : 'You haven’t ordered yet.'}
+              <button onClick={() => go('Menu')}>Browse menu</button>
             </div>
+          )}
+          {data?.roomOnly && orders.length > 0 && (
+            <p className="shop-history-note">
+              Orders from this session. For earlier orders, request access in My Stay.
+            </p>
           )}
           {orders.map((order) => (
             <OrderCard key={order.id} order={order} send={send} busy={busy} />

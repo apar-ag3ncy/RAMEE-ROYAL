@@ -14,6 +14,7 @@ export function labelCenter(
   shown: VisibleLabel[],
   user?: { x: number; y: number },
   tools?: ReturnType<typeof mapToolsBounds>,
+  next?: { x: number; y: number; r: number },
 ) {
   const left = r + 8,
     right = width - left
@@ -34,6 +35,13 @@ export function labelCenter(
     return true
   }
   const start = clamp(x)
+  // Leave space for an adjacent landmark when two wide labels share a row.
+  // Both leaders must stay inside their own labels, even while rotating.
+  if (next && Math.abs(next.y - y) < 34 && next.x > x + 44 && next.x < width - 19) {
+    const end = Math.min(width - next.r - 8, next.x + next.r - 10)
+    const shifted = Math.min(start, end - r - next.r - 8)
+    if (shifted >= left && x - shifted <= r - 10 && fits(shifted)) return shifted
+  }
   if (fits(start)) return start
   const d = r * 0.52
   if (fits(clamp(x + d))) return clamp(x + d)

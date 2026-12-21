@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { occurrences, startTime, type ResortEvent } from '../events'
 import { BellSimple, CaretRight } from '../icons'
 import { findPlace, places } from '../places'
-import { changed, ChangedRecord, FormTitle, textField, time, type DeskProps } from './DeskControls'
+import { changed, ChangedRecord, FormTitle, textField, time, useDeskListPosition, type DeskProps } from './DeskControls'
 
 // Keep dayparts in the itinerary until an exact time has been confirmed.
 function clock(value: string) {
@@ -203,6 +203,7 @@ function Announcements({ data, send, busy }: DeskProps) {
 }
 
 export default function Planner(props: DeskProps) {
+  const listHeading = useDeskListPosition()
   const [base, setBase] = useState<ResortEvent[] | null>()
   const [attempt, setAttempt] = useState(0)
   const [edit, setEdit] = useState<ResortEvent>()
@@ -235,7 +236,7 @@ export default function Planner(props: DeskProps) {
   }
   return (
     <>
-      <div className="desk-bar">
+      <div className="desk-bar" ref={listHeading}>
         <h3>Wedding schedule</h3>
       </div>
       <Announcements {...props} />

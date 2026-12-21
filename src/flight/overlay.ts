@@ -11,6 +11,10 @@ const pins = places.map((place) => {
   const [x, z] = world(position(place.location))
   return { place, x, z, y: markerHeight(place.location) }
 })
+const neighbor = pins.map(({ place }) => {
+  const id = place.id === 'reception' ? 'imperial' : place.id === 'pool' ? 'rooms' : ''
+  return id ? pins.findIndex((pin) => pin.place.id === id) : -1
+})
 const ring = Array.from({ length: 48 }, (_, i) => [
   Math.cos((i * Math.PI) / 24),
   Math.sin((i * Math.PI) / 24),
@@ -111,9 +115,20 @@ export function overlay(frame: HTMLElement) {
         show(el, false)
         continue
       }
+      const j = neighbor[i]
+      const adjacent = pins[j]
       const center = active
         ? Math.min(w - r - 8, Math.max(r + 8, px))
-        : labelCenter(px, py, r, w, shown, point && point.depth >= 1 ? point : undefined, tools)
+        : labelCenter(
+            px,
+            py,
+            r,
+            w,
+            shown,
+            point && point.depth >= 1 ? point : undefined,
+            tools,
+            adjacent ? { ...screen(adjacent.x, adjacent.z, adjacent.y), r: radii[j] } : undefined,
+          )
       if (center === null) {
         show(el, false)
         continue

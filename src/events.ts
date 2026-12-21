@@ -200,6 +200,12 @@ export function useEvents(
     let request: AbortController | undefined
     async function refresh() {
       request?.abort()
+      if (!navigator.onLine) {
+        request = undefined
+        setError(true)
+        setNow(Date.now())
+        return
+      }
       const controller = new AbortController()
       request = controller
       const timeout = window.setTimeout(() => controller.abort(), 12_000)

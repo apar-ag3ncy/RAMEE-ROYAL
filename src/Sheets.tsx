@@ -11,6 +11,7 @@ import {
   X,
 } from './icons'
 import { categories, desk, places, type Place, type Category } from './places'
+import type { ResortEvent } from './events'
 import { VenueIcon } from './Wayfinding'
 import './discover.css'
 
@@ -110,14 +111,14 @@ const normalize = (s: string) =>
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[- &]/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
 const aliases: Record<string, string> = {
   fitness: 'Fitness Center',
   tanatan: 'restaurant',
-  reception: 'lobby front desk',
+  reception: 'lobby front desk hotel reception',
   imperial: 'banquet wedding hall',
   games: 'kids',
-  lawn: 'aravalli lawn aravali lawns',
+  lawn: 'aravalli lawns entrance aravali lawns entrance',
   garden: 'santorini gardens',
   amangiri: 'upper amangiri garden',
   radda: 'aradda club',
@@ -162,61 +163,88 @@ export function Directory({
   select,
   saved,
   toggle,
+  events,
 }: {
   select: (place: Place) => void
   saved: string[]
   toggle: (place: Place) => void
+  events: ResortEvent[]
 }) {
   const [q, query] = useState('')
   const [category, setCategory] = useState<Category>('All')
   const filters = useRef<HTMLDivElement>(null)
+  // Start each new result set at the top without disturbing the horizontal rail.
+  useLayoutEffect(() => {
+    filters.current?.closest('.sheet-content')?.scrollTo({ top: 0, behavior: 'instant' })
+  }, [category, q])
   const text = normalize(q)
+  // Search the current itinerary so an announced venue change moves its result too.
+  const occasions = new Map<string, string>()
+  if (text) {
+    for (const item of events) {
+      if (!item.placeId || occasions.has(item.placeId)) continue
+      const names = [item.title, item.description, item.venue]
+      if (names.some((name) => normalize(name).includes(text)))
+        occasions.set(item.placeId, item.title)
+    }
+  }
   const list = places.filter((p) => {
     const matches =
       category === 'Saved' ? saved.includes(p.id) : category === 'All' || category === p.category
     if (!matches || !text) return matches
-    return normalize([p.name, p.area, p.category, p.about, p.id, aliases[p.id]].join(' ')).includes(
-      text,
+    return (
+      occasions.has(p.id) ||
+      [p.name, p.area, p.category, p.about, p.id, aliases[p.id] ?? ''].some((field) =>
+        normalize(field).includes(text),
+      )
     )
   })
   const emptySaved = category === 'Saved' && saved.length === 0
   return (
     <div className="directory">
-      <div className="field">
-        <MagnifyingGlass size={20} aria-hidden />
-        <input
-          data-search-focus
-          aria-label="Search places"
-          placeholder="Search the resort"
-          enterKeyHint="search"
-          value={q}
-          onChange={(e) => query(e.target.value)}
-        />
-        {q && (
-          <button aria-label="Clear search" onClick={() => query('')}>
-            <X />
-          </button>
-        )}
-      </div>
-      <div className="categories" role="group" aria-label="Filter places" ref={filters}>
-        {categories.map((c) => {
-          const CategoryIcon = categoryIcons[c]
-          return (
-            <button
-              key={c}
-              aria-pressed={category === c}
-              onClick={(event) => {
-                setCategory(c)
-                event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-              }}
-            >
-              <span>
-                <CategoryIcon size={20} aria-hidden />
-              </span>
-              {c}
+      <div className="place-filters">
+        <div className="field">
+          <MagnifyingGlass size={20} aria-hidden />
+          <input
+            data-search-focus
+            aria-label="Search places"
+            placeholder="Search places and events"
+            enterKeyHint="search"
+            value={q}
+            onChange={(e) => query(e.target.value)}
+          />
+          {q && (
+            <button aria-label="Clear search" onClick={() => query('')}>
+              <X />
             </button>
-          )
-        })}
+          )}
+        </div>
+        <div className="categories" role="group" aria-label="Filter places" ref={filters}>
+          {categories.map((c) => {
+            const CategoryIcon = categoryIcons[c]
+            return (
+              <button
+                key={c}
+                aria-pressed={category === c}
+                onClick={(event) => {
+                  setCategory(c)
+                  // Move only the horizontal strip, never the surrounding sheet.
+                  const rail = filters.current!
+                  const button = event.currentTarget.getBoundingClientRect()
+                  const bounds = rail.getBoundingClientRect()
+                  const left = button.left - bounds.left - 14
+                  const right = button.right - bounds.right + 14
+                  if (left < 0 || right > 0) rail.scrollBy({ left: left < 0 ? left : right })
+                }}
+              >
+                <span>
+                  <CategoryIcon size={20} aria-hidden />
+                </span>
+                {c}
+              </button>
+            )
+          })}
+        </div>
       </div>
       {list.map((p) => (
         <div className="result" key={p.id}>
@@ -232,7 +260,7 @@ export function Directory({
               {p.name}
               <small>
                 <VenueIcon place={p} size={15} />
-                {p.area}
+                {occasions.get(p.id) ?? p.area}
               </small>
             </span>
           </button>

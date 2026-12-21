@@ -6,9 +6,22 @@ The main thread handles touch, labels, GPS and controls. On supported browsers a
 
 Apple WebKit uses the main-thread 3D renderer from the start. During quick switches from a loading map to MJ Mart, WebKit sometimes crashed while painting SVG strokes alongside the worker's canvas path operations. Keeping those operations on one thread also covers the local GPS simulator. The separate soil worker still prepares the base texture in parallel.
 
-The initial document prioritizes the day or night opening image. The navy controls use CSS and need no background image. The landscape photos load when the renderer starts.
+The site root and installed app open Home, including when using a saved offline copy. The document preloads one responsive day or night preview. Direct map links prioritize the matching full-screen poster. Home can prepare the renderer modules after three seconds of idle time on an eligible connection. Only Explore creates the 3D scene. Data Saver, slow connections and hidden tabs skip the optional download.
 
-Opening `/#service`, `/#admin`, `/#events` or `/#meals` directly skips the opening photo, 3D scripts and textures until the map is shown. Opening the map directly skips the checkout, staff tools and order API. The worker and fallback have separate bundles in the build. A successful startup downloads one renderer. The map uses the same scene geometry, textures and zoom detail as before.
+The map starts with 34,032 bytes of small landscape images in place of 985,790 bytes of blocking images. The first render starts the three full-size downloads in parallel. On a failed upgrade the first level stays usable. The large images remain in the offline bundle. A slow start offers the illustrated map after 4.5 seconds and switches to it automatically after 15 seconds, including retries.
+
+Opening `/#service`, `/#admin`, `/#events` or `/#meals` directly skips the opening photo, 3D scripts and textures. The worker and fallback have separate bundles in the build. A successful startup downloads one renderer. The map uses the same scene geometry, textures and zoom detail as before.
+
+## Home and Explore comparison
+
+Three paired local runs used fresh 390 × 844 Chromium contexts, software WebGL, reduced motion, gzip, 100 ms response delay and a shared 1.6 Mbps bandwidth cap. Each visit opened the map 600 ms after the daytime Home preview was ready. The times below are medians. The 3D measurement ends when the renderer reports its first ready frame. Full resolution textures can still be in flight.
+
+| Milestone | Previous build | Updated guide |
+| --- | ---: | ---: |
+| Home preview ready from navigation | 1.58 s | 1.16 s |
+| Explore to first 3D frame | 7.89 s | 3.29 s |
+
+Three separate Lighthouse 13.6 mobile runs on the local Home build with an 80 ms server delay scored 98 each. Median largest contentful paint was 2.35 s. Real devices, the production host and hotel connectivity may differ.
 
 ## Results on 17 December 2026
 

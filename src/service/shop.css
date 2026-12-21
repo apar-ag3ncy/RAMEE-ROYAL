@@ -92,6 +92,29 @@
 .shop-head .shop-favs[aria-pressed='true'] svg {
   fill: currentColor;
 }
+.shop-head > .shop-orders:not(.shop-back) {
+  width: auto;
+  padding-inline: 10px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  position: relative;
+}
+.shop-orders b {
+  position: absolute;
+  top: -5px;
+  right: -2px;
+  min-width: 17px;
+  font-size: 11px;
+  padding: 2px 4px;
+  background: white;
+  border-radius: 20px;
+  color: var(--navy);
+}
+.rs-shop .shop-history-note {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
 .shop-room {
   display: flex;
   align-items: baseline;
@@ -153,6 +176,15 @@
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
+/* Keep native scrolling local to each pane. Restore offsets before paint
+   without animating through a long catalogue or moving the pinned controls. */
+.shop-rail,
+.shop-list,
+.rs-shop .shop-cart {
+  contain: layout paint;
+  scroll-behavior: auto;
+  scroll-padding-block: 6px;
+}
 .shop-rail::-webkit-scrollbar,
 .shop-list::-webkit-scrollbar,
 .shop-slots::-webkit-scrollbar {
@@ -211,17 +243,6 @@
   height: 100%;
   object-fit: cover;
   border-radius: inherit;
-}
-.shop-rail b {
-  position: absolute;
-  top: -2px;
-  right: -3px;
-  min-width: 17px;
-  font-size: 11px;
-  padding: 2px 4px;
-  background: var(--navy);
-  border-radius: 20px;
-  color: white;
 }
 .shop-rail hr {
   border: none;
@@ -310,7 +331,6 @@
 
 /* The plus stays in the same corner when the quantity controls expand. */
 .rs-quantity {
-  --step: clamp(36px, 9.65cqw, 40px);
   display: inline-flex;
   align-items: center;
   line-height: 1;
@@ -338,24 +358,9 @@
 }
 .rs-quantity button {
   flex: none;
-  width: var(--step);
-  height: var(--step);
+  width: 44px;
+  height: 44px;
   border-radius: inherit;
-  position: relative;
-}
-.rs-quantity button::before {
-  content: '';
-  position: absolute;
-  inset: -4px 0;
-}
-.rs-quantity button:first-child::before {
-  right: -8px;
-}
-.rs-quantity button:last-child::before {
-  left: -8px;
-}
-.rs-quantity button:only-child::before {
-  right: 0;
 }
 .rs-quantity button:active {
   background: #ffffff26;
@@ -676,6 +681,7 @@
   flex-direction: column;
   max-height: 90dvh;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 12px 20px max(21px, env(safe-area-inset-bottom));
   background: var(--porcelain);
 }
@@ -694,6 +700,7 @@
   flex: none;
 }
 .shop-slots {
+  position: relative;
   margin: 14px 0 18px;
   border-block: 1px solid var(--rs-line);
   max-height: 44dvh;
@@ -721,7 +728,6 @@
   margin: 0 auto 24px;
 }
 .shop-detail-photo .rs-quantity {
-  --step: 44px;
   right: 10px;
 }
 .rs-shop .shop-detail-photo .shop-save {
@@ -760,6 +766,15 @@
   }
 }
 @container (max-width:355px) {
+  .rs-photo .rs-quantity {
+    right: 0;
+  }
+  .shop-head > .shop-orders:not(.shop-back) {
+    padding-inline: 7px;
+  }
+  .shop-head h2 {
+    overflow-wrap: anywhere;
+  }
   .shop-delivering,
   .rs-line {
     gap: 7px;

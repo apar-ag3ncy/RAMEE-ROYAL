@@ -60,6 +60,7 @@ export type Order = {
   items: { id: string; name: string; price: number; quantity: number }[]
   total: number
   status: Status
+  cancelReason?: string
   scheduledFor?: number
   priority?: boolean
   createdAt: number
@@ -90,19 +91,26 @@ export type Snapshot = (
 ) & {
   needsGuestName?: boolean
   demo?: boolean
-  demoCodes?: { guest: string; staff: string }
   orderId?: string
 }
 export type Command =
   | WeddingCommand
-  | { action: 'login'; code: string; staff?: boolean; roomLogin?: boolean; name?: string }
+  | { action: 'login'; unified: true; code: string; name?: string }
   | { action: 'logout' }
   | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }
   | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }
   | { action: 'listing'; listed: boolean; shareRoom?: boolean; shareContact?: boolean }
-  | { action: 'status'; id: string; status: Status }
+  | {
+      action: 'status'
+      id: string
+      status: Status
+      cancelReason?: string
+      confirmEarly?: boolean
+      correction?: boolean
+      correctionReason?: string
+    }
   | {
       action: 'order'
       key: string

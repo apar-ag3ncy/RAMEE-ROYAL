@@ -29,7 +29,25 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
   const [worker, setWorker] = useState(supportsRenderWorker)
   const [started, setStarted] = useState(!props.paused)
   const [ready, setReady] = useState('')
+  const [slow, setSlow] = useState(false)
   const worldKey = (props.night ? 'night' : 'day') + (worker ? '-worker' : webgl ? '-compat' : '')
+  const loading = started && ready !== worldKey
+  // Bound the total wait across worker and graphics retries. Keep search
+  // usable and offer the illustrated view on a stalled connection.
+  const fallback = useRef(props.onFallback)
+  fallback.current = props.onFallback
+  useEffect(() => {
+    if (!loading) {
+      setSlow(false)
+      return
+    }
+    const prompt = window.setTimeout(() => setSlow(true), 4500)
+    const limit = window.setTimeout(() => fallback.current(), 15000)
+    return () => {
+      clearTimeout(prompt)
+      clearTimeout(limit)
+    }
+  }, [loading])
   // Direct links to a full-screen sheet do not need the map until it is visible.
   useEffect(() => {
     if (!props.paused) setStarted(true)
@@ -51,31 +69,26 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
     const result = canvas.current!,
       map = controller.current!
     const request = new AbortController()
-    let failed = false,
-      timeout = 0
+    let failed = false
     const broken = () => {
       if (failed || request.signal.aborted) return
       failed = true
-      clearTimeout(timeout)
       setReady('')
       if (worker) setWorker(false)
       else if (!webgl && navigator.gpu && result.dataset.backend !== 'webgl') setWebgl(true)
       else props.onFallback()
     }
     // A fresh canvas is required to change GPU backends.
-    timeout = window.setTimeout(broken, 18000)
     const start = worker ? renderInWorker : startWorld
     start(result, props.night, request.signal, broken, map.current)
       .then((model) => {
         if (!model || request.signal.aborted || failed) return
-        clearTimeout(timeout)
         result.dataset.renderer = model.backend
         map.setModel(model)
         setReady(worldKey)
       })
       .catch(broken)
     return () => {
-      clearTimeout(timeout)
       request.abort()
       map.setModel()
     }
@@ -96,10 +109,15 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
         data-fallback={webgl}
         aria-hidden="true"
       />
-      {started && ready !== worldKey && (
+      {loading && (
         <div className="map-loading glass" role="status">
           <i className="spinner" />
           Loading 3D map
+          {slow && (
+            <button type="button" onClick={props.onFallback}>
+              Use 2D map
+            </button>
+          )}
         </div>
       )}
       <svg className="ground" width="100%" height="100%" aria-hidden>

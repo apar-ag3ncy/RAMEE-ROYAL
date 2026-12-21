@@ -50,8 +50,8 @@ async function jsonBody(req) {
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, adminPin, demo, teamSecrets }) {
-  const store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin)
+export function createService({ db, adminSecret, adminPin, demo, teamSecrets, staffCodes }) {
+  const store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin, staffCodes)
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
   const setCookie = (res, value, seconds) => {
     const flags = 'Path=/; HttpOnly; SameSite=Strict' + (demo ? '' : '; Secure')

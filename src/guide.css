@@ -63,7 +63,9 @@
   line-height: 1.14;
   white-space: nowrap;
   outline-offset: -2px;
-  transition: color 0.18s, transform 0.2s var(--ease);
+  transition:
+    color 0.18s,
+    transform 0.2s var(--ease);
 }
 .wedding-dock button[aria-current] {
   font-weight: 640;
@@ -98,7 +100,8 @@
   --spread: 760px;
   --page-edge: max(var(--space), var(--side-inset), (100cqw - var(--spread)) / 2);
   padding: max(16px, env(safe-area-inset-top)) var(--page-edge) 24px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
   color: var(--navy);
@@ -225,8 +228,7 @@
   --spread: 640px;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse 96% 19% at 0 81%, #d7e3f470, transparent),
+  background: radial-gradient(ellipse 96% 19% at 0 81%, #d7e3f470, transparent),
     linear-gradient(white 64%, #e9eff8);
   padding-block: 0 18px;
 }
@@ -242,9 +244,14 @@
   flex-basis: clamp(246px, min(46dvh, 94dvh - min(77cqw, 500px) - 86px), 620px);
   display: grid;
   grid-template-rows: auto 1fr;
-  background:
-    linear-gradient(0deg, white, transparent 27%),
-    radial-gradient(ellipse 160% 79% at -39% -8%, transparent 83%, #ffffff1f 98%, #ffffff08 100%, transparent 104%),
+  background: linear-gradient(0deg, white, transparent 27%),
+    radial-gradient(
+      ellipse 160% 79% at -39% -8%,
+      transparent 83%,
+      #ffffff1f 98%,
+      #ffffff08 100%,
+      transparent 104%
+    ),
     radial-gradient(ellipse 140% 57% at 117% 114%, #ffffff24 57%, #ffffff55 87%, transparent 100%),
     linear-gradient(156deg, #0d2444 14%, var(--navy) 42%, #365981 69%, #dbe6f5 94%);
 }
@@ -426,21 +433,6 @@
   border: 1px solid #ffffffcf;
   background: linear-gradient(140deg, #fff, #d6e3f4);
 }
-.guide-home .home-admin {
-  display: flex;
-  width: fit-content;
-  margin: clamp(6px, 1.5dvh, 16px) auto 0;
-  padding-inline: 16px;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 510;
-  border-radius: 24px;
-}
-.home-admin:active {
-  background: var(--pearl);
-}
-
 .updates {
   margin: 6px 0 15px;
   overflow-wrap: anywhere;
@@ -499,6 +491,8 @@
   }
   .home-masthead .guide-head button {
     gap: 5px;
+    font-size: 12px;
+    padding-inline: 8px;
   }
   .quick-links {
     grid-template-columns: 1fr 1.18fr 0.78fr;
@@ -511,7 +505,7 @@
     --spread: clamp(500px, 142dvh, 1060px);
     display: grid;
     grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
-    grid-template-rows: minmax(min-content, 1fr) auto auto minmax(0, 0.1fr);
+    grid-template-rows: minmax(min-content, 1fr) auto minmax(0, 0.1fr);
     column-gap: clamp(16px, 4cqw, 56px);
   }
   .home-masthead {
@@ -521,14 +515,13 @@
     font-size: clamp(23px, 3.6cqw, 44px);
   }
   .guide-home .home-map {
-    grid-row: 2 / span 2;
     align-self: center;
     margin: 0;
   }
   .quick-links {
     grid-template-columns: 1fr;
     gap: clamp(4px, 2dvh, 22px);
-    align-self: end;
+    align-self: center;
     margin: 0;
   }
   .quick-links button {
@@ -539,16 +532,11 @@
     gap: clamp(8px, 1.5cqw, 18px);
     border-radius: 32px;
   }
-  .quick-links button:hover,
-  .guide-home .home-admin:hover {
+  .quick-links button:hover {
     background: #15325809;
   }
-  .guide-home .home-admin {
-    align-self: start;
-    margin-inline: 0;
-  }
 }
-/* Keep the map and all four shortcuts visible when rotating a phone. */
+/* Keep the map and shortcuts visible when rotating a phone. */
 @media (min-width: 560px) and (max-height: 520px) {
   .guide-home {
     padding-bottom: 6px;
@@ -593,10 +581,6 @@
   .quick-links svg {
     width: 34px;
     height: 34px;
-  }
-  .guide-home .home-admin {
-    margin-top: 0;
-    padding-inline: 12px;
   }
 }
 /* Keep the same scene in view when a guest opens an event. */
@@ -758,6 +742,11 @@
   color: white;
   border: 1px solid #ffffff60;
 }
+@media (max-height: 810px) and (orientation: portrait) {
+  .map-tools {
+    grid-auto-flow: column;
+  }
+}
 .app .search {
   font-size: clamp(14px, 3.9cqw, 16px);
   gap: 6px;
@@ -820,6 +809,25 @@
 .people > h2 {
   margin: 24px 0 14px;
 }
+@media (min-height: 540px) {
+  .directory-page {
+    scroll-padding-top: calc(var(--safe-t) + 122px);
+  }
+  .people-filters {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-inline: calc(-1 * var(--page-edge));
+    padding: var(--safe-t) var(--page-edge) 12px;
+    background: linear-gradient(115deg, #f4f7fc, #e0eaf6);
+  }
+  .people > h2 {
+    margin-bottom: 0;
+  }
+  .people-filters + .guest-rows {
+    margin-top: 0;
+  }
+}
 .people .rs-search {
   background: white;
   color: var(--ink);
@@ -857,6 +865,21 @@
 .guest-rows p {
   font-size: 13px;
   margin-top: 4px;
+}
+.stay-page {
+  padding-top: 0;
+  scroll-padding-top: calc(var(--safe-t) + 66px);
+}
+.stay-page > .guide-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--page-edge));
+  padding: var(--safe-t) var(--page-edge) 12px;
+  background: linear-gradient(115deg, #f4f7fc, #e0eaf6);
+}
+.stay-page > .guide-head + * {
+  margin-top: 0;
 }
 .stay-page .room-link {
   font-family: var(--title);
@@ -988,6 +1011,8 @@
 }
 .rs-login .guest-phone {
   display: flex;
+  gap: 7px;
+  margin-top: 8px;
   align-items: center;
   justify-content: center;
   margin-inline: auto;
@@ -1022,10 +1047,6 @@
     }
   }
 }
-.rs-login .rs-example > button {
-  padding: 9px 16px;
-  margin-bottom: 6px;
-}
 /* Preserve the map viewport while paused. A hidden zero-sized surface
    resets the camera when returning from a guest tab. */
 .map-layer[aria-hidden='true'] {
@@ -1051,5 +1072,78 @@
     background: var(--navy);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+.guide-wait {
+  position: absolute;
+  inset: 0 0 var(--dock-height);
+  display: grid;
+  place-items: center;
+  background: var(--page-wash);
+  color: var(--muted);
+}
+.app > .rs-empty {
+  position: absolute;
+  inset: 0 0 var(--dock-height);
+  background: var(--page-wash);
+}
+.home-update {
+  margin: 6px auto 0;
+  padding: 8px 15px;
+  color: var(--navy);
+  background: var(--porcelain);
+  border-radius: 24px;
+  gap: 7px;
+  font-size: 13px;
+}
+.invitation:has(.home-update) {
+  padding-bottom: min(5dvh, 40px);
+}
+.wedding-dock button {
+  position: relative;
+}
+.dock-alert {
+  position: absolute;
+  left: calc(50% + 7px);
+  top: 5px;
+  width: 11px;
+  height: 11px;
+  background: var(--royal);
+  border: 2px solid white;
+  border-radius: 100%;
+}
+.stop-choice,
+.help-form a.guide-action {
+  margin: 0 0 16px;
+}
+.stop-choice .guide-actions {
+  margin-top: 6px;
+}
+.stop-choice button[aria-pressed='true'] {
+  background: var(--action-gradient);
+  color: white;
+}
+.help-form a.guide-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.help-form button:disabled {
+  opacity: 0.55;
+}
+.detail .route-hint {
+  font-size: 14px;
+  font-weight: 580;
+  margin-block: 0 6px;
+}
+@media (max-height: 420px) {
+  .home-update {
+    min-height: 34px;
+    margin-top: 1px;
+  }
+  .invitation:has(.home-update) {
+    padding-bottom: 0;
   }
 }

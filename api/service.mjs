@@ -31,6 +31,7 @@ export default function handler(req, res) {
         adminSecret,
         adminPin: process.env.ROOM_SERVICE_ADMIN_PIN?.trim(),
         teamSecrets,
+        staffCodes: JSON.parse(process.env.ROOM_SERVICE_STAFF_CODES?.trim() || '{}'),
       })
     } catch {
       return unavailable(res)

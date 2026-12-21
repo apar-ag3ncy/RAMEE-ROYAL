@@ -41,6 +41,21 @@ export const weddingSchema = [
     martId TEXT NOT NULL REFERENCES martSessions(id) ON DELETE CASCADE
   )`,
   'CREATE INDEX IF NOT EXISTS requestsBySession ON requestReceipts(martId)',
+  // Freeze the address when a guest asks for service, including tickets issued
+  // before this upgrade. A later room move must not redirect an existing job.
+  `CREATE TABLE IF NOT EXISTS requestDetails (
+    requestId TEXT PRIMARY KEY REFERENCES stayRequests(id),
+    guestId TEXT NOT NULL REFERENCES guests(id), room TEXT NOT NULL,
+    retryKey TEXT, UNIQUE(guestId, retryKey)
+  )`,
+  `INSERT OR IGNORE INTO requestDetails(requestId,guestId,room)
+    SELECT r.id,r.guestId,g.room FROM stayRequests r JOIN guests g ON g.id=r.guestId
+    WHERE NOT EXISTS (SELECT 1 FROM requestDetails d WHERE d.requestId=r.id)`,
+  `CREATE TABLE IF NOT EXISTS orderChanges (
+    orderId TEXT NOT NULL REFERENCES orders(id), action TEXT NOT NULL,
+    reason TEXT NOT NULL, createdAt INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS changesByOrder ON orderChanges(orderId,action)',
   'CREATE TABLE IF NOT EXISTS weddingSettings (id INTEGER PRIMARY KEY, settings TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS eventUpdates (id TEXT PRIMARY KEY, event TEXT NOT NULL)',
   `CREATE TABLE IF NOT EXISTS announcements (
@@ -50,8 +65,9 @@ export const weddingSchema = [
 
 export function weddingStatements(query) {
   return [
-    query(`SELECT r.*, g.name, g.room FROM me CROSS JOIN stayRequests r
+    query(`SELECT r.*, g.name, coalesce(d.room,g.room) AS room FROM me CROSS JOIN stayRequests r
       JOIN guests g ON g.id=r.guestId
+      LEFT JOIN requestDetails d ON d.requestId=r.id
       WHERE (r.guestId=me.guestId AND (me.martId IS NULL OR r.id IN
         (SELECT requestId FROM requestReceipts WHERE martId=me.martId)))
         OR me.team='owner' OR r.team=me.team
@@ -237,14 +253,40 @@ export async function patchStay(tx, id, stay, team) {
   await saveProfile(tx, id, profile)
 }
 
-async function createRequest(tx, me, request) {
+async function createRequest(tx, me, request, retryKey) {
   record(request)
   const { kind } = request
   requireValue(typeof kind === 'string' && Object.hasOwn(requestTeams, kind))
   const note = text(request.note, 300, false)
+  requireValue(
+    note || !['lost', 'special', 'room'].includes(kind),
+    'Add details so hospitality can help.',
+  )
   const pickup = kind === 'buggy' ? text(request.pickup, 120) : null
   const destination = kind === 'buggy' ? text(request.destination, 120) : null
   requireValue(!pickup || pickup !== destination, 'Choose a different destination.')
+  if (retryKey !== undefined) {
+    requireValue(typeof retryKey === 'string' && /^[\w-]{8,80}$/.test(retryKey))
+    const existing = await row(
+      tx,
+      `SELECT r.kind,r.note,r.pickup,r.destination,b.martId FROM requestDetails d
+        JOIN stayRequests r ON r.id=d.requestId
+        LEFT JOIN requestReceipts b ON b.requestId=r.id
+        WHERE d.guestId=? AND d.retryKey=?`,
+      me.guestId,
+      retryKey,
+    )
+    if (existing) {
+      requireValue(
+        (!me.martId || me.martId === existing.martId) &&
+          existing.kind === kind && existing.note === note &&
+          existing.pickup === pickup && existing.destination === destination,
+        'This reference is already in use. Review your requests.',
+        409,
+      )
+      return
+    }
+  }
   const requestId = randomUUID()
   await tx.execute({
     sql: `INSERT INTO stayRequests(id,guestId,team,kind,note,pickup,destination,createdAt,status)
@@ -259,6 +301,10 @@ async function createRequest(tx, me, request) {
       destination,
       Date.now(),
     ],
+  })
+  await tx.execute({
+    sql: 'INSERT INTO requestDetails(requestId,guestId,room,retryKey) VALUES(?,?,?,?)',
+    args: [requestId, me.guestId, me.room, retryKey ?? null],
   })
   if (me.martId) {
     await tx.execute({
@@ -288,6 +334,7 @@ async function updateRequest(tx, me, data) {
     409,
   )
   const { assignee, reply } = fields(data, { assignee: 70, reply: 300 }, current)
+  requireValue(data.status !== 'Cancelled' || reply, 'Explain the cancellation in the guest reply.')
   let transport = current.transport
   if (data.transport !== undefined) {
     requireValue(current.team === 'transport')
@@ -405,7 +452,7 @@ async function saveEvent(tx, input, message) {
 
 export async function writeWedding(tx, me, data) {
   if (me.guestId) {
-    if (data.action === 'request') return createRequest(tx, me, data.request)
+    if (data.action === 'request') return createRequest(tx, me, data.request, data.requestId)
     if (data.action === 'rsvp') {
       requireValue(['yes', 'no', 'maybe'].includes(data.rsvp))
       const profile = JSON.parse(me.profile ?? '{}')

@@ -31,3 +31,15 @@ test('live tracks start on a nearby path without drawing through buildings', () 
   assert.ok(gap < 1 && meters > 120 && meters < 260)
   assert.deepEqual(path.at(-1), nodes.reception)
 })
+test('the walk from reception follows the west perimeter of Aravali Lawn', () => {
+  const { path } = route('reception', 'lawn')
+  for (const [x, y] of [
+    [612, 612],
+    [578, 683],
+    [588, 753],
+    [614, 814],
+    [611, 858],
+  ]) {
+    assert.ok(path.some((p) => distance(p, [x, y]) < 5))
+  }
+})

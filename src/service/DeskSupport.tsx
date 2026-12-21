@@ -173,11 +173,13 @@ export function Contacts({ data, busy, send }: DeskProps) {
           {k.charAt(0).toUpperCase() + k.slice(1)}
           <input
             name={k}
+            aria-label={k.charAt(0).toUpperCase() + k.slice(1)}
             type="tel"
             maxLength={24}
             placeholder="+91…"
             defaultValue={contacts?.[k]}
           />
+          {!contacts?.[k] && <small>Currently routes to resort reception.</small>}
         </label>
       ))}
     </SettingsPanel>

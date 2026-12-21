@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef, type RefObject } from 'react'
 import { CalendarPlus, Clock, RoomKey } from '../icons'
+import { martHours } from '../guide'
 import { isRoomNumber } from './room.mjs'
 import { roomLabel, type Guest, type Product } from './model'
+import type { Settings } from './weddingModel'
 import { Sheet, Photo, Quantity, time, type CartActions } from './ShopControls'
 
 function useExpired(when?: number) {
@@ -18,24 +20,49 @@ function useExpired(when?: number) {
 // even if a visitor's phone still uses their home time zone.
 function Schedule({
   value,
+  settings,
   save,
   close,
 }: {
   value?: number
+  settings?: Settings
   save: (when?: number) => void
   close: () => void
 }) {
   const [selected, setSelected] = useState(value)
+  const times = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const pane = times.current!
+    const choice = pane.querySelector('input:checked')?.parentElement
+    if (choice && choice.offsetTop + choice.offsetHeight > pane.clientHeight)
+      pane.scrollTo({
+        top: choice.offsetTop - (pane.clientHeight - choice.offsetHeight) / 2,
+        behavior: 'instant',
+      })
+  }, [])
   const expired = useExpired(selected)
   const now = Date.now()
   const halfHour = 30 * 60 * 1000
   const first = (Math.floor(now / halfHour) + 1) * halfHour
-  const slots = Array.from({ length: 48 }, (_, i) => first + i * halfHour)
+  const hours = martHours(settings, now)
+  const slots = Array.from({ length: 48 }, (_, i) => first + i * halfHour).filter(
+    (when) => !martHours(settings, when).closed,
+  )
+  const unavailable = expired || martHours(settings, selected ?? now).closed
   return (
     <Sheet title="Schedule delivery" close={close}>
-      <p>Request a time in Udaipur (IST). The team will confirm availability.</p>
-      <div className="shop-slots">
-        {[undefined, ...slots].map((slot) => (
+      <p>{hours.label}</p>
+      <p>Choose a time in Udaipur (IST). The team will confirm availability.</p>
+      {hours.closed && (
+        <p role="status">
+          {slots.length
+            ? 'Next available time · ' + time.format(slots[0]) + ' IST'
+            : 'No delivery times are available in the next 24 hours.'}
+        </p>
+      )}
+      {selected && unavailable && <p role="status">Choose another delivery time.</p>}
+      <div className="shop-slots" ref={times}>
+        {[...(hours.closed ? [] : [undefined]), ...slots].map((slot) => (
           <label key={slot || 'now'}>
             <input
               type="radio"
@@ -47,7 +74,7 @@ function Schedule({
           </label>
         ))}
       </div>
-      <button className="shop-cta" disabled={expired} onClick={() => save(selected)}>
+      <button className="shop-cta" disabled={unavailable} onClick={() => save(selected)}>
         Confirm time
       </button>
     </Sheet>
@@ -57,7 +84,9 @@ function Schedule({
 type Options = { note: string; scheduledFor?: number }
 export const defaults: Options = { note: '' }
 type Props = {
+  position: RefObject<{ cart: number }>
   closed: boolean
+  settings?: Settings
   guest?: Guest
   roomOnly?: boolean
   signIn: () => void
@@ -71,7 +100,9 @@ type Props = {
   busy: boolean
 }
 export function Cart({
+  position,
   closed,
+  settings,
   guest,
   roomOnly,
   signIn,
@@ -95,7 +126,21 @@ export function Cart({
   const find = (id: string) => products.find((p) => p.id === id)
   const stale = lines.some((l) => find(l.id)?.name !== l.name)
   const expired = useExpired(scheduledFor)
-  if (!count)
+  const viewport = useRef<HTMLDivElement>(null)
+  const empty = !count
+  useLayoutEffect(() => {
+    const stored = position.current
+    const pane = viewport.current
+    if (!pane) {
+      stored.cart = 0
+      return
+    }
+    if (stored.cart) pane.scrollTop = stored.cart
+    return () => {
+      stored.cart = Math.max(0, pane.scrollTop)
+    }
+  }, [position, empty])
+  if (empty)
     return (
       <div className="rs-empty shop-empty">
         <h3>Your cart is empty</h3>
@@ -106,7 +151,7 @@ export function Cart({
     )
   return (
     <>
-      <div className="rs-scroll shop-cart">
+      <div className="rs-scroll shop-cart" ref={viewport}>
         <fieldset disabled={busy}>
           <section className="shop-card">
             <div className="shop-delivering">
@@ -120,7 +165,11 @@ export function Cart({
                   {scheduledFor ? ' · ' + time.format(scheduledFor) + ' IST' : ''}
                 </p>
               </div>
-              <button className="shop-calendar" onClick={() => setSchedule(true)}>
+              <button
+                className="shop-calendar"
+                disabled={settings?.martPaused}
+                onClick={() => setSchedule(true)}
+              >
                 <CalendarPlus size={18} aria-hidden />
                 {scheduledFor ? 'Change time' : 'Schedule'}
               </button>
@@ -179,7 +228,9 @@ export function Cart({
             <RoomKey size={23} aria-hidden />
             <div>
               <strong>{assigned ? roomLabel(guest.room) : 'Room pending'}</strong>
-              <span>{guest.name.trim() || (roomOnly ? 'Room delivery' : 'Guest name pending')}</span>
+              <span>
+                {guest.name.trim() || (roomOnly ? 'Room delivery' : 'Guest name pending')}
+              </span>
             </div>
             <button
               className="wrong-room"
@@ -192,7 +243,7 @@ export function Cart({
           </div>
         )}
         {stale && <p role="status">An item changed. Review your cart.</p>}
-        {expired && (
+        {expired && !settings?.martPaused && (
           <button className="shop-warning" onClick={() => setSchedule(true)}>
             That time has passed. Choose another time.
           </button>
@@ -200,27 +251,44 @@ export function Cart({
         {roomChanged && <p role="status">Your room has changed. Check the new number above.</p>}
         <button
           className="shop-cta"
-          disabled={(!!guest && (!assigned || missingName)) || closed || busy || stale || expired}
-          onClick={!guest ? signIn : roomChanged ? () => setReviewedRoom(guest.room) : place}
+          disabled={
+            (!!guest && (!assigned || missingName)) ||
+            settings?.martPaused ||
+            busy ||
+            stale ||
+            expired
+          }
+          onClick={
+            closed
+              ? () => setSchedule(true)
+              : !guest
+                ? signIn
+                : roomChanged
+                  ? () => setReviewedRoom(guest.room)
+                  : place
+          }
         >
           {missingName
             ? 'Awaiting guest name'
             : guest && !assigned
               ? 'Awaiting room assignment'
-              : closed
-                ? 'Delivery closed'
-                : !guest
-                  ? 'Sign in to order'
-                  : busy
-                    ? 'Sending…'
-                    : roomChanged
-                      ? 'Confirm room'
-                      : 'Place order'}
+              : settings?.martPaused
+                ? 'Delivery paused'
+                : closed
+                  ? 'Choose an available time'
+                  : !guest
+                    ? 'Sign in to order'
+                    : busy
+                      ? 'Sending…'
+                      : roomChanged
+                        ? 'Confirm room'
+                        : 'Place order'}
         </button>
       </footer>
       {schedule && (
         <Schedule
           value={scheduledFor}
+          settings={settings}
           close={() => setSchedule(false)}
           save={(value) => {
             change({ scheduledFor: value })

@@ -1,5 +1,5 @@
-import { useRef, useState, useEffect, useLayoutEffect } from 'react'
-import { Clock, UsersThree, Rotate, Profile } from '../icons'
+import { useRef, useState, useEffect, useLayoutEffect, type RefObject } from 'react'
+import { UsersThree, Rotate, Profile } from '../icons'
 import { categories, type Product, type Order } from './model'
 import { Photo, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
@@ -63,7 +63,25 @@ function Categories() {
 }
 
 const filters = ['All Items', ...categories] as const
+const searchText = (value: string) => value.toLowerCase().replace(/[\s\p{Pd}]+/gu, '')
 export type Filter = (typeof filters)[number]
+export type ShopScroll = { list: number; rail: number; cart: number; view?: string }
+
+// Only move the pane containing the clipped control. scrollIntoView can
+// also shift the surrounding dialog when a keyboard is open.
+function reveal(pane: HTMLElement, target: Element | null) {
+  if (!target) return
+  const bounds = pane.getBoundingClientRect()
+  const item = target.getBoundingClientRect()
+  const top = item.top - bounds.top
+  const bottom = item.bottom - bounds.bottom
+  if (top >= 0 && bottom <= 0) return
+  pane.scrollBy({
+    top: top < 0 ? top - 6 : bottom + 6,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
+}
+
 type Props = {
   cart: CartActions
   products: Product[]
@@ -76,11 +94,11 @@ type Props = {
   toggle: (id: string) => void
   term: string
   signedIn: boolean
-  open: (tab: 'Cart' | 'Orders' | 'Directory' | 'Buy Again') => void
+  open: (tab: 'Directory' | 'Buy Again') => void
   account: () => void
   busy: boolean
   reset: () => void
-  scrollY: { current: number }
+  position: RefObject<ShopScroll>
 }
 
 export default function ShopMenu({
@@ -99,7 +117,7 @@ export default function ShopMenu({
   account,
   busy,
   reset,
-  scrollY,
+  position,
 }: Props) {
   const [selected, setSelected] = useState<string>()
   const product = products.find((p) => p.id === selected)
@@ -110,8 +128,7 @@ export default function ShopMenu({
   const previous = new Set(
     orders.filter((o) => o.status !== 'Cancelled').flatMap((o) => o.items.map((i) => i.id)),
   )
-  const active = orders.filter((o) => !['Delivered', 'Cancelled'].includes(o.status)).length
-  const query = term.trim().toLowerCase()
+  const query = searchText(term)
   const matches = products.filter((item) => {
     if (favourites && !saved.includes(item.id)) return false
     if (buyAgain && !previous.has(item.id)) return false
@@ -120,22 +137,39 @@ export default function ShopMenu({
       item.name,
       item.description,
       item.category,
-      item.id === 'powerbank' ? 'power bank' : '',
       item.id === 'ors' ? 'oral rehydration salts' : '',
-    ].join(' ')
-    return search.toLowerCase().replaceAll('-', '').includes(query.replaceAll('-', ''))
+    ]
+    return search.some((text) => searchText(text).includes(query))
   })
+  // Snapshot each pane on exit so a fling needs no JavaScript on scroll.
+  // A different result set starts at the top, before the next paint.
+  const view = [filter, favourites, buyAgain, query].join(':')
   useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = scrollY.current
-    const current = rail.current?.querySelector('[aria-pressed="true"]')
-    current?.scrollIntoView({ block: 'nearest' })
-  }, [filter, query, favourites, scrollY])
+    const menu = list.current!
+    const categories = rail.current!
+    const stored = position.current
+    if (stored.rail) categories.scrollTop = stored.rail
+    if (stored.list) menu.scrollTop = stored.list
+    return () => {
+      stored.list = Math.max(0, menu.scrollTop)
+      stored.rail = Math.max(0, categories.scrollTop)
+    }
+  }, [position])
+  useLayoutEffect(() => {
+    const stored = position.current
+    if (view === stored.view) return
+    if (stored.view !== undefined) {
+      list.current!.scrollTop = 0
+      const pane = rail.current!
+      if (!query) reveal(pane, pane.querySelector('[aria-pressed="true"]'))
+    }
+    stored.view = view
+  }, [view, query, position])
   useLayoutEffect(() => {
     // The first add makes room for the cart bar at the foot of the list.
     if (hasItems && !hadItems.current) {
-      list.current
-        ?.querySelector('.rs-quantity[data-empty="false"]')
-        ?.scrollIntoView({ block: 'nearest' })
+      const pane = list.current!
+      reveal(pane, pane.querySelector('.rs-quantity[data-empty="false"]'))
     }
     hadItems.current = hasItems
   }, [hasItems])
@@ -169,13 +203,6 @@ export default function ShopMenu({
                 </button>
               )}
               <hr />
-              <button onClick={() => open('Orders')} aria-label="Orders">
-                <span>
-                  <Clock size={22} aria-hidden />
-                  {!!active && <b>{active}</b>}
-                </span>
-                Orders
-              </button>
               <button onClick={() => open('Directory')}>
                 <span>
                   <UsersThree size={23} aria-hidden />
@@ -191,13 +218,7 @@ export default function ShopMenu({
             {signedIn ? 'Sign out' : 'Sign in'}
           </button>
         </nav>
-        <div
-          className="shop-list"
-          ref={list}
-          onScroll={(e) => {
-            scrollY.current = e.currentTarget.scrollTop
-          }}
-        >
+        <div className="shop-list" ref={list}>
           <div className="rs-products">
             {matches.map((item) => (
               <article className="rs-item" key={item.id}>

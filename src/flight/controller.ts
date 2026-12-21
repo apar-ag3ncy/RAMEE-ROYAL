@@ -47,6 +47,8 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
   let slowFrames = 0,
     constrained = false
   const v: Viewport = { w: 1, h: 1, fov: 57, offsetX: 0, offsetY: 0, top: 0, bottom: 0 }
+  let version = 0
+  let visible: { pose: MapPose; view: Viewport; version: number } | undefined
   let offset = 0
   function measure() {
     measureLabels()
@@ -120,19 +122,33 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     // Navigation replaces its pose on change. Avoid allocating a string key
     // for every animation frame, including those that only move the GPS dot.
     const redraw = dirty || prevPose !== pose || prevOffset !== v.offsetY
-    if (redraw || walking) {
-      paint(pose, v, state, here)
+    if (redraw) {
+      version++
       prevPose = pose
       prevOffset = v.offsetY
-      if (redraw) settle = model?.backend === 'webgpu' ? 4 : 1
+      settle = model?.backend === 'webgpu' ? 4 : 1
     }
+    // Keep the first pinch, pan and GPS marker responsive even when the
+    // worker is finishing a costly landscape frame.
+    if ((!model || !state.track) && (redraw || walking)) paint(pose, v, state, here)
+    else if (walking && visible) paint(visible.pose, visible.view, state, here)
     dirty = false
     if (animating) lastGesture = t
     const quick = t - lastGesture < 155
     // Marker-only frames can update the overlay without animating the entire
     // landscape at the phone's display refresh rate.
     if (model && (redraw || (!quick && settle > 0) || (ambient && t - lastDraw >= interval))) {
-      model.draw(quick, constrained)
+      // The worker may still be drawing a previous camera angle. Project the
+      // route using the frame it actually finishes, even on slow GPUs.
+      if (!state.track || visible?.version === version) model.draw(quick, constrained)
+      else {
+        const frame = { pose, view: { ...v }, version }
+        model.draw(quick, constrained, () => {
+          if (disposed || state.paused || !state.track || visible?.version === frame.version) return
+          paint(pose, frame.view, state, here)
+          visible = frame
+        })
+      }
       lastDraw = t
     }
     if (animating || quick || settle-- > 0 || step) {
@@ -258,6 +274,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     current: () => ({ pose: nav.getPose(), view: v, elapsed }),
     setModel(value?: Model) {
       model = value
+      visible = undefined
       slowFrames = 0
       constrained = false
       if (value && state.paused) paint(nav.getPose(), v, state, here)

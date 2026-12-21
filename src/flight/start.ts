@@ -2,7 +2,7 @@ import { chooseRenderer } from './renderer'
 import type { Soil } from './soil'
 import SoilWorker from './soil.worker?worker&inline'
 import type { createWorld } from './engine'
-import type { Landscape } from './valley'
+import { landscape } from './landscape'
 
 // Paint the large base while the browser loads Three and prepares the GPU.
 // Use the same drawing routine on the main thread for older browsers or a CSP
@@ -36,15 +36,26 @@ function prepareSoil(signal: AbortSignal) {
   })
 }
 
+// Resolve only the modules. No renderer, scene, soil or animation loop
+// is created until the guest actually opens Explore.
+export function warmModules() {
+  void Promise.all([
+    import('./engine'),
+    chooseRenderer(undefined, new AbortController().signal),
+  ]).catch(() => {
+    // Retry normally when opening the map. Offline and fallback paths still apply.
+  })
+}
+
 export async function startWorld(
   canvas: HTMLCanvasElement | OffscreenCanvas,
   night: boolean,
   signal: AbortSignal,
   broken: () => void,
   current: Parameters<typeof createWorld>[4],
-  photos?: Landscape,
 ) {
   const soil = prepareSoil(signal)
+  const photos = landscape(signal)
   try {
     const [{ createWorld }, createRenderer] = await Promise.all([
       import('./engine'),

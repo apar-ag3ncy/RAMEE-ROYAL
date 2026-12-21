@@ -12,7 +12,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
-      "source": "/(flight|wedding|looks|places)/(.*)",
+      "source": "/(flight|guide|wedding|looks|places)/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=600, stale-while-revalidate=3600" }
       ]

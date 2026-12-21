@@ -167,18 +167,39 @@ function roomKey(value) {
   return roomNumber(value).replace(/[ -]/g, '')
 }
 
+const normalizeName = (s) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+
+async function checkGuestIdentity(tx, { id, room, name }) {
+  if (!room) return
+  const key = roomKey(room)
+  const { rows } = await tx.execute("SELECT id,room,name FROM guests WHERE active=1 AND room<>''")
+  requireValue(
+    !rows.some((g) =>
+      g.id !== id && roomKey(g.room) === key && normalizeName(g.name) === normalizeName(name),
+    ),
+    'An active guest with this name already has this room. Edit the existing guest or include a middle name.',
+    409,
+  )
+}
+
 async function roomGuest(tx, code, name) {
   const input = code.trim()
   const key = roomKey(input)
-  if (!key || roomNumber(input) !== input.toUpperCase()) return
+  if (!key) return
   if (name !== undefined && (typeof name !== 'string' || name.length > 70)) return
   const { rows } = await tx.execute("SELECT id,room,name FROM guests WHERE active=1 AND room<>''")
   const matches = rows.filter((g) => roomKey(g.room) === key && g.name.trim())
+  // Also accept the exact room label the guest sees in My Stay. A different
+  // prefix (e.g. Villa 42 for Suite 42) must never match a numbered unit.
+  const labelMatches = (g) =>
+    roomNumber(input) === input.toUpperCase() ||
+    normalizeName(input) === normalizeName(g.room) ||
+    normalizeName(input) === 'room ' + normalizeName(g.room)
+  if (!matches.some(labelMatches)) return
   if (matches.length > 1 && !name?.trim()) return { needsGuestName: true }
   if (!name?.trim()) return matches[0]
-  const normalize = (s) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
-  const named = matches.filter((g) => normalize(g.name) === normalize(name))
-  if (named.length === 1) return { ...named[0], named: matches.length > 1 }
+  const named = matches.filter((g) => normalizeName(g.name) === normalizeName(name))
+  if (named.length === 1 && labelMatches(named[0])) return { ...named[0], named: matches.length > 1 }
 }
 
 // libSQL may signal contention at transaction creation or at the first statement.
@@ -211,16 +232,25 @@ const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS deviceId,
   WHERE ((s.tokenHash=? AND s.guestId IS NULL) OR (s.tokenHash=? AND m.id IS NOT NULL))
     AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
 const orderFields = 'id,guestId,name,room,destination,note,items,total,status,createdAt'
-const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updatedAt FROM orders
+const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updatedAt,
+  (SELECT reason FROM orderChanges WHERE orderId=orders.id AND action='Cancelled') AS cancelReason FROM orders
   LEFT JOIN deliveryRequests ON deliveryRequests.orderId=orders.id
   LEFT JOIN deliveryAssignees ON deliveryAssignees.orderId=orders.id`
 
 export class RoomService {
-  constructor(db, adminSecret, demo, teamSecrets = {}, adminPin) {
+  constructor(db, adminSecret, demo, teamSecrets = {}, adminPin, staffCodes = {}) {
     this.db = db
     this.demo = demo
     this.secret = adminSecret
-    this.teams = {}
+    this.credentials = []
+    const add = (team, key, minimum) => {
+      if (typeof key !== 'string' || key.length < minimum || key.length > 256 || key === adminSecret)
+        throw new Error('Invalid team credential configuration')
+      const verifier = this.sessionHash(key)
+      if (this.credentials.some((entry) => entry.verifier === verifier))
+        throw new Error('Duplicate team credential configuration')
+      this.credentials.push({ team, verifier, digest: digest(key) })
+    }
     // PIN sessions use the same revocable verifier as other team credentials.
     // Keep the independent owner secret for session signing and recovery.
     if (adminPin) {
@@ -232,20 +262,24 @@ export class RoomService {
         isRoomNumber(adminPin)
       )
         throw new Error('Invalid admin PIN configuration')
-      this.teams.owner = adminPin
+      add('owner', adminPin, 6)
     }
     for (const team of teams) {
       const key = teamSecrets[team]
-      if (!key) continue
-      if (
-        typeof key !== 'string' ||
-        (!demo && key.length < 24) ||
-        key.length > 256 ||
-        key === adminSecret ||
-        Object.values(this.teams).includes(key)
-      )
-        throw new Error('Invalid team credential configuration')
-      this.teams[team] = key
+      if (key) add(team, key, demo ? 1 : 24)
+    }
+    // Individual credentials reuse teamSessions. Removing one verifier only
+    // invalidates the sessions signed in with that specific credential.
+    if (!staffCodes || typeof staffCodes !== 'object' || Array.isArray(staffCodes))
+      throw new Error('Invalid staff codes configuration')
+    for (const [team, codes] of Object.entries(staffCodes)) {
+      if (!teams.includes(team) || !Array.isArray(codes))
+        throw new Error('Invalid staff codes configuration')
+      for (const key of codes) {
+        if (typeof key !== 'string' || key !== key.trim() || isRoomNumber(key))
+          throw new Error('Invalid staff code')
+        add(team, key, 24)
+      }
     }
   }
 
@@ -292,15 +326,16 @@ export class RoomService {
     return {
       role: null,
       ...(events.rows.length && { updates: events.rows.map(({ event }) => JSON.parse(event)) }),
-      ...(this.demo && { demo: true, demoCodes: this.demo.codes }),
+      ...(this.demo && { demo: true }),
       ...(hospitality && { settings: { contacts: { hospitality } } }),
     }
   }
 
   validSession(actor) {
     if (!actor || actor.guestId || (actor.team === 'owner' && actor.verifier === null)) return actor
-    const key = this.teams[actor.team]
-    return key && actor.verifier === this.sessionHash(key) ? actor : undefined
+    return this.credentials.some((c) => c.team === actor.team && c.verifier === actor.verifier)
+      ? actor
+      : undefined
   }
 
   async snapshot(token, validator) {
@@ -346,9 +381,10 @@ export class RoomService {
     const etag = `"${tag}.${actor.revision}"`
     if (actor.revision === revision) return { etag }
     const guide = weddingSnapshot(wedding)
-    const orders = history.rows.map(({ scheduledFor, priority, assignee, updatedAt, ...o }) => ({
+    const orders = history.rows.map(({ scheduledFor, priority, assignee, updatedAt, cancelReason, ...o }) => ({
       updatedAt: updatedAt ?? undefined,
       assignee: assignee || undefined,
+      cancelReason: cancelReason || undefined,
       ...o,
       items: JSON.parse(o.items),
       scheduledFor: scheduledFor ?? undefined,
@@ -428,7 +464,7 @@ export class RoomService {
     })
   }
 
-  async startSession(tx, token, previous, guestId, team, room) {
+  async startSession(tx, token, previous, guestId, credential, room) {
     const seconds = guestId ? 72 * 3600 : 8 * 3600
     const hash = this.sessionKeys(token)[room ? 1 : 0]
     const now = Date.now()
@@ -447,20 +483,22 @@ export class RoomService {
         sql: 'INSERT INTO martSessions(tokenHash,id,named) VALUES(?,?,?)',
         args: [hash, randomUUID(), Number(!!room.named)],
       })
-    } else if (team) {
+    } else if (credential) {
       await tx.execute({
         sql: 'INSERT INTO teamSessions(tokenHash,team,verifier) VALUES(?,?,?)',
-        args: [hash, team, this.sessionHash(this.teams[team])],
+        args: [hash, credential.team, credential.verifier],
       })
     }
     return { seconds }
   }
 
-  async login({ code, staff: staffOnly, roomLogin, name }, ipHash, token, previous) {
+  async login({ code, staff: staffOnly, roomLogin, unified, name }, ipHash, token, previous) {
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
-    // Guests and staff often share the resort Wi-Fi. Only the staff form
-    // accepts the shared PIN, so its retry budget is independent of checkout.
-    const staffLogin = staffOnly === true && roomLogin !== true
+    // Pick a retry budget by format before checking credentials. A mistyped
+    // staff code must count towards the same limit as the legacy staff form.
+    const single = unified === true
+    const staffLogin = single ? !isRoomNumber(code.trim()) : staffOnly === true && roomLogin !== true
+    const mixed = single && (staffOnly !== undefined || roomLogin !== undefined)
     const attemptKey = staffLogin ? 'staff:' + ipHash : ipHash
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
@@ -473,14 +511,20 @@ export class RoomService {
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      if (staffLogin) {
+      let guestLogin = !mixed && !staffLogin && !staffOnly
+      if (!mixed && (staffLogin || single)) {
         const submitted = digest(code)
         const fullCode = timingSafeEqual(submitted, digest(this.secret))
-        const team = Object.keys(this.teams).find((key) =>
-          timingSafeEqual(submitted, digest(this.teams[key])),
-        )
-        if (fullCode || team) return this.startSession(tx, token, previous, null, team)
-      } else if (!staffOnly) {
+        const credential = this.credentials.find((entry) => timingSafeEqual(submitted, entry.digest))
+        if (fullCode || credential) {
+          // A legacy team or owner secret resembling a room is ambiguous.
+          // Neither that code nor a shared-room name prompt may switch roles.
+          if (staffLogin && (!single || name === undefined))
+            return this.startSession(tx, token, previous, null, credential)
+          guestLogin = false
+        }
+      }
+      if (guestLogin) {
         const room = await roomGuest(tx, code, name)
         if (room?.needsGuestName) return room
         if (room) return this.startSession(tx, token, previous, room.id, undefined, room)
@@ -494,9 +538,11 @@ export class RoomService {
     })
     requireValue(
       login,
-      staffLogin
-        ? 'That access code is invalid or expired.'
-        : 'Check your room number and guest details, or contact hospitality.',
+      single
+        ? 'Check your sign-in details or contact hospitality.'
+        : staffLogin
+          ? 'That access code is invalid or expired.'
+          : 'Check your room number and guest details, or contact hospitality.',
       401,
     )
     return login
@@ -612,6 +658,7 @@ async function saveGuest(tx, data, team) {
     )
     if (data.id === undefined) {
       const id = randomUUID()
+      await checkGuestIdentity(tx, { id, room, name })
       await tx.execute({
         sql: 'INSERT INTO guests(id,name,room) VALUES (?,?,?)',
         args: [id, name, room],
@@ -620,8 +667,9 @@ async function saveGuest(tx, data, team) {
       return
     }
     const id = text(data.id, 64)
-    const guest = await row(tx, 'SELECT room,name FROM guests WHERE id=?', id)
+    const guest = await row(tx, 'SELECT room,name,active FROM guests WHERE id=?', id)
     requireValue(guest, 'Guest not found.', 404)
+    if (guest.active) await checkGuestIdentity(tx, { id, room, name })
     if (room !== guest.room) {
       const pending = await row(
         tx,
@@ -642,6 +690,11 @@ async function saveGuest(tx, data, team) {
     return
   }
   const id = text(data.id, 64)
+  if (data.action === 'restore') {
+    const guest = await row(tx, 'SELECT id,room,name FROM guests WHERE id=?', id)
+    requireValue(guest, 'Guest not found.', 404)
+    await checkGuestIdentity(tx, guest)
+  }
   if (data.action === 'signOutGuest') {
     await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     return
@@ -770,10 +823,14 @@ async function placeOrder(tx, me, data) {
   return { orderId }
 }
 
-async function changeStatus(tx, me, { id, status }) {
+async function changeStatus(tx, me, data) {
+  const { id, status } = data
   const order = await row(
     tx,
-    'SELECT guestId,status,martId FROM orders LEFT JOIN martReceipts ON orderId=id WHERE id=?',
+    `SELECT o.guestId,o.status,o.room,martId,scheduledFor,assignee,updatedAt FROM orders o
+      LEFT JOIN martReceipts r ON r.orderId=o.id
+      LEFT JOIN deliveryRequests d ON d.orderId=o.id
+      LEFT JOIN deliveryAssignees a ON a.orderId=o.id WHERE o.id=?`,
     text(id, 64),
   )
   requireValue(
@@ -787,18 +844,51 @@ async function changeStatus(tx, me, { id, status }) {
       'Only new orders can be cancelled.',
       409,
     )
-  requireValue(
-    !['Delivered', 'Cancelled'].includes(order.status) &&
-      (status === 'Cancelled' || status === stages[stages.indexOf(order.status) + 1]),
-    'That order is at a different stage. Refresh and try again.',
-    409,
-  )
+  const now = Date.now()
+  if (data.correction === true) {
+    requireValue(
+      !me.guestId && order.status === 'Delivered' && status === 'On the way' &&
+        order.updatedAt >= now - 15 * 60_000,
+      'Only a delivery marked in the last 15 minutes can be reopened.',
+      409,
+    )
+    const guest = await row(tx, 'SELECT active,room FROM guests WHERE id=?', order.guestId)
+    requireValue(
+      guest?.active && guest.room === order.room,
+      'The guest assignment has changed. Check with hospitality.',
+      409,
+    )
+  } else {
+    requireValue(
+      !['Delivered', 'Cancelled'].includes(order.status) &&
+        (status === 'Cancelled' || status === stages[stages.indexOf(order.status) + 1]),
+      'That order is at a different stage. Refresh and try again.',
+      409,
+    )
+    if (status !== 'Cancelled' && order.scheduledFor > now) {
+      requireValue(data.confirmEarly === true, 'Confirm the early delivery time first.', 409)
+      requireValue(
+        status === 'Preparing' || order.assignee,
+        'Assign a team member before dispatching an early delivery.',
+        409,
+      )
+    }
+  }
+  if (status === 'Cancelled' || data.correction === true) {
+    const reason = me.guestId
+      ? 'Cancelled by guest'
+      : text(data.correction === true ? data.correctionReason : data.cancelReason, 180)
+    await tx.execute({
+      sql: 'INSERT INTO orderChanges(orderId,action,reason,createdAt) VALUES(?,?,?,?)',
+      args: [id, status, reason, now],
+    })
+  }
   await tx.batch([
     { sql: 'UPDATE orders SET status=? WHERE id=?', args: [status, id] },
     {
       sql: `INSERT INTO deliveryAssignees(orderId,updatedAt) VALUES (?,?)
         ON CONFLICT(orderId) DO UPDATE SET updatedAt=excluded.updatedAt`,
-      args: [id, Date.now()],
+      args: [id, now],
     },
   ])
 }

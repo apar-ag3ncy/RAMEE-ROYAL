@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ServiceBell, X, Phone } from '../icons'
+import { ServiceBell, X, Phone, Profile, line } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
 import './service.css'
 
-function unavailable() {
+export function unavailable() {
   return {
     default: () => (
       <div className="rs-empty" role="alert">
@@ -51,7 +51,22 @@ async function request(signal: AbortSignal, tag: string, command?: Command, acto
   return { data: result as Snapshot, etag: response.headers.get('ETag') || '' }
 }
 
-export function useService(staff: boolean) {
+// Checkout notes belong to a single guest session. Preserve public drafts
+// only until the guest signs in and the storefront takes ownership.
+function clearOtherBaskets(keep?: string, keepPublic = false) {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (keepPublic && key === 'royal.basket.public') continue
+      if (key.startsWith('royal.basket.') && key !== 'royal.basket.' + keep)
+        sessionStorage.removeItem(key)
+    }
+  } catch {
+    // The storefront works in memory when storage is unavailable.
+  }
+}
+
+export function useService() {
+  const disconnected = 'You’re offline. Reconnect to use guest services.'
   const [data, setData] = useState<Snapshot>()
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -59,12 +74,16 @@ export function useService(staff: boolean) {
   const active = useRef<AbortController | null>(null)
   const writing = useRef(false)
   const revision = useRef('')
-  const actor =
-    data?.role === 'admin' ? 'admin' : !staff && data?.role === 'guest' ? data.guest.id : ''
+  const actor = data?.role === 'admin' ? 'admin' : data?.role === 'guest' ? data.guest.id : ''
   // A stale background refresh must never overwrite a checkout or staff action.
   const sync = useCallback(
     async (command?: Command): Promise<Snapshot | null> => {
       if (writing.current || (!command && active.current)) return null
+      if (!command && !navigator.onLine) {
+        if (!actor) setError(disconnected)
+        setOffline(true)
+        return null
+      }
       active.current?.abort()
       const controller = new AbortController()
       active.current = controller
@@ -79,31 +98,46 @@ export function useService(staff: boolean) {
         const response = await request(controller.signal, revision.current, command, actor)
         if (active.current !== controller) return null
         setOffline(false)
+        setError((message) => (message === disconnected ? '' : message))
         if (!response) return null
         // A name prompt does not replace the current session.
         if (response.data.needsGuestName) return response.data
         const { orderId, ...snapshot } = response.data
         revision.current = !command && snapshot.role ? response.etag : ''
         // Order confirmations belong only to the initiating screen.
+        const signedOut = !!actor && snapshot.role === null && !command
+        if (!actor || command?.action === 'login' || command?.action === 'logout' || signedOut) {
+          clearOtherBaskets(
+            snapshot.role === 'guest' ? snapshot.deviceId : undefined,
+            !actor && snapshot.role !== 'admin' && command?.action !== 'logout',
+          )
+        }
         setData(snapshot)
-        if (command) setError('')
+        if (signedOut)
+          setError('Your session ended. Sign in again with your current room or staff details.')
+        else if (command) setError('')
         return response.data
       } catch (err) {
         if (active.current !== controller) return null
         const status = err instanceof RequestError ? err.status : 0
         if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
+          clearOtherBaskets()
           setData({ role: null })
         }
         if (command || !actor || status === 401) {
           setError(
-            status === 401 && command?.action === 'login' && command.staff
-              ? 'Check your staff access code and try again.'
+            status === 401 && command?.action === 'login'
+              ? command.name
+                ? 'Check your room number and enter your full name as registered.'
+                : 'Check your room number or access code and try again.'
               : err instanceof RequestError
                 ? err.message
                 : command?.action === 'order'
                   ? 'Couldn’t confirm your order. Check Orders or retry the same order.'
-                  : 'Couldn’t connect. Please check your connection and try again.',
+                  : command?.action === 'request'
+                    ? 'Confirmation unavailable. Check My Stay or retry this same request.'
+                    : 'Couldn’t connect. Please check your connection and try again.',
           )
         }
         if (!command && actor) setOffline(true)
@@ -142,36 +176,39 @@ export function useService(staff: boolean) {
 
 export type Session = ReturnType<typeof useService>
 
+const Eye = line(
+  'M2 12s3.4-7 10-7 10 7 10 7-3.4 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+)
+const EyeOff = line(
+  'M3 3l18 18M9.5 5.3A10 10 0 0 1 12 5c6.6 0 10 7 10 7s-.9 1.9-2.7 3.7M6 7C3.4 9 2 12 2 12s3.4 7 10 7c1.8 0 3.4-.5 4.8-1.2M10 10a3 3 0 0 0 4 4',
+)
+
 function Login({
   data,
   busy,
   send,
-  staff = false,
   dismiss,
 }: {
   data: Snapshot
   busy: boolean
   send: Send
-  staff?: boolean
   dismiss: () => void
 }) {
   const [code, setCode] = useState('')
+  const [visible, setVisible] = useState(false)
   const [shared, setShared] = useState(false)
   const [name, setName] = useState('')
-  const demo = data.demoCodes
   const hospitality = data.settings?.contacts?.hospitality
+  const phone = hospitality || data.settings?.contacts?.reception
   const ready = code.trim() && (!shared || name.trim())
-  async function signIn(value: string) {
-    const result = await send(
-      staff
-        ? { action: 'login', staff: true, code: value.trim() }
-        : {
-            action: 'login',
-            roomLogin: true,
-            code: value.trim(),
-            name: shared ? name.trim() : undefined,
-          },
-    )
+  async function signIn() {
+    setVisible(false)
+    const result = await send({
+      action: 'login',
+      unified: true,
+      code: code.trim(),
+      name: shared ? name.trim() : undefined,
+    })
     if (result?.needsGuestName) setShared(true)
   }
   return (
@@ -179,100 +216,78 @@ function Login({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (ready && !busy) void signIn(code)
+          if (ready && !busy) void signIn()
         }}
       >
-        <h3>{staff ? 'Staff sign in' : 'Guest sign in'}</h3>
-        {staff ? (
+        <h3>Welcome</h3>
+        <p id="code-hint" aria-live="polite">
+          {shared
+            ? 'This room is shared. Enter your name as registered at check-in.'
+            : 'Use your assigned room number or your staff access code.'}
+        </p>
+        <label htmlFor="rs-code">Room number or access code</label>
+        <div className="rs-code">
+          <input
+            id="rs-code"
+            aria-describedby="code-hint"
+            type={visible ? 'text' : 'password'}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint={shared ? 'next' : 'go'}
+            autoFocus
+            required
+            maxLength={256}
+            value={code}
+            readOnly={busy}
+            onChange={(e) => {
+              dismiss()
+              setCode(e.target.value)
+              setShared(false)
+              setName('')
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={visible ? 'Hide code' : 'Show code'}
+            onClick={() => setVisible(!visible)}
+          >
+            {visible ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
+          </button>
+        </div>
+        {shared && (
           <>
-            <p>Enter your team’s access code.</p>
-            <label htmlFor="rs-code">Access code</label>
+            <label htmlFor="rs-name">Guest name</label>
             <input
-              id="rs-code"
-              placeholder="Enter your code"
-              type="password"
-              autoCapitalize="none"
-              autoComplete="current-password"
+              id="rs-name"
+              aria-describedby="code-hint"
+              autoComplete="name"
+              autoCapitalize="words"
               autoCorrect="off"
+              enterKeyHint="go"
+              autoFocus
               required
-              maxLength={256}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </>
-        ) : (
-          <>
-            <p id="room-hint" aria-live="polite">
-              {shared
-                ? 'This room is shared. Enter your name as registered at check-in.'
-                : 'Enter the room number assigned at check-in.'}
-            </p>
-            <label htmlFor="rs-room">Room number</label>
-            <input
-              id="rs-room"
-              aria-describedby="room-hint"
-              autoComplete="off"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              enterKeyHint={shared ? 'next' : 'go'}
-              required
-              maxLength={32}
-              placeholder="e.g. 204"
-              value={code}
+              maxLength={70}
+              placeholder="Full name"
+              value={name}
               readOnly={busy}
               onChange={(e) => {
                 dismiss()
-                setCode(e.target.value)
-                setShared(false)
-                setName('')
+                setName(e.target.value)
               }}
             />
-            {shared && (
-              <>
-                <label htmlFor="rs-name">Guest name</label>
-                <input
-                  id="rs-name"
-                  autoComplete="name"
-                  autoCapitalize="words"
-                  autoCorrect="off"
-                  enterKeyHint="go"
-                  autoFocus
-                  required
-                  maxLength={70}
-                  placeholder="Full name"
-                  value={name}
-                  readOnly={busy}
-                  onChange={(e) => {
-                    dismiss()
-                    setName(e.target.value)
-                  }}
-                />
-              </>
-            )}
           </>
         )}
-        <button className="rs-action" disabled={busy || !ready}>
+        <button className="rs-action" type="submit" disabled={busy || !ready}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        {!staff && (
-          <a className="guest-phone" href={hospitality ? 'tel:' + hospitality : desk}>
-            <Phone size={16} />
-            {hospitality ? 'Call hospitality' : 'Hospitality via reception'}
-          </a>
-        )}
-        {staff && data.role === 'guest' && (
-          <p>Signing in will replace the guest session in this browser.</p>
-        )}
+        <a className="guest-phone" href={phone ? 'tel:' + phone : desk}>
+          <Phone size={16} aria-hidden />
+          {hospitality ? 'Call hospitality' : 'Call reception'}
+        </a>
       </form>
-      {demo && (
-        <aside className="rs-example">
-          <strong>Local preview</strong>
-          <p>Sample guests and orders only</p>
-          <button disabled={busy} onClick={() => signIn(staff ? demo.staff : demo.guest)}>
-            {staff ? 'Try as staff' : 'Try as guest'}
-          </button>
-        </aside>
-      )}
     </div>
   )
 }
@@ -280,7 +295,6 @@ function Login({
 export default function Service({
   close,
   session,
-  staff,
   mart,
   directory,
   wrongRoom,
@@ -288,7 +302,6 @@ export default function Service({
 }: {
   close: () => void
   session: Session
-  staff: boolean
   mart: boolean
   directory: () => void
   wrongRoom: () => void
@@ -296,9 +309,11 @@ export default function Service({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const { data, busy, error, offline, sync, dismiss } = session
-  const shopping = mart && data && data.role !== 'admin'
-  const showLogin =
-    !mart && (data?.role === null || (staff && data?.role === 'guest'))
+  const staff = data?.role === 'admin'
+  const shopping = mart && data && !staff
+  const login = data?.role === null && (
+    <Login data={data} busy={busy} send={sync} dismiss={dismiss} />
+  )
   useLayoutEffect(() => {
     const el = dialog.current!
     if (!staff) return
@@ -306,7 +321,8 @@ export default function Service({
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [staff])
-  const title = staff || data?.role === 'admin' ? 'Wedding team' : label
+  const title = staff ? 'Wedding team' : label
+  const Symbol = title === 'Sign in' ? Profile : ServiceBell
   return (
     <dialog
       ref={dialog}
@@ -321,14 +337,14 @@ export default function Service({
     >
       {!shopping && (
         <header className="rs-head">
-          <ServiceBell aria-hidden size={25} />
+          <Symbol aria-hidden size={25} />
           <div>
             <h2 tabIndex={-1} id="rs-title">
               {title}
             </h2>
-            {data?.role && data.demo && <small>Local preview</small>}
+            {data?.demo && <small>Local preview</small>}
           </div>
-          {data?.role && !showLogin && (
+          {staff && (
             <button disabled={busy} onClick={() => sync({ action: 'logout' })}>
               Sign out
             </button>
@@ -374,13 +390,13 @@ export default function Service({
           )}
         </div>
       )}
-      {showLogin && <Login data={data} busy={busy} send={sync} staff={staff} dismiss={dismiss} />}
+      {!mart && login}
       {shopping && (
         <Suspense fallback={<div className="rs-empty">Opening MJ Mart…</div>}>
           <GuestShop
             close={close}
             data={data.role === 'guest' ? data : undefined}
-            login={data.role === null && <Login data={data} busy={busy} send={sync} dismiss={dismiss} />}
+            login={login}
             dismiss={dismiss}
             busy={busy}
             send={sync}
@@ -390,15 +406,7 @@ export default function Service({
           />
         </Suspense>
       )}
-      {!staff && data?.role === 'admin' && (
-        <div className="rs-empty">
-          You’re signed in as staff. Sign out to use a guest account.
-          <a className="guest-phone" href="#admin">
-            Open team desk
-          </a>
-        </div>
-      )}
-      {staff && data?.role === 'admin' && (
+      {staff && (
         <Suspense
           fallback={
             <div className="rs-empty" role="status">

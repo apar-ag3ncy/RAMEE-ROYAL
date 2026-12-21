@@ -89,7 +89,7 @@ export type WeddingData = {
 }
 export type WeddingCommand =
   | { action: 'rsvp'; rsvp: 'yes' | 'no' | 'maybe' }
-  | { action: 'request'; request: RequestDetails }
+  | { action: 'request'; requestId?: string; request: RequestDetails }
   | {
       action: 'updateRequest'
       id: string

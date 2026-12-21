@@ -64,7 +64,7 @@ async function preview() {
     db,
     adminSecret: codes.staff,
     teamSecrets,
-    demo: { codes, fixtures },
+    demo: { fixtures },
   })
 }
 let service

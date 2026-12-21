@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
   Clock,
   Hourglass,
@@ -20,6 +20,7 @@ import { time } from './service/ShopControls'
 import { highlights } from './guide'
 import { Sheet } from './Sheets'
 import type { ResortEvent, useEvents } from './events'
+import './planner.css'
 
 type Schedule = ReturnType<typeof useEvents>
 export type Section = ResortEvent['kind']
@@ -28,6 +29,9 @@ export interface Bookmark {
   reminders: boolean
   offset: number
   itemId?: string
+  day?: number
+  detail?: string
+  outfit?: Look
 }
 
 function Cloche() {
@@ -119,88 +123,127 @@ function Entry({
   const { cover, word = item.title.split(/\s+/)[0], procession } = eventArt(item.id)
   const Time = timeIcon(item.timeLabel)
   const id = useId()
+  const venue = item.venue.includes('To be confirmed')
+    ? 'Venue to be confirmed'
+    : item.venue.replace(' — Starting Point', '')
   return (
     <article className="event" data-event={item.id}>
-      <div className="event-body">
-        {cover && <EventCover src={cover} />}
-        <div className="event-bar">
-          <div className="event-time" id={id + '-time'}>
-            {saved ? (
-              <BellRinging size={15} weight="fill" aria-hidden />
-            ) : (
-              <Time size={15} aria-hidden />
-            )}
-            {procession && <strong>{procession} ·</strong>}
-            <span>{item.timeLabel}</span>
-          </div>
-          <span className="event-dots" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-              <circle cx="4" cy="10" r="1.5" />
-              <circle cx="10" cy="10" r="1.5" />
-              <circle cx="16" cy="10" r="1.5" />
-            </svg>
-          </span>
-        </div>
-        <span id={id + '-place'} hidden>
-          {item.venue}
-        </span>
-        {live && <b className="event-live">Happening now</b>}
-        <h3>
-          <button
-            className="event-more"
-            aria-label={'Event details for ' + item.title}
-            aria-describedby={id + '-time ' + id + '-place'}
-            aria-haspopup="dialog"
-            onClick={details}
-          >
+      <h3>
+        <button
+          className="event-more"
+          aria-label={'Event details for ' + item.title}
+          aria-describedby={id + '-date ' + id + '-time ' + id + '-place'}
+          aria-haspopup="dialog"
+          onClick={details}
+        >
+          <span className="event-body">
+            {cover && <EventCover src={cover} />}
+            <span className="event-bar">
+              <span className="event-time" id={id + '-time'}>
+                {saved ? (
+                  <BellRinging size={15} weight="fill" aria-hidden />
+                ) : (
+                  <Time size={15} aria-hidden />
+                )}
+                {procession && <strong>{procession} ·</strong>}
+                <span>{item.timeLabel}</span>
+              </span>
+              <time className="event-date" id={id + '-date'} dateTime={item.date}>
+                {item.date.slice(-2)} Feb
+              </time>
+            </span>
+            {live && <b className="event-live">Happening now</b>}
             <span className="event-word" data-letters={word.length}>
               {word}
             </span>
-          </button>
-        </h3>
-      </div>
+          </span>
+          <span className="event-info">
+            <strong>{item.title}</strong>
+            <span id={id + '-place'}>{venue}</span>
+          </span>
+        </button>
+      </h3>
     </article>
   )
 }
 
-function DateBar({ openLook }: { openLook: (look: Look) => void }) {
+function DateBar({
+  openLook,
+  selected,
+  changes,
+  offset,
+}: {
+  openLook: (look: Look) => void
+  selected: RefObject<number>
+  changes: Announcement[]
+  offset: number
+}) {
   const dates = useRef<HTMLDivElement>(null)
-  const [current, setCurrent] = useState(0)
-  const jumping = useRef(false)
+  const [current, setCurrent] = useState(selected.current)
+  const jumping = useRef<number | null>(null)
+  const targets = useRef<number[]>([])
+  function select(index: number) {
+    if (selected.current === index) return
+    selected.current = index
+    setCurrent(index)
+  }
   useLayoutEffect(() => {
     const bar = dates.current!
     const programme = bar.parentElement!
     const scroller = programme.parentElement!
     const sections = Array.from(programme.querySelectorAll<HTMLElement>('.celebration-day'))
     let boundaries: number[] = []
-    let bottom = 0
-
-    function sync() {
+    function track(top: number) {
       // A date tap goes straight to the selected day, without highlighting
       // intermediate dates as they pass under the sticky bar.
-      if (jumping.current || !boundaries.length) return
-      const top = scroller.scrollTop
+      if (jumping.current !== null && Math.abs(top - targets.current[jumping.current]) > 1) return
+      jumping.current = null
+      if (!boundaries.length) return
       let day = 0
       while (day + 1 < boundaries.length && top >= boundaries[day + 1]) day++
-      // The farewell may be too short to reach the sticky bar.
-      if (top > 1 && top >= bottom - 1) day = sections.length - 1
-      setCurrent(day)
+      select(day)
     }
+    const sync = () => track(scroller.scrollTop)
     function measure() {
-      if (!scroller.clientHeight) return
-      const threshold = bar.offsetHeight + scroller.clientHeight * 0.2
-      boundaries = sections.map((section) => section.offsetTop - threshold)
-      bottom = scroller.scrollHeight - scroller.clientHeight
-      sync()
+      const paneHeight = scroller.clientHeight
+      if (!paneHeight) return
+      // Read geometry together. A tap or scroll then needs no card layout reads.
+      const barHeight = bar.offsetHeight
+      const height = paneHeight - parseFloat(getComputedStyle(scroller).paddingBottom)
+      const offsets = sections.map((section) => section.offsetTop - barHeight)
+      const threshold = (height - barHeight) * 0.2
+      boundaries = offsets.map((top) => top - threshold)
+      const previous = targets.current
+      targets.current = offsets.map((top, index) => (index === 0 ? 0 : top))
+      const target = jumping.current
+      const moved = target !== null && previous[target] !== targets.current[target]
+      if (previous.length && !moved) sync()
+      // Leave enough space for the farewell's single card to clear the sticky
+      // controls, even on tall phones. Do not show yesterday's dinner first.
+      programme.style.minHeight = offsets[offsets.length - 1] + height + 'px'
+      scroller.style.scrollPaddingTop = barHeight + 'px'
+      if (moved) jump(target)
     }
     function release(event: Event) {
       // A scrollend from a previous jump can arrive during the next one.
       // Give control back on user input, including a swipe on the sticky dates.
+      if (jumping.current === null) return
       if (event.type === 'pointerdown' && bar.contains(event.target as Node)) return
-      jumping.current = false
+      jumping.current = null
+      const top = scroller.scrollTop
+      scroller.scrollTo({ top, behavior: 'instant' })
+      track(top)
     }
 
     // Only remeasure when the list, font metrics or viewport actually change.
+    const initial = selected.current
+    measure()
+    if (offset) {
+      scroller.scrollTo({ top: offset, behavior: 'instant' })
+      sync()
+    } else {
+      jump(initial, true)
+    }
     const resize = new ResizeObserver(measure)
     for (const el of [scroller, programme, bar, ...sections]) resize.observe(el)
     scroller.addEventListener('scroll', sync, { passive: true })
@@ -208,25 +251,26 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
     for (const type of releaseEvents) scroller.addEventListener(type, release, { passive: true })
     return () => {
       resize.disconnect()
+      scroller.style.removeProperty('scroll-padding-top')
       scroller.removeEventListener('scroll', sync)
       for (const type of releaseEvents) scroller.removeEventListener(type, release)
     }
   }, [])
 
-  function jump(index: number) {
-    const bar = dates.current!
-    const programme = bar.parentElement!
-    const day = programme.querySelectorAll<HTMLElement>('.celebration-day')[index]
-    if (!day) return
-    jumping.current = true
-    setCurrent(index)
-    programme.parentElement!.scrollTo({
-      top: index === 0 ? 0 : day.offsetTop - bar.offsetHeight,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    })
+  function jump(index: number, instant = false) {
+    const top = targets.current[index]
+    if (top === undefined) return
+    const scroller = dates.current!.parentElement!.parentElement!
+    const smooth =
+      !instant &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      Math.abs(scroller.scrollTop - top) > 1
+    jumping.current = smooth ? index : null
+    select(index)
+    scroller.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
   }
   return (
-    <>
+    <div className="dates" data-day={current} ref={dates}>
       <div className="programme-title">
         <h3>
           February <span>2027</span>
@@ -235,7 +279,7 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
           <Hanger size={21} aria-hidden /> Outfit ideas
         </button>
       </div>
-      <div className="dates" data-day={current} role="group" aria-label="Jump to date" ref={dates}>
+      <div className="date-options" role="group" aria-label="Jump to date">
         {days.map(({ date, weekday }, index) => (
           <button
             key={date}
@@ -248,7 +292,23 @@ function DateBar({ openLook }: { openLook: (look: Look) => void }) {
           </button>
         ))}
       </div>
-    </>
+      {changes.length > 0 && (
+        <details className="updates">
+          <summary aria-live="polite">
+            <BellSimple size={20} />
+            <b>{changes[0].message}</b>
+            <CaretRight size={16} />
+          </summary>
+          <small>{time.format(changes[0].createdAt)} IST</small>
+          {changes.slice(1).map((a) => (
+            <p key={a.id}>
+              <time>{time.format(a.createdAt)}</time>
+              {a.message}
+            </p>
+          ))}
+        </details>
+      )}
+    </div>
   )
 }
 
@@ -260,6 +320,7 @@ export function Planner({
   visit,
   order,
   toast,
+  onRead,
 }: {
   from: Bookmark
   changes?: Announcement[]
@@ -268,22 +329,76 @@ export function Planner({
   visit: (p: Place, at: Bookmark) => void
   order: (at: Bookmark) => void
   toast: string
+  onRead?: (id: string) => void
 }) {
-  const [detail, setDetail] = useState('')
-  const current = data.events.find((e) => e.id === detail)
+  const { live, today } = highlights(data.events, data.now)
+  const todayIndex = Math.max(0, days.findIndex((d) => d.date === today))
+  const selected = useRef(from.day ?? todayIndex)
   const [page, setPage] = useState(from)
-  const [outfit, setOutfit] = useState<Look>()
-  useLayoutEffect(() => {
-    setPage(from)
-    setOutfit(undefined)
-  }, [from])
-  const { section, reminders } = page
-  const { live } = highlights(data.events, data.now)
+  const current = data.events.find((e) => e.id === page.detail)
   const content = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const scroller = content.current!.parentElement!
-    scroller.scrollTop = page.offset
-  }, [page])
+    selected.current = from.day ?? todayIndex
+    setPage(from)
+  }, [from, todayIndex])
+  useLayoutEffect(() => {
+    function restore(event: PopStateEvent) {
+      const at: Bookmark | undefined = event.state?.itinerary
+      if (!at) return
+      selected.current = at.day ?? todayIndex
+      setPage(at)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [todayIndex])
+  const { section, reminders, outfit } = page
+  const latest = changes[0]?.id
+  const read = useEffectEvent((id: string) => onRead?.(id))
+  useEffect(() => {
+    if (!latest || current || reminders || outfit) return
+    const summary = content.current?.querySelector('.updates summary')
+    if (!summary || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && !document.hidden) {
+        read(latest)
+        observer.disconnect()
+      }
+    })
+    const observe = () => {
+      if (document.hidden) observer.disconnect()
+      else observer.observe(summary)
+    }
+    observe()
+    document.addEventListener('visibilitychange', observe)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', observe)
+    }
+  }, [latest, section, current, reminders, outfit, data.loading])
+  function position(): Bookmark {
+    const offset = content.current!.parentElement!.scrollTop
+    return { ...page, day: selected.current, offset }
+  }
+  function change(section: Section, reminders: boolean) {
+    const next = { section, reminders, day: selected.current, offset: 0 }
+    history.replaceState(
+      { ...history.state, itinerary: next },
+      '',
+      section === 'meal' ? '#meals' : '#events',
+    )
+    setPage(next)
+  }
+  // Same-document entries let the browser Back gesture close one overlay
+  // at a time. The underlying scroll pane stays mounted and in position.
+  function open(overlay: { detail: string } | { outfit: Look }) {
+    const at = position()
+    const next = { ...at, ...overlay }
+    history.replaceState({ ...history.state, itinerary: at }, '')
+    history.pushState({ itinerary: next }, '')
+    setPage(next)
+  }
+  const openLook = (outfit: Look) => open({ outfit })
+  const back = () => history.back()
   const list = data.events.filter((item) =>
     reminders ? data.reminders.includes(item.id) : item.kind === section,
   )
@@ -292,7 +407,7 @@ export function Planner({
       className="round reminder-filter"
       aria-label="My reminders"
       aria-pressed={reminders}
-      onClick={() => setPage({ section, reminders: !reminders, offset: 0 })}
+      onClick={() => change(section, !reminders)}
     >
       {reminders ? <BellRinging weight="fill" /> : <BellSimple />}
       {data.reminders.length > 0 && <span>{data.reminders.length}</span>}
@@ -301,7 +416,7 @@ export function Planner({
   const tabs = (
     <Sections
       current={reminders ? undefined : section}
-      open={(next) => setPage({ section: next, reminders: false, offset: 0 })}
+      open={(next) => change(next, false)}
     />
   )
   return (
@@ -309,10 +424,10 @@ export function Planner({
       <Sheet
         title="Wedding itinerary"
         close={close}
-        toast={toast}
+        toast={current ? '' : toast}
         wedding={{ reminders: bell, sections: tabs }}
       >
-        <div className="programme" ref={content} key={reminders ? 'saved' : section}>
+        <div className="programme" ref={content} key={reminders ? 'saved' : section + todayIndex}>
           {reminders ? (
             <div className="reminder-heading">
               <h3>My reminders</h3>
@@ -326,23 +441,9 @@ export function Planner({
               )}
             </div>
           ) : (
-            list.length > 0 && <DateBar openLook={setOutfit} />
-          )}
-          {!reminders && section === 'event' && changes.length > 0 && (
-            <details className="updates">
-              <summary aria-live="polite">
-                <BellSimple size={20} />
-                <b>{changes[0].message}</b>
-                <CaretRight size={16} />
-              </summary>
-              <small>{time.format(changes[0].createdAt)} IST</small>
-              {changes.slice(1).map((a) => (
-                <p key={a.id}>
-                  <time>{time.format(a.createdAt)}</time>
-                  {a.message}
-                </p>
-              ))}
-            </details>
+            list.length > 0 && (
+              <DateBar openLook={openLook} selected={selected} offset={page.offset} changes={changes} />
+            )
           )}
           {data.error && (
             <p role="status">Couldn’t refresh the itinerary. Check your connection.</p>
@@ -351,9 +452,11 @@ export function Planner({
           {section === 'meal' && !reminders && (
             <button
               className="meal-service"
-              onClick={() =>
-                order({ section, reminders, offset: content.current!.parentElement!.scrollTop })
-              }
+              onClick={() => {
+                const at = position()
+                history.replaceState({ ...history.state, itinerary: at }, '')
+                order(at)
+              }}
             >
               <ServiceBell size={22} aria-hidden />
               Open MJ Mart
@@ -379,7 +482,7 @@ export function Planner({
                     item={item}
                     live={live?.id === item.id}
                     saved={data.reminders.includes(item.id)}
-                    details={() => setDetail(item.id)}
+                    details={() => open({ detail: item.id })}
                   />
                 ))}
               </section>
@@ -411,18 +514,20 @@ export function Planner({
           item={current}
           data={data}
           toast={toast}
-          back={() => setDetail('')}
+          back={back}
+          openLook={openLook}
           visit={(p) =>
             visit(p, {
               section,
               reminders,
+              day: selected.current,
               itemId: current.id,
               offset: content.current!.parentElement!.scrollTop,
             })
           }
         />
       )}
-      {outfit && <Outfits initial={outfit} back={() => setOutfit(undefined)} />}
+      {outfit && <Outfits initial={outfit} back={back} />}
     </>
   )
 }

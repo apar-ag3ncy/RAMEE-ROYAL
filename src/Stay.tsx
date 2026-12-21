@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard, PrivateDetails } from './service/GuestExtras'
@@ -25,6 +25,7 @@ type Props = {
   busy: boolean
   room: (id: string, number: string) => void
   initial?: RequestKind | 'help'
+  buggyStop?: string
 }
 
 function TransferInfo({ trip }: { trip?: Transfer }) {
@@ -49,11 +50,15 @@ function TransferInfo({ trip }: { trip?: Transfer }) {
 function HelpForm({
   kind,
   setKind,
+  stopName,
+  urgent,
   busy,
   send,
   done,
 }: {
   kind: RequestKind
+  stopName?: string
+  urgent: string
   setKind: (type: RequestKind) => void
   busy: boolean
   send: Send
@@ -63,6 +68,8 @@ function HelpForm({
   const [pickup, from] = useState('')
   const [destination, to] = useState('')
   const buggy = kind === 'buggy'
+  const detailsRequired = ['lost', 'special', 'room'].includes(kind)
+  const last = useRef<{ body: string; id: string } | null>(null)
   function stop(label: string, value: string, choose: (v: string) => void, except?: string) {
     return (
       <label>
@@ -83,13 +90,11 @@ function HelpForm({
       className="guide-card help-form"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (
-          await send({
-            action: 'request',
-            request: { kind, note: note.trim(), ...(buggy ? { pickup, destination } : {}) },
-          })
-        )
-          done()
+        if (detailsRequired && !note.trim()) return
+        const request = { kind, note: note.trim(), ...(buggy ? { pickup, destination } : {}) }
+        const body = JSON.stringify(request)
+        if (last.current?.body !== body) last.current = { body, id: crypto.randomUUID() }
+        if (await send({ action: 'request', requestId: last.current.id, request })) done()
       }}
     >
       <label>
@@ -104,6 +109,33 @@ function HelpForm({
       </label>
       {buggy && (
         <>
+          {stopName && (
+            <div className="stop-choice">
+              <p>{stopName}</p>
+              <div className="guide-actions">
+                <button
+                  type="button"
+                  aria-pressed={pickup === stopName}
+                  onClick={() => {
+                    from(stopName)
+                    if (destination === stopName) to('')
+                  }}
+                >
+                  Pick me up here
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={destination === stopName}
+                  onClick={() => {
+                    to(stopName)
+                    if (pickup === stopName) from('')
+                  }}
+                >
+                  Take me here
+                </button>
+              </div>
+            </div>
+          )}
           {stop('Pickup point', pickup, (v) => {
             from(v)
             if (destination === v) to('')
@@ -113,11 +145,16 @@ function HelpForm({
         </>
       )}
       {kind === 'medical' && (
-        <p>For urgent help, call the desk directly. Requests are reviewed by the medical team.</p>
+        <a className="guide-action" href={urgent}>
+          <Phone size={18} aria-hidden />
+          Call now for urgent help
+        </a>
       )}
       <label>
         Note to {requestTypes[kind]}
+        {detailsRequired && ' (required)'}
         <textarea
+          required={detailsRequired}
           maxLength={300}
           rows={3}
           value={note}
@@ -127,11 +164,13 @@ function HelpForm({
               ? 'What did you lose and where?'
               : kind === 'room'
                 ? 'Tell us what needs correcting'
-                : 'Add details if needed'
+                : kind === 'special'
+                  ? 'What would you like help with?'
+                  : 'Add details if needed'
           }
         />
       </label>
-      <button className="guide-action" disabled={busy}>
+      <button className="guide-action" disabled={busy || (detailsRequired && !note.trim())}>
         {busy ? 'Sending…' : 'Send request'}
         <CaretRight size={17} />
       </button>
@@ -139,26 +178,34 @@ function HelpForm({
   )
 }
 
-export function Stay({ data, send, busy, room, initial }: Props) {
+export function Stay({ data, send, busy, room, initial, buggyStop }: Props) {
   const { guest, orders, requests = [], settings } = data
   const { stay = {} } = guest
   const [kind, setKind] = useState<RequestKind | undefined>(
     initial === 'help' ? 'special' : initial,
   )
   const [submitted, setSubmitted] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+  const previousOffset = useRef(0)
+  useLayoutEffect(() => {
+    // Switching between a request form and the list is a view change. Restore
+    // the position before paint rather than sliding through unrelated cards.
+    page.current?.scrollTo({ top: kind || submitted ? 0 : previousOffset.current, behavior: 'instant' })
+  }, [kind, submitted])
   const ask = (type: RequestKind) => {
+    if (!kind) previousOffset.current = page.current?.scrollTop ?? 0
     setKind(type)
     setSubmitted(false)
-    document.querySelector('.stay-page')?.scrollTo(0, 0)
   }
+  const reception = settings?.contacts?.reception ? 'tel:' + settings.contacts.reception : desk
   const phoneList = (
     <section className="guide-card stay-contacts">
-      <h2>Get help</h2>
+      <h2>Call the team</h2>
       <div>
         {contacts.map((name) => {
           const number = settings?.contacts?.[name]
           return (
-            <a href={number ? 'tel:' + number : desk} key={name}>
+            <a href={number ? 'tel:' + number : reception} key={name}>
               <Phone size={17} />
               <span>
                 {name}
@@ -180,9 +227,9 @@ export function Stay({ data, send, busy, room, initial }: Props) {
     </section>
   )
   return (
-    <div className="guide-page stay-page">
+    <div className="guide-page stay-page" ref={page}>
       <header className="guide-head">
-        <h1>{kind ? 'Get help' : 'My stay'}</h1>
+        <h1>{kind ? (kind === 'special' ? 'Get help' : types[kind]) : 'My stay'}</h1>
         {kind ? (
           <button aria-label="Back to my stay" onClick={() => setKind(undefined)}>
             <X size={21} />
@@ -196,6 +243,8 @@ export function Stay({ data, send, busy, room, initial }: Props) {
       {kind ? (
         <>
           <HelpForm
+            stopName={buggyStop}
+            urgent={settings?.contacts?.medical ? 'tel:' + settings.contacts.medical : reception}
             key={kind}
             kind={kind}
             setKind={ask}
@@ -210,11 +259,6 @@ export function Stay({ data, send, busy, room, initial }: Props) {
         </>
       ) : (
         <>
-          {submitted && (
-            <div role="status" className="guide-card">
-              Request received. Follow updates below.
-            </div>
-          )}
           {!submitted && (
             <>
               <section className="guide-card stay-room">
@@ -231,7 +275,7 @@ export function Stay({ data, send, busy, room, initial }: Props) {
                   {roomLabel(guest.room)}
                   <CaretRight size={16} />
                 </button>
-                <p>{stay.wing || 'Wing to be confirmed'}</p>
+                <p>{stay.wing || 'Wing to be confirmed'} · Map shows the room area</p>
                 <dl>
                   <dt>Checkout</dt>
                   <dd>{stay.checkout || 'To be confirmed'}</dd>
@@ -286,7 +330,10 @@ export function Stay({ data, send, busy, room, initial }: Props) {
                 {time.format(r.createdAt)} · {r.team}
               </small>
               <h3>{types[r.kind]}</h3>
-              <b data-status={r.status}>{r.status}</b>
+              <b role="status" data-status={r.status}>
+                {r.status}
+              </b>
+              <p>{roomLabel(r.room)}</p>
               {r.pickup && (
                 <p>
                   {r.pickup} → {r.destination}
@@ -301,7 +348,11 @@ export function Stay({ data, send, busy, room, initial }: Props) {
             <OrderCard key={order.id} order={order} send={send} busy={busy} />
           ))}
           {!requests.length && !orders.length && (
-            <p className="empty-stay">No requests or orders yet.</p>
+            <p className="empty-stay">
+              {data.roomOnly
+                ? 'No requests or orders in this session. Request access to see earlier activity.'
+                : 'No requests or orders yet.'}
+            </p>
           )}
           {submitted && (
             <button className="guide-action" onClick={() => setSubmitted(false)}>

@@ -1,7 +1,7 @@
 {
   "name":"Guest guide · Udaipur",
   "short_name":"Guest guide",
-  "start_url":"/",
+  "start_url":"/#home",
   "display":"standalone",
   "orientation":"portrait",
   "background_color":"#153258",

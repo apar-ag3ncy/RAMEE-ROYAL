@@ -10,6 +10,7 @@ import {
   Search,
   textField,
   time,
+  useDeskListPosition,
   type DeskProps,
 } from './DeskControls'
 import { roomLabel, type Guest } from './model'
@@ -78,11 +79,15 @@ function RideFields({ prefix, value }: { prefix: string; value?: Transfer }) {
 
 const journeys = ['arrival', 'departure'] as const
 export function Transfers({ data, send, busy }: DeskProps) {
+  const listHeading = useDeskListPosition()
   const [guest, setGuest] = useState<Guest>()
   const [query, setQuery] = useState('')
   const close = () => setGuest(undefined)
   if (guest) {
-    if (changed(guest, data.guests)) return <ChangedRecord close={close} />
+    const latest = data.guests.find((g) => g.id === guest.id)
+    if (!latest?.active || latest.name !== guest.name ||
+        journeys.some((j) => JSON.stringify(latest.stay?.[j]) !== JSON.stringify(guest.stay?.[j])))
+      return <ChangedRecord close={close} />
     const id = guest.id
     async function save(e: FormEvent<HTMLFormElement>) {
       e.preventDefault()
@@ -119,7 +124,7 @@ export function Transfers({ data, send, busy }: DeskProps) {
   )
   return (
     <>
-      <div className="desk-bar">
+      <div className="desk-bar" ref={listHeading}>
         <h3>Guest transfers</h3>
       </div>
       <Search label="Guest or driver" value={query} change={setQuery} />
@@ -204,7 +209,8 @@ function RequestForm({
         {request.team === 'transport' && <RideFields prefix="ride" value={request.transport} />}
         <label>
           Private reply
-          <textarea rows={2} name="reply" maxLength={300} defaultValue={request.reply} />
+          <textarea rows={2} name="reply" maxLength={300} defaultValue={request.reply}
+            required={status === 'Cancelled'} />
         </label>
         <label>
           Status
@@ -219,7 +225,8 @@ function RequestForm({
             <option>Cancelled</option>
           </select>
         </label>
-        {final && <small>This will close the request and move it to History.</small>}
+        {final && <small>{status === 'Cancelled' ? 'Explain why in the private reply. ' : ''}
+          This will close the request and move it to History.</small>}
         <button className={status === 'Cancelled' ? 'desk-danger' : 'desk-primary'}>
           {status === 'Cancelled'
             ? 'Cancel request'
@@ -234,6 +241,7 @@ function RequestForm({
 
 const departments = [...new Set(Object.values(requestTypes))]
 export function Requests({ data, send, busy }: DeskProps) {
+  const listHeading = useDeskListPosition()
   const [history, setHistory] = useState(false)
   const [query, setQuery] = useState('')
   const [team, setTeam] = useState('')
@@ -249,14 +257,14 @@ export function Requests({ data, send, busy }: DeskProps) {
     .sort((a, b) =>
       history
         ? (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)
-        : a.createdAt - b.createdAt,
+        : Number(b.kind === 'medical') - Number(a.kind === 'medical') || a.createdAt - b.createdAt,
     )
   const tickets = queue.filter((r) =>
     matches(query, r.name, roomLabel(r.room), labels[r.kind], r.assignee ?? '', route(r)),
   )
   return (
     <>
-      <div className="desk-bar">
+      <div className="desk-bar" ref={listHeading}>
         <h3>
           {history ? 'History' : 'Open'} · {queue.length}
         </h3>
@@ -292,7 +300,7 @@ export function Requests({ data, send, busy }: DeskProps) {
         <Empty query={query} message={history ? 'No closed requests.' : 'No requests waiting.'} />
       )}
       {tickets.map((r) => (
-        <article key={r.id} className="desk-ticket">
+        <article key={r.id} className="desk-ticket" data-priority={!history && r.kind === 'medical'}>
           <div className="desk-row">
             <small>
               {teamLabels[r.team]} · {time.format(r.createdAt)}

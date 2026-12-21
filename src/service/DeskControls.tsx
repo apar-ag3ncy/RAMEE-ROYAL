@@ -1,4 +1,6 @@
+import { useCallback, useRef } from 'react'
 import { MagnifyingGlass, landmarkIcons } from '../icons'
+import { revealResults } from './scroll'
 import type { AdminSnapshot, Send } from './model'
 
 export type DeskProps = { data: AdminSnapshot; busy: boolean; send: Send }
@@ -52,7 +54,10 @@ export function Search({
         aria-label={label}
         placeholder={label}
         value={value}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => {
+          revealResults(e.currentTarget.parentElement!)
+          change(e.target.value)
+        }}
         autoComplete="off"
       />
     </label>
@@ -72,12 +77,25 @@ export function Empty({ query, message }: { query: string; message: string }) {
   )
 }
 
-export function focusTitle(title: HTMLHeadingElement | null) {
+// The list and editor share one pane. Record its position when the list
+// unmounts, without scheduling work on every frame of a swipe.
+export function useDeskListPosition() {
+  const position = useRef(0)
+  return useCallback((heading: HTMLDivElement | null) => {
+    const pane = heading?.closest('.desk-scroll')
+    if (!pane) return
+    pane.scrollTo({ top: position.current, behavior: 'instant' })
+    return () => {
+      position.current = Math.max(0, pane.scrollTop)
+    }
+  }, [])
+}
+
+function focusTitle(title: HTMLHeadingElement | null) {
   if (!title) return
   const section = title.closest('.desk-scroll')
   title.focus({ preventScroll: true })
-  section?.scrollTo(0, 0)
-  return () => section?.scrollTo(0, 0)
+  section?.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 export function FormTitle({

@@ -3,7 +3,8 @@ import { makeBuildings } from './buildings'
 import { makeGrounds } from './grounds'
 import type { Soil } from './soil'
 import type { Driver } from './renderer'
-import { environment, type Landscape } from './valley'
+import type { Landscape } from './landscape'
+import { environment } from './valley'
 import type { MapPose } from './navigation'
 import type { Viewport } from './projection'
 
@@ -44,8 +45,8 @@ export async function createWorld(
   broken: () => void,
   current: () => { pose: MapPose; view: Viewport; elapsed: number; pixelRatio?: number },
   driver: Driver,
-  soil?: Promise<Soil | undefined>,
-  photos?: Landscape,
+  soil: Promise<Soil | undefined> | undefined,
+  photos: Landscape,
 ) {
   const { renderer, gpuWater, gpuSky, backend } = driver
   if (signal.aborted) {
@@ -111,7 +112,12 @@ export async function createWorld(
     scene.add(sun, ambient)
     scene.fog = new T.Fog(night ? 0x1c2e46 : 0x9dacc2, 202, night ? 1650 : 1730)
 
-    const { updateValley, leaves, ready, undergrowth } = environment(scene, night, gpuSky, photos)
+    const { updateValley, leaves, ready, upgrades, undergrowth } = environment(
+      scene,
+      night,
+      gpuSky,
+      photos,
+    )
     // Give pending taps a turn before each CPU-intensive step.
     await new Promise((resolve) => setTimeout(resolve, 0))
     if (disposed) return
@@ -164,11 +170,12 @@ export async function createWorld(
       }
       updateValley(elapsed, p.distance)
     }
-    function draw(fast = false, constrained = false) {
+    function draw(fast = false, constrained = false, presented?: () => void) {
       if (disposed) return
       try {
         prepare(current(), fast, constrained)
         renderer.render(scene, camera)
+        presented?.()
       } catch {
         lost()
       }
@@ -182,6 +189,23 @@ export async function createWorld(
       await new Promise<void>((done) => requestAnimationFrame(() => done()))
       if (disposed) return
       draw()
+    }
+    // Allow navigation immediately. A failed upgrade leaves the lightweight
+    // level visible. Repaint even when reduced motion disables idle frames.
+    let upgradeFrame = 0
+    for (const upgrade of upgrades) {
+      void upgrade()
+        .then((changed) => {
+          if (changed && !disposed) {
+            sun.shadow.needsUpdate = true
+            if (!upgradeFrame)
+              upgradeFrame = requestAnimationFrame(() => {
+                upgradeFrame = 0
+                draw()
+              })
+          }
+        })
+        .catch(() => {})
     }
     return { draw, backend }
   } catch (error) {

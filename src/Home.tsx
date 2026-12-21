@@ -1,5 +1,5 @@
 import { inUdaipur, type Page } from './guide'
-import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons, line } from './icons'
+import { MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import { roomLabel, type GuestSnapshot } from './service/model'
 
@@ -9,16 +9,14 @@ type HomeProps = {
   go: (view: Page) => void
   night: boolean
   now: number
+  unread?: boolean
 }
 
-const Lock = line(
-  'M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM12 14v3',
-)
-
-export function Home({ guest, staff, go, night, now }: HomeProps) {
+export function Home({ guest, staff, go, night, now, unread }: HomeProps) {
   const date = inUdaipur(now).slice(0, 10)
+  const map = night ? '/guide/map-night' : '/guide/map-day'
   const name = guest?.guest.name
-  const account = guest ? roomLabel(guest.guest.room) : undefined
+  const account = staff ? 'Dashboard' : guest ? roomLabel(guest.guest.room) : 'Sign in'
   return (
     <div className="guide-page guide-home">
       <div className="home-masthead">
@@ -27,23 +25,31 @@ export function Home({ guest, staff, go, night, now }: HomeProps) {
             Ramee Royal Resort &amp; Spa
             <span>Udaipur, Rajasthan</span>
           </div>
-          {!staff && (
-            <button onClick={() => go('stay')} aria-label={name || account || 'Guest sign in'}>
-              <Profile size={18} aria-hidden />
-              <span>{name ? name.split(' ')[0] : account || 'Sign in'}</span>
-            </button>
-          )}
+          <button
+            onClick={() => go(staff ? 'admin' : 'stay')}
+            aria-label={staff ? 'Admin dashboard' : name || account}
+          >
+            <Profile size={18} aria-hidden />
+            <span>{name ? name.split(' ')[0] : account}</span>
+          </button>
         </header>
         <div className="invitation">
           <h1>
             {date < '2027-02-15' ? 'You’re invited' : date > '2027-02-17' ? 'Thank you' : 'Welcome'}
           </h1>
           <p>15–17 February 2027</p>
+          {unread && (
+            <button className="home-update" onClick={() => go('events')}>
+              <ServiceBell size={16} aria-hidden /> New guest update
+            </button>
+          )}
         </div>
       </div>
       <button className="home-map" aria-label="Open resort map" onClick={() => go('map')}>
         <img
-          src={night ? '/guide/map-night.webp' : '/guide/map-day.webp'}
+          src={map + '.webp'}
+          srcSet={map + '-640.webp 640w, ' + map + '.webp 900w'}
+          sizes="(max-width: 560px) 92vw, 640px"
           width="900"
           height="452"
           alt=""
@@ -74,10 +80,6 @@ export function Home({ guest, staff, go, night, now }: HomeProps) {
           Get help
         </button>
       </div>
-      <button className="home-admin" onClick={() => go('admin')}>
-        <Lock size={16} aria-hidden />
-        {staff ? 'Admin dashboard' : 'Admin sign in'}
-      </button>
     </div>
   )
 }
