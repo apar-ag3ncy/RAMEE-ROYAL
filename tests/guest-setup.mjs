@@ -26,6 +26,10 @@ async function open(hash = '', overrides = {}) {
     reducedMotion: 'reduce',
   })
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('request', (request) => {
+    if (request.url() === url + 'api/push' && request.method() === 'POST' &&
+      request.postDataJSON()?.action === 'testSound') errors.push('Guest requested a sound test')
+  })
   page.setDefaultTimeout(10000)
   await page.addInitScript(({ options, keys }) => {
     window.attempts = []
@@ -62,7 +66,6 @@ async function open(hash = '', overrides = {}) {
     }
     ServiceWorkerRegistration.prototype.showNotification = async (title, settings) => {
       window.checks.push([title, settings.tag, settings.silent, settings.renotify])
-      if (options.failTest) throw Error('Device notifications unavailable')
     }
     PushManager.prototype.getSubscription = async () => null
     PushManager.prototype.subscribe = async () => {
@@ -92,6 +95,7 @@ async function open(hash = '', overrides = {}) {
 try {
   const first = await open()
   await first.card.waitFor()
+  assert.doesNotMatch(await first.card.innerText(), /\btest\b|sound check/i)
   assert.deepEqual(await first.actions(), [])
   if (safari) {
     await first.card.getByText(/Add to Home Screen/).waitFor()
@@ -130,12 +134,11 @@ try {
   await map.page.close()
 
   if (!safari) {
-    const oneCheck = [['Sound check', 'mj-sound-check', false, true]]
     const both = await open('', { pauseLocation: true })
+    await both.card.getByText(/Sign in to receive wedding updates/).waitFor()
     await both.tap('Allow both')
-    // The first check must appear even if the location prompt is still open.
-    await both.page.waitForFunction(() => window.checks.length && window.finishLocation !== undefined)
-    assert.deepEqual(await both.checks(), oneCheck)
+    await both.page.waitForFunction(() => window.finishLocation !== undefined)
+    assert.deepEqual(await both.checks(), [], 'Permission alone must not trigger a notification')
     await both.page.evaluate(() => window.finishLocation())
     await both.page.getByLabel('Room number or access code').waitFor()
     assert.deepEqual(await both.actions(), ['notify', 'location'])
@@ -144,14 +147,14 @@ try {
     await both.login()
     assert.equal((await (await saved).json()).subscribed, true)
     await both.page.getByText('Wedding notifications are on.').waitFor()
-    assert.deepEqual(await both.checks(), oneCheck)
+    assert.deepEqual(await both.checks(), [], 'Room sign-in and push subscription must stay silent')
     assert.deepEqual(await both.actions(), ['notify', 'location', 'subscribe'])
     await both.tap('Sign out')
     await both.login()
     await both.page.locator('.stay-room').waitFor()
     assert.equal(await both.card.count(), 0)
     assert.deepEqual(await both.actions(), ['notify', 'location', 'subscribe'])
-    assert.deepEqual(await both.checks(), oneCheck)
+    assert.deepEqual(await both.checks(), [])
     await both.page.close()
 
     const denied = await open('', { permission: 'denied' })
@@ -173,27 +176,35 @@ try {
     await neither.card.getByText('Location is off').waitFor()
     await neither.tap('Continue')
     assert.deepEqual(await neither.actions(), [])
+    assert.deepEqual(await neither.checks(), [])
     await neither.page.close()
 
-    const guest = await open('#stay', { geo: 'denied', installed: true, failTest: true })
+    const guest = await open('#stay', { geo: 'denied', installed: true })
     await guest.login()
+    await guest.card.getByText(/Get wedding updates on this phone/).waitFor()
+    assert.doesNotMatch(await guest.card.innerText(), /\btest\b|sound check/i)
     await guest.tap('Allow both')
     await guest.page.getByText('Wedding notifications are on.').waitFor()
     assert.deepEqual(await guest.actions(), ['notify', 'location', 'subscribe'])
-    assert.deepEqual(await guest.checks(), oneCheck, 'A rejected check must not prevent sign-up')
+    assert.deepEqual(await guest.checks(), [], 'Opting in after sign-in must also stay silent')
     await guest.page.close()
 
     const reminders = await open('#events')
     await reminders.page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
     await reminders.tap('Event details for Fiesta de Haldi')
     await reminders.tap('Remind me')
-    await reminders.page.waitForFunction(() => window.checks.length > 0)
-    assert.deepEqual(await reminders.checks(), oneCheck)
+    await reminders.button('Reminder on').waitFor()
+    assert.deepEqual(await reminders.checks(), [], 'Setting a future reminder must stay silent')
     await reminders.tap('Reminder on')
     await reminders.tap('Remind me')
     await reminders.button('Reminder on').waitFor()
-    assert.deepEqual(await reminders.checks(), oneCheck)
+    assert.deepEqual(await reminders.checks(), [])
     assert.deepEqual(await reminders.actions(), ['notify'], 'Personal reminders do not enroll a guest')
+    // Resume nine minutes before Haldi to verify the guest's actual reminder still works.
+    await reminders.page.clock.setFixedTime(new Date('2027-02-15T05:21:00Z'))
+    await reminders.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await reminders.page.waitForFunction(() => window.checks.length > 0)
+    assert.deepEqual(await reminders.checks(), [['Fiesta de Haldi', 'haldi', false, true]])
     await reminders.page.close()
 
     const staff = await open()
@@ -202,6 +213,7 @@ try {
     await staff.login('ROYAL-DESK')
     await staff.page.locator('.desk-scroll').waitFor()
     assert.deepEqual(await staff.actions(), ['notify'])
+    assert.deepEqual(await staff.checks(), [], 'Staff sign-in must not trigger a test automatically')
     await staff.page.close()
   }
   assert.deepEqual(errors, [])

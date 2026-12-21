@@ -83,6 +83,7 @@ export type PublishedAnnouncement = Announcement & {
 export type AdminSnapshot = Omit<Shared, 'announcements'> & {
   role: 'admin'
   team?: Team | 'owner'
+  canTestPush?: boolean
   guests: Guest[]
   pushSubscribers?: number
   scheduledAnnouncements?: { id: string; message: string; scheduledFor: number }[]

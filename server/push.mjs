@@ -11,10 +11,11 @@ export const pushSchema = [
     id TEXT PRIMARY KEY, deviceId TEXT NOT NULL UNIQUE, guestId TEXT NOT NULL REFERENCES guests(id),
     endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS pushSoundChecks (
+  // Keep temporary developer targets out of the wedding subscriber list.
+  `CREATE TABLE IF NOT EXISTS developerPushChecks (
     id TEXT PRIMARY KEY, scheduledFor INTEGER NOT NULL,
-    deviceId TEXT NOT NULL UNIQUE REFERENCES martSessions(id) ON DELETE CASCADE,
-    subscriptionId TEXT NOT NULL REFERENCES pushSubscriptions(id) ON DELETE CASCADE
+    tokenHash TEXT NOT NULL UNIQUE REFERENCES sessions(tokenHash) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS pushJobs (
     id TEXT PRIMARY KEY, requestId TEXT UNIQUE, message TEXT NOT NULL, scheduledFor INTEGER,
@@ -53,8 +54,16 @@ function validateSubscription(subscription) {
   }
 }
 
+// Only the private owner signs in without a team credential. In particular,
+// the shared owner PIN has a verifier and cannot run a device test.
+export function canTestPush(me) {
+  return me.team === 'owner' && me.verifier === null && me.guestId === null
+}
+
 export async function phoneAlerts(tx, me, data, check) {
-  requireValue(me.guestId && me.deviceId, 'Sign in as a guest to manage phone alerts.', 403)
+  const developer = canTestPush(me)
+  const guest = me.guestId && me.deviceId
+  requireValue(developer || guest, 'Phone alerts unavailable for this account.', 403)
   if (!data) {
     let keys = await row(tx, 'SELECT publicKey FROM pushKeys WHERE id=1')
     if (!keys) {
@@ -65,25 +74,31 @@ export async function phoneAlerts(tx, me, data, check) {
         args: [keys.publicKey, keys.privateKey],
       })
     }
-    const subscribed = await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE deviceId=?', me.deviceId)
+    const subscribed = guest && await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE deviceId=?', me.deviceId)
     return { enabled: true, publicKey: keys.publicKey, subscribed: !!subscribed }
   }
   if (data.action === 'testSound') {
-    // Never resolve a recipient from an endpoint supplied by another device.
-    const phone = await row(tx, `SELECT p.id,c.scheduledFor FROM pushSubscriptions p
-      LEFT JOIN pushSoundChecks c ON c.deviceId=p.deviceId AND c.subscriptionId=p.id
-      WHERE p.deviceId=? AND p.guestId=? AND p.endpoint=?`,
-      me.deviceId, me.guestId, text(data.endpoint, 2048))
-    requireValue(phone, 'Turn on notifications on this phone first.', 409)
-    if (phone.scheduledFor > Date.now() - 60_000) return { scheduledFor: phone.scheduledFor }
+    requireValue(developer, 'Private owner access required.', 403)
+    validateSubscription(data.subscription)
+    const { endpoint, keys } = data.subscription
+    requireValue(await row(tx, 'SELECT 1 FROM pushKeys'), 'Refresh to set up alerts.', 409)
+    requireValue(!await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE endpoint=?', endpoint),
+      'Guest devices cannot receive test alerts.', 409)
+    await tx.execute({ sql: 'DELETE FROM developerPushChecks WHERE scheduledFor<=?', args: [Date.now() - 60_000] })
+    const prior = await row(tx, `SELECT scheduledFor FROM developerPushChecks
+      WHERE tokenHash=? AND endpoint=? AND p256dh=? AND auth=?`, me.tokenHash, endpoint, keys.p256dh, keys.auth)
+    if (prior) return { scheduledFor: prior.scheduledFor }
     const { id, scheduledFor, enqueue } = check
-    await tx.execute({
-      sql: 'INSERT OR REPLACE INTO pushSoundChecks(id,scheduledFor,deviceId,subscriptionId) VALUES(?,?,?,?)',
-      args: [id, scheduledFor, me.deviceId, phone.id],
+    const inserted = await tx.execute({
+      sql: `INSERT INTO developerPushChecks(id,scheduledFor,tokenHash,endpoint,p256dh,auth)
+        VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+      args: [id, scheduledFor, me.tokenHash, endpoint, keys.p256dh, keys.auth],
     })
+    requireValue(inserted.rowsAffected, 'Another test is pending.', 409)
     await queueNotification(enqueue, id, scheduledFor)
     return { scheduledFor }
   }
+  requireValue(guest, 'Sign in as a guest to manage phone alerts.', 403)
   if (data.action === 'status') {
     // A room session may have expired since this browser opted in.
     const endpoint = text(data.endpoint, 2048)
@@ -105,6 +120,7 @@ export async function phoneAlerts(tx, me, data, check) {
     if (current?.endpoint === endpoint && current.auth === keys.auth && current.p256dh === keys.p256dh)
       return { subscribed: true }
     await tx.batch([
+      { sql: 'DELETE FROM developerPushChecks WHERE endpoint=?', args: [endpoint] },
       { sql: 'DELETE FROM pushSubscriptions WHERE deviceId=? OR endpoint=?', args: [me.deviceId, endpoint] },
       {
         sql: 'INSERT INTO pushSubscriptions(id,deviceId,guestId,endpoint,p256dh,auth) VALUES (?,?,?,?,?,?)',

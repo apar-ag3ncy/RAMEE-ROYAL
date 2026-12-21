@@ -99,7 +99,7 @@ function SetupCard({ signedIn, complete }: {
           <BellSimple size={22} aria-hidden />
           <span>
             <strong>Notifications</strong>
-            {signedIn ? 'Test the sound and get wedding updates.' : 'Test the sound, then sign in for updates.'}
+            {signedIn ? 'Get wedding updates on this phone.' : 'Sign in to receive wedding updates.'}
           </span>
           <input type="checkbox" aria-label="Notifications" checked={alerts} disabled={busy}
             onChange={(e) => setAlerts(e.target.checked)} />

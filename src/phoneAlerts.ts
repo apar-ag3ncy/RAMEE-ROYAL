@@ -27,8 +27,8 @@ export function support() {
 }
 
 type Command =
-  | { action: 'subscribe'; subscription: PushSubscriptionJSON }
-  | { action: 'status' | 'unsubscribe' | 'testSound'; endpoint: string }
+  | { action: 'subscribe' | 'testSound'; subscription: PushSubscriptionJSON }
+  | { action: 'status' | 'unsubscribe'; endpoint: string }
 
 export async function request(actor: string, command?: Command) {
   const response = await fetch('/api/push', {
@@ -56,34 +56,11 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-// Local to the device. Replacing the last check should still request the
-// system tone. A successful call says nothing about volume or Silent mode.
-export async function checkSound() {
-  try {
-    if (Notification.permission !== 'granted') return false
-    const registration = await withTimeout(navigator.serviceWorker.ready, 5000)
-    const options = {
-      body: 'This test alert is just for this device.',
-      icon: '/icon-192.png',
-      silent: false,
-      tag: 'mj-sound-check',
-      renotify: true,
-    }
-    await registration.showNotification('Sound check', options)
-    return true
-  } catch {
-    return false
-  }
-}
-
-// Only call from an explicit opt-in. Start the check immediately, without
-// waiting for GPS, a guest session or the remote push subscription.
-export async function allowNotifications(onCheck?: (sent: boolean) => void) {
-  const permission = Notification.permission === 'default'
-    ? await Notification.requestPermission()
+// Permission alone must never display a notification.
+export async function allowNotifications() {
+  return Notification.permission === 'default'
+    ? Notification.requestPermission()
     : Notification.permission
-  if (permission === 'granted') void checkSound().then(onCheck)
-  return permission
 }
 
 export function settings(actor: string): Promise<Settings | null> {
@@ -100,6 +77,8 @@ async function loadSettings(actor: string): Promise<Settings | null> {
   const registration = await navigator.serviceWorker.ready
   const subscription = await registration.pushManager.getSubscription()
   const current = { applicationServerKey, registration, subscription, active: false }
+  // The private owner can check this device without joining the guest list.
+  if (actor === 'admin') return current
   // A device can stay subscribed beyond the guest's sign-in. Check the
   // endpoint as well as this session before showing the on/off state.
   if (subscription && Notification.permission === 'granted' && sameKey(current)) {
@@ -116,8 +95,7 @@ function sameKey({ subscription, applicationServerKey }: Settings) {
     new Uint8Array(previous).every((byte, i) => byte === applicationServerKey[i])
 }
 
-export async function enable(actor: string, current: Settings) {
-  // Completing a room sign-in must never trigger a second prompt or tone.
+export async function deviceSubscription(current: Settings) {
   if (Notification.permission !== 'granted') return null
   const { applicationServerKey } = current
   let subscription = current.subscription
@@ -125,10 +103,15 @@ export async function enable(actor: string, current: Settings) {
     await subscription.unsubscribe()
     subscription = null
   }
-  subscription ??= await current.registration.pushManager.subscribe({
+  return subscription ?? current.registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey,
   })
+}
+
+export async function enable(actor: string, current: Settings) {
+  const subscription = await deviceSubscription(current)
+  if (!subscription) return null
   const saved = await request(actor, { action: 'subscribe', subscription: subscription.toJSON() })
   if (saved.subscribed !== true) throw Error()
   return subscription

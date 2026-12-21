@@ -15,6 +15,7 @@ const context = await chromium.launchPersistentContext(join(folder, 'browser'), 
   executablePath: process.env.CHROMIUM,
   ...devices['Pixel 7'],
   viewport: { width: 320, height: 568 },
+  deviceScaleFactor: 1,
 })
 try {
   await context.grantPermissions(['notifications', 'geolocation'], { origin: server.resolvedUrls.local[0] })
@@ -24,8 +25,7 @@ try {
   context.on('request', (request) => {
     if (request.method() === 'POST') writes.push(request.url())
   })
-  // First-visit notification before login. Use the real notification tray,
-  // then close this tab so its pending room sign-in stays isolated.
+  // Check the browser's notification tray before and after room sign-in.
   const first = await context.newPage()
   first.setDefaultTimeout(10000)
   await first.goto(server.resolvedUrls.local[0])
@@ -37,19 +37,15 @@ try {
   await first.getByRole('checkbox', { name: 'Location' }).uncheck()
   await first.getByRole('button', { name: 'Allow notifications' }).tap()
   await first.getByLabel('Room number or access code').waitFor()
-  await first.waitForFunction(async () =>
-    (await (await navigator.serviceWorker.ready).getNotifications()).length > 0)
+  await first.evaluate(async () => { await navigator.serviceWorker.ready })
   const worker = context.serviceWorkers()[0]
   const notices = () => worker.evaluate(async () =>
     (await self.registration.getNotifications()).map((item) => [item.tag, item.silent, item.renotify]))
-  assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
-  await worker.evaluate(async () => {
-    for (const check of await self.registration.getNotifications()) check.close()
-  })
+  assert.deepEqual(await notices(), [], 'Accepting permission must be silent')
   await first.reload()
   await first.getByLabel('Room number or access code').waitFor()
-  assert.deepEqual(await notices(), [], 'Reload must not send another sound check')
-  assert.equal(writes.length, 0, 'The first alert stays private on the device')
+  assert.deepEqual(await notices(), [], 'Reload must stay silent')
+  assert.equal(writes.length, 0)
   await first.close()
   // Stand in for the remote push provider. Use the real guest API, worker
   // and browser notification service.
@@ -69,36 +65,60 @@ try {
     })
   }, { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') })
   const button = (name) => page.getByRole('button', { name, exact: true })
-  await page.goto(server.resolvedUrls.local[0] + '#stay')
-  await page.getByLabel('Room number or access code').fill('204')
-  await button('Sign in').tap()
-  await button('Wedding alerts').tap()
-  await page.locator('dialog .message p').filter({ hasNotText: 'Checking' }).waitFor()
-  assert.match(await page.locator('dialog .message p').innerText(), /Get announcements/)
-  await button('Turn on notifications').tap()
-  await button('Test sound').waitFor()
-  await page.getByText(/Test sent to this phone only/).waitFor()
-  assert.equal(await page.evaluate(() => window.soundChecks), 1)
-  assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
-  const count = writes.length
-  for (let n = 0; n < 2; n++) {
-    await button('Test sound').tap()
-    await page.getByText(/Test sent to this phone only/).waitFor()
-    assert.equal(await page.evaluate(() => window.soundChecks), n + 2)
-    assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
+  const login = async (code, hash) => {
+    await page.goto(server.resolvedUrls.local[0] + hash)
+    await page.getByLabel('Room number or access code').fill(code)
+    await button('Sign in').tap()
   }
-  assert.equal(writes.length, count, 'Immediate sound checks never post to the server')
-  assert.equal(await page.locator('dialog').evaluate((el) => el.scrollWidth > el.clientWidth), false)
-  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'mj-alert-check.png') })
-  // Intercept the delayed request instead of sending a real push.
   const queued = []
   await page.route('**/api/push', async (route) => {
-    queued.push(route.request().postDataJSON())
+    const r = route.request()
+    if (r.method() !== 'POST' || r.postDataJSON().action !== 'testSound') return route.continue()
+    // Don't actually deliver the delayed test to an external provider.
+    queued.push({ actor: r.headers()['x-service-actor'], ...r.postDataJSON() })
     await route.fulfill({ json: { scheduledFor: Date.now() + 15000 } })
   })
+  await login('204', '#stay')
+  await button('Wedding alerts').tap()
+  const sheet = page.getByRole('dialog', { name: 'Wedding alerts' })
+  for (const active of [false, true]) {
+    const action = active ? 'Turn off notifications' : 'Turn on notifications'
+    await button(action).waitFor()
+    if (active) await sheet.getByText('Alerts are on for this phone.').waitFor()
+    assert.doesNotMatch(await sheet.innerText(), /test|sound check|silent mode/i)
+    assert.equal(await sheet.locator('.sheet-content button').count(), 1)
+    assert.equal(await sheet.evaluate((el) => el.scrollWidth > el.clientWidth), false)
+    assert.deepEqual(await notices(), [])
+    assert.equal(await page.evaluate(() => window.soundChecks), 0)
+    if (active && process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'mj-guest-alerts.png') })
+    await button(action).tap()
+  }
+  await button('Turn on notifications').waitFor()
+  assert.deepEqual(await notices(), [])
+  assert.deepEqual(queued, [])
+  await sheet.getByRole('button', { name: 'Close' }).tap()
+  await button('Sign out').tap()
+  await page.getByLabel('Room number or access code').waitFor()
+  await login('ROYAL-PLANNER', '#admin')
+  await page.getByText('Wedding schedule', { exact: true }).waitFor()
+  assert.equal(await page.getByText('Private sound check').count(), 0)
+  await button('Sign out').tap()
+  await page.getByLabel('Room number or access code').waitFor()
+  await login('ROYAL-DESK', '#admin')
+  await page.locator('.desk-tabs').getByRole('button', { name: 'Events' }).tap()
+  await page.getByText('Private sound check').tap()
+  assert.equal(await page.evaluate(() => window.soundChecks), 0)
+  assert.deepEqual(await notices(), [])
+  await button('Test sound').tap()
+  await page.getByText(/Test sent to this device/).waitFor()
+  assert.equal(await page.evaluate(() => window.soundChecks), 1)
+  assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
+  assert.deepEqual(queued, [])
   await button('Test in 15s').tap()
   await page.getByText(/Close MaJaNiLife now/).waitFor()
-  assert.deepEqual(queued, [{ action: 'testSound', endpoint: 'https://fcm.googleapis.com/fcm/send/test' }])
+  assert.equal(queued.length, 1)
+  assert.equal(queued[0].actor, 'admin')
+  assert.equal(queued[0].subscription.endpoint, 'https://fcm.googleapis.com/fcm/send/test')
   assert.equal(await button('Scheduled').isDisabled(), true)
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'mj-private-queued.png') })
   await page.close()
@@ -136,7 +156,7 @@ try {
     ['announcement-now', false, false],
     ['announcement-scheduled', false, false],
   ])
-  console.log('Device-only sound checks and closed-page notifications passed in Chromium.')
+  console.log('Silent guest alerts, owner-only sound checks and closed-page notifications passed in Chromium.')
 } finally {
   await context.close()
   await server.close()

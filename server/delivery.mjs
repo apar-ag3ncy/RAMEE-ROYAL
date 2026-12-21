@@ -94,13 +94,13 @@ async function record(tx, id, results) {
 // retry should never ring a device again or fall through to announcements.
 async function claimSoundCheck(tx, id) {
   const now = Date.now()
-  const phone = await row(tx, `SELECT p.id,p.endpoint,p.auth,p.p256dh,c.scheduledFor
-    FROM pushSoundChecks c JOIN pushSubscriptions p ON p.id=c.subscriptionId AND p.deviceId=c.deviceId
-    JOIN martSessions m ON m.id=c.deviceId JOIN sessions s ON s.tokenHash=m.tokenHash
-    JOIN guests g ON g.id=s.guestId AND g.id=p.guestId
-    WHERE c.id=? AND g.active=1 AND s.expires>?`, id, now)
+  const phone = await row(tx, `SELECT c.endpoint,c.auth,c.p256dh,c.scheduledFor
+    FROM developerPushChecks c JOIN sessions s ON s.tokenHash=c.tokenHash
+    WHERE c.id=? AND s.guestId IS NULL AND s.expires>?
+      AND NOT EXISTS (SELECT 1 FROM teamSessions WHERE tokenHash=s.tokenHash)
+      AND NOT EXISTS (SELECT 1 FROM pushSubscriptions WHERE endpoint=c.endpoint)`, id, now)
   if (phone && phone.scheduledFor > now) return { next: phone.scheduledFor }
-  await tx.execute({ sql: 'DELETE FROM pushSoundChecks WHERE id=?', args: [id] })
+  await tx.execute({ sql: 'DELETE FROM developerPushChecks WHERE id=?', args: [id] })
   if (!phone || now - phone.scheduledFor >= minute) return {}
   const vapid = await row(tx, 'SELECT publicKey,privateKey FROM pushKeys WHERE id=1')
   return { phone, vapid }
@@ -114,16 +114,16 @@ export async function deliverPush(store, { id, hop }, enqueue, send = sendNotifi
     console.info('MJ notification queue verified', id)
     return
   }
-  if (id.startsWith('sound-')) {
+  // Ignore any old guest checks still in the queue when this version goes live.
+  if (id.startsWith('sound-')) return
+  if (id.startsWith('developer-sound-')) {
     const { next, phone, vapid } = await store.transaction((tx) => claimSoundCheck(tx, id))
     if (next) return enqueue(id, next, hop + 1)
     if (!phone) return
     const payload = JSON.stringify({
       id, title: 'Sound check', body: 'This test alert is just for this device.', soundCheck: true,
     })
-    const { expired } = await sendPhone(phone, payload, vapid, send, 30)
-    if (expired) await store.transaction((tx) =>
-      tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE id=?', args: [phone.id] }))
+    await sendPhone(phone, payload, vapid, send, 30)
     return
   }
   const batch = await store.transaction((tx) => claim(tx, id))

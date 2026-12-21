@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
 
 import { flag, requireValue, row, text } from './validation.mjs'
-import { phoneAlerts } from './push.mjs'
+import { canTestPush, phoneAlerts } from './push.mjs'
 import {
   assertAccess,
   canDeliver,
@@ -427,6 +427,7 @@ export class RoomService {
           ...common,
           role: 'admin',
           team: actor.team,
+          ...(canTestPush(actor) && { canTestPush: true }),
           guests: directory.rows.map((g) => {
             const data = guestData(g, actor.team)
             const devices = requestsByGuest.get(g.id)
@@ -557,14 +558,14 @@ export class RoomService {
     requireValue(token, 'Please sign in again.', 401)
     // Keep the queue idempotency key and target time stable on a storage retry.
     const check = data?.action === 'testSound' &&
-      { id: 'sound-' + randomUUID(), scheduledFor: Date.now() + 15_000, enqueue }
+      { id: 'developer-sound-' + randomUUID(), scheduledFor: Date.now() + 15_000, enqueue }
     const result = await this.transaction(async (tx) => {
-      const me = await row(tx, sessionQuery, ...this.sessionKeys(token), Date.now())
+      const me = this.validSession(await row(tx, sessionQuery, ...this.sessionKeys(token), Date.now()))
       requireValue(me, 'Please sign in again.', 401)
       requireValue((me.martId || me.guestId || 'admin') === expectedActor,
         'The signed-in account changed. Refresh to continue.', 409)
       if (data?.action === 'checkQueue') {
-        requireValue(this.validSession(me)?.team === 'owner', 'Owner access required.', 403)
+        requireValue(me.team === 'owner', 'Owner access required.', 403)
         return
       }
       return phoneAlerts(tx, me, data, check)

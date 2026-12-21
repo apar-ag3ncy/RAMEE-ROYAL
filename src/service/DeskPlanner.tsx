@@ -3,6 +3,7 @@ import { occurrences, startTime, type ResortEvent } from '../events'
 import { BellSimple, CalendarDays, CaretRight } from '../icons'
 import { findPlace, places } from '../places'
 import { changed, ChangedRecord, FormTitle, textField, useDeskListPosition, type DeskProps } from './DeskControls'
+import { PrivateSoundCheck } from './PrivateSoundCheck'
 
 const announcementTime = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
@@ -371,6 +372,7 @@ export default function Planner(props: DeskProps) {
         <h3>Wedding schedule</h3>
       </div>
       <Announcements {...props} />
+      {props.data.canTestPush && <PrivateSoundCheck />}
       {published && (
         <p className="desk-request" role="status">
           Event updated and announced.

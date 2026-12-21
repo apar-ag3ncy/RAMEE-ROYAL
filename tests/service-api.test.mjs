@@ -1399,29 +1399,34 @@ test('guests can sign in and order only after a room is assigned', async (t) => 
   assert.equal((await staff.send()).orders[0].name, name)
 })
 
-async function alertFixture(t) {
+function testSubscription() {
+  return {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/' + randomUUID(),
+    keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
+  }
+}
+
+async function alertFixture(t, options = {}) {
   const queue = []
   const enqueue = async (id, at, hop = 0) => queue.push({ id, at, hop })
-  const f = await assignedRoom(t, { enqueue })
+  const f = await assignedRoom(t, { ...options, enqueue })
   const store = new RoomService(f.db, f.adminSecret)
+  const alertsFor = (client, actor) => async (data, status = 200) => {
+    const result = await request(f.handler, data, {
+      cookie: client.cookie, 'x-service-actor': actor,
+    }, undefined, '/api/push')
+    assert.equal(result.status, status)
+    return result.body
+  }
   const addPhone = async () => {
     const phone = f.client()
     const session = await phone.login('42')
-    const alerts = async (data, status = 200) => {
-      const result = await request(f.handler, data, {
-        cookie: phone.cookie, 'x-service-actor': session.guest.id,
-      }, undefined, '/api/push')
-      assert.equal(result.status, status)
-      return result.body
-    }
-    const subscription = {
-      endpoint: 'https://fcm.googleapis.com/fcm/send/' + randomUUID(),
-      keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
-    }
+    const alerts = alertsFor(phone, session.guest.id)
+    const subscription = testSubscription()
     const subscribe = () => alerts({ action: 'subscribe', subscription })
     return { phone, alerts, subscribe, subscription }
   }
-  return { ...f, addPhone, store, enqueue, queue }
+  return { ...f, addPhone, alertsFor, ownerAlerts: alertsFor(f.staff, 'admin'), store, enqueue, queue }
 }
 
 test('Web Push binds a browser to its guest, keeps secrets private and respects opt-out and sign-out', async (t) => {
@@ -1454,29 +1459,60 @@ test('Web Push binds a browser to its guest, keeps secrets private and respects 
   assert.equal((await staff.send()).pushSubscribers, 0)
 })
 
-test('a private sound check waits 15 seconds and rings only the requesting guest device once', async (t) => {
+test('guests, shared admin PINs and staff cannot run developer sound checks', async (t) => {
+  const adminPin = 'test-pin'
+  const planner = randomUUID()
+  const { client, staff, addPhone, alertsFor, ownerAlerts, queue } = await alertFixture(
+    t, { adminPin, teamSecrets: { planner } },
+  )
+  const guest = await addPhone()
+  const command = { action: 'testSound', subscription: guest.subscription }
+  assert.equal((await staff.send()).canTestPush, true)
+  assert.equal((await guest.phone.send()).canTestPush, undefined)
+  const config = await ownerAlerts()
+  assert.equal(config.enabled, true)
+  assert.equal(config.subscribed, false)
+  assert.equal(config.privateKey, undefined)
+  assert.equal(config.publicKey, (await guest.alerts()).publicKey)
+  await guest.subscribe()
+  await guest.alerts({ action: 'testSound', endpoint: guest.subscription.endpoint }, 403)
+  await guest.alerts({ ...command, canTestPush: true }, 403)
+  await alertsFor(guest.phone, 'admin')(command, 409)
+  await alertsFor(client(), 'admin')(command, 401)
+  for (const code of [adminPin, planner]) {
+    const account = client()
+    const snapshot = await account.staffLogin(code)
+    assert.equal(snapshot.canTestPush, undefined)
+    const alerts = alertsFor(account, 'admin')
+    await alerts(null, 403)
+    await alerts({ action: 'testSound', subscription: testSubscription() }, 403)
+  }
+  await ownerAlerts(command, 409)
+  await ownerAlerts({ action: 'testSound', endpoint: guest.subscription.endpoint }, 400)
+  await ownerAlerts({ ...command, subscription: { ...guest.subscription, keys: {} } }, 400)
+  await ownerAlerts({ ...command, subscription: { ...guest.subscription, endpoint: 'https://example.org/x' } }, 400)
+  await ownerAlerts({ action: 'subscribe', subscription: testSubscription() }, 403)
+  assert.deepEqual(queue, [])
+})
+
+test('a private owner check rings once after 15 seconds without joining the guest audience or feed', async (t) => {
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
-  const { handler, staff, addPhone, queue, store, enqueue } = await alertFixture(t)
-  const a = await addPhone()
-  const b = await addPhone()
-  const command = { action: 'testSound', endpoint: a.subscription.endpoint, message: 'Ignored' }
-  await a.alerts(command, 409)
-  await a.alerts()
-  await a.subscribe()
-  await b.subscribe()
-  await b.alerts(command, 409)
-  const adminAttempt = await request(handler, command, {
-    cookie: staff.cookie, 'x-service-actor': 'admin',
-  }, undefined, '/api/push')
-  assert.equal(adminAttempt.status, 403)
+  const { staff, ownerAlerts, addPhone, queue, store, enqueue } = await alertFixture(t)
+  const guest = await addPhone()
+  await ownerAlerts()
+  await guest.subscribe()
+  const command = { action: 'testSound', subscription: testSubscription(), message: 'Ignored' }
   const scheduledFor = now + 15_000
-  assert.deepEqual(await a.alerts(command), { scheduledFor })
+  assert.deepEqual(await ownerAlerts(command), { scheduledFor })
   now += 1000
-  assert.deepEqual(await a.alerts(command), { scheduledFor })
+  assert.deepEqual(await ownerAlerts(command), { scheduledFor })
+  await ownerAlerts({ ...command, subscription: testSubscription() }, 409)
   const { id } = queue[0]
-  assert.match(id, /^sound-[\da-f-]{36}$/)
+  assert.match(id, /^developer-sound-[\da-f-]{36}$/)
   assert.deepEqual(queue, [{ id, at: scheduledFor, hop: 0 }])
+  assert.equal((await staff.send()).pushSubscribers, 1)
+  assert.ok(!JSON.stringify(await staff.send()).includes(command.subscription.endpoint))
 
   const sent = []
   const send = async ({ endpoint }, payload, { TTL, urgency }) =>
@@ -1488,40 +1524,44 @@ test('a private sound check waits 15 seconds and rings only the requesting guest
   await deliverPush(store, queue[1], enqueue, send)
   await deliverPush(store, queue[0], enqueue, send)
   assert.deepEqual(sent, [{
-    endpoint: a.subscription.endpoint, TTL: 30, urgency: 'high',
+    endpoint: command.subscription.endpoint, TTL: 30, urgency: 'high',
     payload: { id, title: 'Sound check', body: 'This test alert is just for this device.', soundCheck: true },
   }])
   const admin = await staff.send()
   assert.deepEqual(admin.announcements, [])
   assert.deepEqual(admin.scheduledAnnouncements, [])
-  assert.deepEqual((await b.phone.send()).announcements, [])
+  assert.deepEqual((await guest.phone.send()).announcements, [])
 })
 
-test('sound checks expire and recheck opt-in, sign-out and active sessions before sending', async (t) => {
+test('checks stop on guest opt-in, logout or expiry and legacy guest checks are ignored', async (t) => {
   let now = Date.now()
   t.mock.method(Date, 'now', () => now)
-  const { db, addPhone, queue, store, enqueue } = await alertFixture(t)
-  const phones = [await addPhone(), await addPhone(), await addPhone(), await addPhone()]
-  await phones[0].alerts()
-  for (const p of phones) {
-    await p.subscribe()
-    await p.alerts({ action: 'testSound', endpoint: p.subscription.endpoint })
-  }
-  await phones[0].alerts({ action: 'unsubscribe' })
-  await phones[0].subscribe()
-  await phones[1].phone.send({ action: 'logout' })
+  const { db, staff, ownerAlerts, addPhone, queue, store, enqueue } = await alertFixture(t)
+  const guest = await addPhone()
+  await ownerAlerts()
+  const command = { action: 'testSound', subscription: guest.subscription }
   const sent = []
   const send = async ({ endpoint }) => sent.push(endpoint)
+  await ownerAlerts(command)
+  await guest.subscribe()
+  await guest.alerts({ action: 'unsubscribe' })
   now += 15_000
+  await deliverPush(store, { id: 'sound-' + randomUUID(), hop: 0 }, enqueue, send)
   await deliverPush(store, queue[0], enqueue, send)
-  await deliverPush(store, queue[1], enqueue, send)
-  now += 60_000
-  await deliverPush(store, queue[2], enqueue, send)
-  await phones[3].alerts({ action: 'testSound', endpoint: phones[3].subscription.endpoint })
-  assert.equal(queue.length, 5)
-  await db.execute('UPDATE sessions SET expires=0 WHERE guestId IS NOT NULL')
+  await ownerAlerts(command)
+  await staff.send({ action: 'logout' })
   now += 15_000
-  await deliverPush(store, queue[4], enqueue, send)
+  await deliverPush(store, queue[1], enqueue, send)
+  await staff.staffLogin()
+  await ownerAlerts(command)
+  now += 75_000
+  await deliverPush(store, queue[2], enqueue, send)
+  await ownerAlerts(command)
+  await db.execute('UPDATE sessions SET expires=0 WHERE guestId IS NULL')
+  now += 15_000
+  await deliverPush(store, queue[3], enqueue, send)
+  assert.deepEqual((await db.execute('SELECT * FROM developerPushChecks')).rows, [])
+  assert.equal(queue.length, 4)
   assert.deepEqual(sent, [])
 })
 

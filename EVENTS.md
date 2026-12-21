@@ -33,13 +33,13 @@ On first opening Home, guests can tap **Allow both** for notifications and map l
 
 Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or My Stay to turn on notifications later. They can also turn alerts off there. Signing out stops alerts for that device. The guest feed in Events keeps the latest 30 announcements.
 
-When you allow notifications, MaJaNiLife shows one private **Sound check** on that device. Complete room sign-in to receive announcements. Signing in or reloading the guide won’t repeat the test.
+Allowing notifications, signing in and setting a reminder are silent. Guests only see the option to turn wedding alerts on or off. Complete room sign-in to receive announcements.
 
 Both **Send now** and **Schedule** request the phone’s normal notification tone. The title is **MJ WEDDING**. Keep the message short so it fits on one line. The phone can wrap longer text.
 
 iOS automatically adds “from” and the name saved on the Home Screen. If it still shows “Guest guide”, turn off alerts in the old app. In Safari, use **Share → Add to Home Screen** and confirm the name **MaJaNiLife**. Open the new icon, sign in and allow notifications.
 
-Under **My Stay → Wedding alerts**, choose **Test sound** for an immediate check or **Test in 15s** for a private push. Once the button says **Scheduled**, close the app and stay signed in. Only that device receives the test. It stays out of the announcements feed.
+For developer testing, sign in with the private owner credential and open **Events → Private sound check**. Shared admin and staff codes do not have this option. Choose **Test sound** for an immediate check or **Test in 15s** for a private push. Once the button says **Scheduled**, close the app and stay signed in. Only that device receives the test. It stays out of the announcements feed. Use **Announcements** only for real guest updates.
 
 If the alert arrives quietly on Android, press and hold it, open notification settings and select **Alerting**. On iPhone, turn off Silent Mode and check **Settings → Notifications → MaJaNiLife → Sounds**. Check notification volume and Focus or Do Not Disturb as well.
 
