@@ -43,17 +43,51 @@ export async function request(actor: string, command?: Command) {
   return response.json()
 }
 
-export async function settings(actor: string): Promise<Settings | null> {
-  // A failed worker activation can leave serviceWorker.ready pending indefinitely.
+// A failed activation can leave serviceWorker.ready pending indefinitely.
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: number | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(Error('Notification setup timed out')), 20000)
+    timer = window.setTimeout(() => reject(Error('Notification setup timed out')), ms)
   })
   try {
-    return await Promise.race([loadSettings(actor), timeout])
+    return await Promise.race([work, timeout])
   } finally {
     clearTimeout(timer)
   }
+}
+
+// Local to the device. Replacing the last check should still request the
+// system tone. A successful call says nothing about volume or Silent mode.
+export async function checkSound() {
+  try {
+    if (Notification.permission !== 'granted') return false
+    const registration = await withTimeout(navigator.serviceWorker.ready, 5000)
+    const options = {
+      body: 'This test alert is just for this device.',
+      icon: '/icon-192.png',
+      silent: false,
+      tag: 'mj-sound-check',
+      renotify: true,
+    }
+    await registration.showNotification('MJ · Sound check', options)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Only call from an explicit opt-in. Start the check immediately, without
+// waiting for GPS, a guest session or the remote push subscription.
+export async function allowNotifications(onCheck?: (sent: boolean) => void) {
+  const permission = Notification.permission === 'default'
+    ? await Notification.requestPermission()
+    : Notification.permission
+  if (permission === 'granted') void checkSound().then(onCheck)
+  return permission
+}
+
+export function settings(actor: string): Promise<Settings | null> {
+  return withTimeout(loadSettings(actor), 20000)
 }
 
 async function loadSettings(actor: string): Promise<Settings | null> {
@@ -83,8 +117,8 @@ function sameKey({ subscription, applicationServerKey }: Settings) {
 }
 
 export async function enable(actor: string, current: Settings) {
-  if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted')
-    return null
+  // Completing a room sign-in must never trigger a second prompt or tone.
+  if (Notification.permission !== 'granted') return null
   const { applicationServerKey } = current
   let subscription = current.subscription
   if (subscription && !sameKey(current)) {

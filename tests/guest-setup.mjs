@@ -29,6 +29,7 @@ async function open(hash = '', overrides = {}) {
   page.setDefaultTimeout(10000)
   await page.addInitScript(({ options, keys }) => {
     window.attempts = []
+    window.checks = []
     let geo = options.initialGeo ?? 'prompt'
     Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: geo }) } })
     const coords = { latitude: 24.4941136, longitude: 73.654232, accuracy: 5 }
@@ -37,6 +38,7 @@ async function open(hash = '', overrides = {}) {
         attempts.push('location')
         geo = options.geo ?? 'granted'
         if (geo === 'denied') fail({ code: 1 })
+        else if (options.pauseLocation) window.finishLocation = () => success({ coords, timestamp: Date.now() })
         else success({ coords, timestamp: Date.now() })
       },
       watchPosition(success) {
@@ -58,6 +60,10 @@ async function open(hash = '', overrides = {}) {
       permission = options.permission ?? 'granted'
       return permission
     }
+    ServiceWorkerRegistration.prototype.showNotification = async (title, settings) => {
+      window.checks.push([title, settings.tag, settings.silent, settings.renotify])
+      if (options.failTest) throw Error('Device notifications unavailable')
+    }
     PushManager.prototype.getSubscription = async () => null
     PushManager.prototype.subscribe = async () => {
       attempts.push('subscribe')
@@ -74,12 +80,13 @@ async function open(hash = '', overrides = {}) {
   const button = (name) => page.getByRole('button', { name, exact: true }).first()
   const tap = async (name) => button(name).tap()
   const actions = () => page.evaluate(() => window.attempts)
+  const checks = () => page.evaluate(() => window.checks)
   const card = page.getByRole('region', { name: 'Quick setup' })
   const login = async (code = '204') => {
     await page.getByLabel('Room number or access code').fill(code)
     await tap('Sign in')
   }
-  return { page, button, tap, actions, card, login }
+  return { page, button, tap, actions, checks, card, login }
 }
 
 try {
@@ -102,6 +109,7 @@ try {
     })
   }
   await first.tap('Not now')
+  assert.deepEqual(await first.checks(), [])
   await first.page.reload()
   await first.button('Open resort map').waitFor()
   assert.equal(await first.card.count(), 0)
@@ -116,13 +124,19 @@ try {
   await map.tap('Open resort map')
   await map.button('Recenter on my location').waitFor()
   assert.deepEqual(await map.actions(), ['location', 'watch'])
+  assert.deepEqual(await map.checks(), [])
   await map.tap('Home')
   await map.page.waitForFunction(() => window.attempts.includes('stop'))
   await map.page.close()
 
   if (!safari) {
-    const both = await open()
+    const oneCheck = [['MJ · Sound check', 'mj-sound-check', false, true]]
+    const both = await open('', { pauseLocation: true })
     await both.tap('Allow both')
+    // The first check must appear even if the location prompt is still open.
+    await both.page.waitForFunction(() => window.checks.length && window.finishLocation !== undefined)
+    assert.deepEqual(await both.checks(), oneCheck)
+    await both.page.evaluate(() => window.finishLocation())
     await both.page.getByLabel('Room number or access code').waitFor()
     assert.deepEqual(await both.actions(), ['notify', 'location'])
     const saved = both.page.waitForResponse((r) => r.url() === url + 'api/push' &&
@@ -130,18 +144,21 @@ try {
     await both.login()
     assert.equal((await (await saved).json()).subscribed, true)
     await both.page.getByText('Wedding notifications are on.').waitFor()
+    assert.deepEqual(await both.checks(), oneCheck)
     assert.deepEqual(await both.actions(), ['notify', 'location', 'subscribe'])
     await both.tap('Sign out')
     await both.login()
     await both.page.locator('.stay-room').waitFor()
     assert.equal(await both.card.count(), 0)
     assert.deepEqual(await both.actions(), ['notify', 'location', 'subscribe'])
+    assert.deepEqual(await both.checks(), oneCheck)
     await both.page.close()
 
     const denied = await open('', { permission: 'denied' })
     await denied.tap('Allow both')
     await denied.card.waitFor({ state: 'detached' })
     assert.deepEqual(await denied.actions(), ['notify', 'location'])
+    assert.deepEqual(await denied.checks(), [])
     await denied.page.close()
 
     const blocked = await open('', { initial: 'denied' })
@@ -149,6 +166,7 @@ try {
     await blocked.tap('Allow location')
     await blocked.card.waitFor({ state: 'detached' })
     assert.deepEqual(await blocked.actions(), ['location'])
+    assert.deepEqual(await blocked.checks(), [])
     await blocked.page.close()
 
     const neither = await open('', { initial: 'denied', initialGeo: 'denied' })
@@ -157,12 +175,26 @@ try {
     assert.deepEqual(await neither.actions(), [])
     await neither.page.close()
 
-    const guest = await open('#stay', { geo: 'denied', installed: true })
+    const guest = await open('#stay', { geo: 'denied', installed: true, failTest: true })
     await guest.login()
     await guest.tap('Allow both')
     await guest.page.getByText('Wedding notifications are on.').waitFor()
     assert.deepEqual(await guest.actions(), ['notify', 'location', 'subscribe'])
+    assert.deepEqual(await guest.checks(), oneCheck, 'A rejected check must not prevent sign-up')
     await guest.page.close()
+
+    const reminders = await open('#events')
+    await reminders.page.clock.setFixedTime(new Date('2027-02-15T03:00:00Z'))
+    await reminders.tap('Event details for Fiesta de Haldi')
+    await reminders.tap('Remind me')
+    await reminders.page.waitForFunction(() => window.checks.length > 0)
+    assert.deepEqual(await reminders.checks(), oneCheck)
+    await reminders.tap('Reminder on')
+    await reminders.tap('Remind me')
+    await reminders.button('Reminder on').waitFor()
+    assert.deepEqual(await reminders.checks(), oneCheck)
+    assert.deepEqual(await reminders.actions(), ['notify'], 'Personal reminders do not enroll a guest')
+    await reminders.page.close()
 
     const staff = await open()
     await staff.page.getByRole('checkbox', { name: 'Location' }).uncheck()

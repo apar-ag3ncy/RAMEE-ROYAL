@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BellRinging, BellSimple } from './icons'
-import { enable, request, settings, support, type Settings } from './phoneAlerts'
+import { allowNotifications, checkSound, enable, request, settings, support, type Settings } from './phoneAlerts'
 
 export default function WeddingAlerts({ actor, onConfigured }: { actor: string; onConfigured: () => void }) {
   const [platform, setPlatform] = useState(support)
@@ -50,11 +50,15 @@ export default function WeddingAlerts({ actor, onConfigured }: { actor: string; 
         setCurrent({ ...current, active: false, subscription: null })
         onConfigured()
       } else {
+        const permission = await allowNotifications(showCheckResult)
+        if (permission !== 'granted') {
+          if (permission === 'default') setError('Choose Allow to turn on notifications.')
+          return
+        }
         const subscription = await enable(actor, current)
-        if (subscription) {
-          setCurrent({ ...current, active: true, subscription })
-          onConfigured()
-        } else if (Notification.permission === 'default') setError('Choose Allow to turn on notifications.')
+        if (!subscription) throw Error()
+        setCurrent({ ...current, active: true, subscription })
+        onConfigured()
       }
     } catch {
       setError('Couldn’t confirm your settings. Check your connection and retry.')
@@ -64,24 +68,15 @@ export default function WeddingAlerts({ actor, onConfigured }: { actor: string; 
     }
   }
 
+  function showCheckResult(sent: boolean) {
+    if (!sent) setPlatform(support())
+    setSoundCheck(sent ? 'sent' : 'failed')
+  }
+
   async function testSound() {
     if (!current?.active || busy || soundCheck === 'testing') return
     setSoundCheck('testing')
-    try {
-      // Use the OS notification channel on this device. No broadcast or media playback.
-      const options = {
-        body: 'Only this phone received the test alert.',
-        icon: '/icon-192.png',
-        silent: false,
-        tag: 'mj-sound-check',
-        renotify: true,
-      }
-      await current.registration.showNotification('MJ · Sound check', options)
-      setSoundCheck('sent')
-    } catch {
-      setPlatform(support())
-      setSoundCheck('failed')
-    }
+    showCheckResult(await checkSound())
   }
 
   let message
@@ -100,13 +95,18 @@ export default function WeddingAlerts({ actor, onConfigured }: { actor: string; 
   else if (current === null)
     message = 'Phone alerts are temporarily unavailable. Find announcements in Events.'
   else if (!current) message = 'Checking notifications…'
-  else if (current.active && soundCheck === 'sent')
-    message = 'Test sent to this phone only. No sound? Check notification volume, Silent mode and Do Not Disturb.'
-  else if (current.active && soundCheck === 'failed')
+  else if (current.active && soundCheck === 'sent') {
+    const hint = /Android/.test(navigator.userAgent)
+      ? 'If quiet, hold the notification and choose Alerting in settings. Check notification volume and Do Not Disturb.'
+      : /iPhone|iPad|iPod/.test(navigator.userAgent)
+        ? 'If quiet, check Settings → Notifications → Guest guide → Sounds, Silent mode and Focus.'
+        : 'If quiet, check browser notification sounds, volume and Do Not Disturb.'
+    message = 'Test sent to this phone only. ' + hint
+  } else if (current.active && soundCheck === 'failed')
     message = 'Couldn’t show the test alert. Check notification permissions and try again.'
   else if (current.active)
     message = 'Notifications are on, even when the guide is closed. Sound follows your phone’s settings.'
-  else message = 'Get announcements from the wedding team even when the guide is closed.'
+  else message = 'Get announcements even when the guide is closed. A private test alert will check the sound.'
 
   return (
     <>

@@ -17,17 +17,45 @@ const context = await chromium.launchPersistentContext(join(folder, 'browser'), 
   viewport: { width: 320, height: 568 },
 })
 try {
-  await context.grantPermissions(['notifications'], { origin: server.resolvedUrls.local[0] })
+  await context.grantPermissions(['notifications', 'geolocation'], { origin: server.resolvedUrls.local[0] })
   const page = context.pages()[0] ?? await context.newPage()
   page.setDefaultTimeout(10000)
   const writes = []
-  page.on('request', (request) => {
+  context.on('request', (request) => {
     if (request.method() === 'POST') writes.push(request.url())
   })
+  // First-visit notification before login. Use the real notification tray,
+  // then close this tab so its pending room sign-in stays isolated.
+  const first = await context.newPage()
+  first.setDefaultTimeout(10000)
+  await first.goto(server.resolvedUrls.local[0])
+  await first.getByRole('checkbox', { name: 'Location' }).uncheck()
+  await first.getByRole('button', { name: 'Allow notifications' }).tap()
+  await first.getByLabel('Room number or access code').waitFor()
+  await first.waitForFunction(async () =>
+    (await (await navigator.serviceWorker.ready).getNotifications()).length > 0)
+  const worker = context.serviceWorkers()[0]
+  const notices = () => worker.evaluate(async () =>
+    (await self.registration.getNotifications()).map((item) => [item.tag, item.silent, item.renotify]))
+  assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
+  await worker.evaluate(async () => {
+    for (const check of await self.registration.getNotifications()) check.close()
+  })
+  await first.reload()
+  await first.getByLabel('Room number or access code').waitFor()
+  assert.deepEqual(await notices(), [], 'Reload must not send another sound check')
+  assert.equal(writes.length, 0, 'The first alert stays private on the device')
+  await first.close()
   // Stand in for the remote push provider. Use the real guest API, worker
   // and browser notification service.
   await page.addInitScript((keys) => {
     Object.defineProperty(navigator, 'platform', { value: 'Linux armv8l' })
+    window.soundChecks = 0
+    const show = ServiceWorkerRegistration.prototype.showNotification
+    ServiceWorkerRegistration.prototype.showNotification = async function (title, options) {
+      await show.call(this, title, options)
+      window.soundChecks++
+    }
     PushManager.prototype.getSubscription = async () => null
     PushManager.prototype.subscribe = async () => ({
       endpoint: 'https://fcm.googleapis.com/fcm/send/test',
@@ -44,14 +72,15 @@ try {
   assert.match(await page.locator('dialog .message p').innerText(), /Get announcements/)
   await button('Turn on notifications').tap()
   await button('Test sound').waitFor()
-  const worker = context.serviceWorkers()[0]
+  await page.getByText(/Test sent to this phone only/).waitFor()
+  assert.equal(await page.evaluate(() => window.soundChecks), 1)
+  assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
   const count = writes.length
   for (let n = 0; n < 2; n++) {
     await button('Test sound').tap()
     await page.getByText(/Test sent to this phone only/).waitFor()
-    const checks = await worker.evaluate(async () =>
-      (await self.registration.getNotifications()).map((item) => [item.tag, item.silent, item.renotify]))
-    assert.deepEqual(checks, [['mj-sound-check', false, true]])
+    assert.equal(await page.evaluate(() => window.soundChecks), n + 2)
+    assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
   }
   assert.equal(writes.length, count, 'Sound checks never post to the server')
   assert.equal(await page.locator('dialog').evaluate((el) => el.scrollWidth > el.clientWidth), false)

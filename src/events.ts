@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 
+import { allowNotifications } from './phoneAlerts.ts'
 import type { EventChange } from './service/weddingModel'
 export interface ResortEvent extends EventChange {
   id: string
@@ -159,11 +160,14 @@ async function notify(event: ResortEvent, body: string) {
   try {
     const registration = await navigator.serviceWorker.ready
     if (Date.now() < event.start) {
-      await registration.showNotification(event.title, {
+      const options = {
         body,
         tag: event.id,
         icon: '/icon-192.png',
-      })
+        silent: false,
+        renotify: true,
+      }
+      await registration.showNotification(event.title, options)
     }
   } catch {
     /* In-app alert already delivered. */
@@ -327,8 +331,8 @@ export function useEvents(
     next[event.id] = 0
     save(next)
     alert.current('Reminder set. Keep the guide open for alerts.')
-    if (notificationStatus === 'default') {
-      Notification.requestPermission()
+    if (permission() === 'default') {
+      allowNotifications()
         .then(setStatus)
         .catch(() => setStatus('unsupported'))
     }

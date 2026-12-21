@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BellSimple, VenuePin } from './icons'
-import { enable, settings, support } from './phoneAlerts'
+import { allowNotifications, enable, settings, support } from './phoneAlerts'
 
 // Safari and a Home Screen installation have different notification capabilities.
 const setupKey = 'royal.setup.v1' + (support() === 'install' ? '.safari' : '')
@@ -78,8 +78,7 @@ function SetupCard({ signedIn, complete }: {
     // before requesting location, even if the first permission was declined.
     if (alerts && canNotify) {
       try {
-        granted = Notification.permission === 'granted' ||
-          (await Notification.requestPermission()) === 'granted'
+        granted = (await allowNotifications()) === 'granted'
       } catch {
         // Location is independent of push support.
       }
@@ -100,7 +99,7 @@ function SetupCard({ signedIn, complete }: {
           <BellSimple size={22} aria-hidden />
           <span>
             <strong>Notifications</strong>
-            {signedIn ? 'Get wedding updates on this phone.' : 'Sign in next for wedding updates.'}
+            {signedIn ? 'Test the sound and get wedding updates.' : 'Test the sound, then sign in for updates.'}
           </span>
           <input type="checkbox" aria-label="Notifications" checked={alerts} disabled={busy}
             onChange={(e) => setAlerts(e.target.checked)} />
