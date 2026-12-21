@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react'
 import { inUdaipur, type Page } from './guide'
 import { BellSimple, MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import { roomLabel, type GuestSnapshot } from './service/model'
 
 type HomeProps = {
+  setup: ReactNode
+  connecting: boolean
   guest?: GuestSnapshot
   staff: boolean
   go: (view: Page) => void
@@ -13,7 +16,7 @@ type HomeProps = {
   alerts: () => void
 }
 
-export function Home({ guest, staff, go, night, now, unread, alerts }: HomeProps) {
+export function Home({ guest, staff, go, night, now, unread, alerts, setup, connecting }: HomeProps) {
   const date = inUdaipur(now).slice(0, 10)
   const map = night ? '/guide/map-night' : '/guide/map-day'
   const name = guest?.guest.name
@@ -46,13 +49,14 @@ export function Home({ guest, staff, go, night, now, unread, alerts }: HomeProps
                   New update
                 </button>
               )}
-              <button className="home-update" aria-haspopup="dialog" onClick={alerts}>
-                <BellSimple size={17} aria-hidden /> Wedding alerts
+              <button className="home-update" aria-haspopup="dialog" onClick={alerts} disabled={connecting}>
+                <BellSimple size={17} aria-hidden /> {connecting ? 'Connecting…' : 'Wedding alerts'}
               </button>
             </div>
           )}
         </div>
       </div>
+      {setup}
       <button className="home-map" aria-label="Open resort map" onClick={() => go('map')}>
         <img
           src={map + '.webp'}

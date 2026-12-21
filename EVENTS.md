@@ -29,7 +29,9 @@ The itinerary marks a confirmed start as happening now until the supplied end ti
 
 In **Events → Announcements**, choose **Send now** or **Schedule**. Enter the date and time in India Standard Time for scheduled messages. The server sends the announcement even when the dashboard is closed. Use **Cancel announcement** to withdraw a pending message. **Save and announce** on an event also sends an immediate update.
 
-Guests can sign in, open **Wedding alerts** on Home or My Stay, and tap **Turn on notifications**. On iPhone, use Safari’s **Share → Add to Home Screen** and open the guide from its icon first. Each phone needs its own permission. Guests can turn alerts off in the same panel. Signing out stops alerts for that device. The guest feed in Events also keeps the latest 30 announcements.
+On first opening Home, guests can tap **Allow both** for notifications and map location, or uncheck location to allow just notifications. Each phone asks for its own permissions. On iPhone, first use Safari’s **Share → Add to Home Screen** and open the guide from its icon. Guests who choose notifications before signing in finish setup by entering their room number in the same tab.
+
+Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or My Stay to turn on notifications later. They can also turn alerts off there. Signing out stops alerts for that device. The guest feed in Events keeps the latest 30 announcements.
 
 Both **Send now** and **Schedule** request the phone’s normal notification tone when the announcement arrives. Use **Wedding alerts → Test sound** to check the sound on just that phone without posting an announcement. If the alert appears quietly, check the notification sound and volume, Silent mode and Focus or Do Not Disturb.
 

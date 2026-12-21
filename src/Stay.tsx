@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BellSimple, Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard, PrivateDetails } from './service/GuestExtras'
@@ -20,6 +20,8 @@ const types: Record<RequestKind, string> = {
 }
 const contacts = ['reception', 'hospitality', 'transport', 'medical'] as const
 type Props = {
+  setup: ReactNode
+  connecting: boolean
   data: GuestSnapshot
   send: Send
   busy: boolean
@@ -179,7 +181,7 @@ function HelpForm({
   )
 }
 
-export function Stay({ data, send, busy, room, alerts, initial, buggyStop }: Props) {
+export function Stay({ data, send, busy, room, alerts, initial, buggyStop, setup, connecting }: Props) {
   const { guest, orders, requests = [], settings } = data
   const { stay = {} } = guest
   const [kind, setKind] = useState<RequestKind | undefined>(
@@ -262,6 +264,7 @@ export function Stay({ data, send, busy, room, alerts, initial, buggyStop }: Pro
         <>
           {!submitted && (
             <>
+              {setup}
               <section className="guide-card stay-room">
                 <span className="overline">
                   <RoomKey size={18} />
@@ -287,9 +290,9 @@ export function Stay({ data, send, busy, room, alerts, initial, buggyStop }: Pro
                     </>
                   )}
                 </dl>
-                <button className="stay-alerts" aria-haspopup="dialog" onClick={alerts}>
+                <button className="stay-alerts" aria-haspopup="dialog" onClick={alerts} disabled={connecting}>
                   <BellSimple size={19} aria-hidden />
-                  Wedding alerts
+                  {connecting ? 'Connecting…' : 'Wedding alerts'}
                   <CaretRight size={15} aria-hidden />
                 </button>
                 <button className="quiet" onClick={() => ask('room')}>

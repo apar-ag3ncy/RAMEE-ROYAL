@@ -34,6 +34,7 @@ import type { Bookmark } from './Wedding'
 import { roomLabel } from './service/model'
 import Service, { unavailable, useService } from './service/Service'
 import { Home } from './Home'
+import { locationStatus, useGuestSetup } from './GuestSetup'
 import { pageFromHash, type Page } from './guide'
 import { Dock, ExploreTabs, MapTools } from './Navigation'
 import './guide.css'
@@ -209,6 +210,23 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     lastAnnouncement.current = guest ? (latest?.id ?? '') : undefined
   }, [guest, notify, page])
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
+  const setup = useGuestSetup(guest?.guest.id, staff, () => go('stay'), notify)
+  const autoTracking = useRef(false)
+  useEffect(() => {
+    if (!isMap || !setup.autoLocate || preview) return
+    let cancelled = false
+    // Never open a new permission prompt on a later visit if access expired.
+    void locationStatus().then((status) => {
+      if (cancelled || status !== 'granted') return
+      autoTracking.current = true
+      start()
+    })
+    return () => {
+      cancelled = true
+      if (autoTracking.current) stop()
+      autoTracking.current = false
+    }
+  }, [isMap, setup.autoLocate, preview, start, stop])
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
   const needsOrigin = origin === 'live' && !gps.fix
@@ -284,7 +302,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     }
     if (!['idle', 'waiting', 'live'].includes(gps.status)) {
       setToast('')
-      if (isMap && (!import.meta.env.DEV || !preview)) setPanel('gps')
+      if (autoTracking.current && panel !== 'gps') notify(gpsText[gps.status])
+      else if (isMap && (!import.meta.env.DEV || !preview)) setPanel('gps')
     }
   }, [gps.status])
   function select(p: Place) {
@@ -592,6 +611,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             <>
               {(page === 'home' || page === 'invite') && (
                 <Home
+                  setup={setup.card}
+                  connecting={setup.connecting}
                   guest={guest}
                   unread={unread}
                   alerts={() => setPanel('alerts')}
@@ -614,6 +635,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   page === 'medical' ||
                   page === 'room') && (
                   <Stay
+                    setup={setup.card}
+                    connecting={setup.connecting}
                     key={page + guest.deviceId}
                     data={guest}
                     alerts={() => setPanel('alerts')}
@@ -645,7 +668,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             {panel === 'alerts' && (
               <Suspense fallback={<p role="status">Checking notifications…</p>}>
                 {guest ? (
-                  <WeddingAlerts key={guest.deviceId} actor={guest.guest.id} />
+                  <WeddingAlerts
+                    key={guest.deviceId}
+                    actor={guest.guest.id}
+                    onConfigured={setup.alertsConfigured}
+                  />
                 ) : (
                   <p role="status">Sign in again to manage wedding alerts.</p>
                 )}
@@ -680,6 +707,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     <button
                       className="primary"
                       onClick={() => {
+                        if (setup.autoLocate) setup.stopLocating()
                         stop()
                         setPanel(null)
                         reset()
