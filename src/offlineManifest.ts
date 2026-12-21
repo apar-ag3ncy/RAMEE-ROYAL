@@ -26,8 +26,10 @@ export function offlineMapManifest(): Plugin {
       const files = [
         ...compiled,
         ...artwork,
-        'navigation.svg',
+        'majanilife.svg',
         'manifest.webmanifest',
+        'icon-32.png',
+        'icon-180.png',
         'icon-192.png',
         'icon-512.png',
       ]

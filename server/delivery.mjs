@@ -44,7 +44,7 @@ async function claim(tx, id) {
     args: [now + leaseMs, id, p.id],
   })))
   const vapid = await row(tx, 'SELECT publicKey,privateKey FROM pushKeys WHERE id=1')
-  const payload = JSON.stringify({ id, title: 'MJ · Wedding update', body: job.message })
+  const payload = JSON.stringify({ id, title: 'MJ Wedding Update', body: job.message })
   return { phones, payload, vapid }
 }
 
@@ -54,11 +54,11 @@ async function nextDelivery(tx, id) {
   return result.due == null ? null : Math.max(Date.now(), result.due)
 }
 
-async function sendPhone(phone, payload, vapid, send) {
+async function sendPhone(phone, payload, vapid, send, ttl = 3600) {
   const { endpoint, p256dh, auth } = phone
   try {
     await send({ endpoint, keys: { p256dh, auth } }, payload, {
-      TTL: 3600,
+      TTL: ttl,
       urgency: 'high',
       timeout: 9000,
       vapidDetails: { subject: 'https://majanilife.vercel.app/', ...vapid },
@@ -90,12 +90,40 @@ async function record(tx, id, results) {
   return nextDelivery(tx, id)
 }
 
+// Consume a private check once, before contacting the push service. A late
+// retry should never ring a device again or fall through to announcements.
+async function claimSoundCheck(tx, id) {
+  const now = Date.now()
+  const phone = await row(tx, `SELECT p.id,p.endpoint,p.auth,p.p256dh,c.scheduledFor
+    FROM pushSoundChecks c JOIN pushSubscriptions p ON p.id=c.subscriptionId AND p.deviceId=c.deviceId
+    JOIN martSessions m ON m.id=c.deviceId JOIN sessions s ON s.tokenHash=m.tokenHash
+    JOIN guests g ON g.id=s.guestId AND g.id=p.guestId
+    WHERE c.id=? AND g.active=1 AND s.expires>?`, id, now)
+  if (phone && phone.scheduledFor > now) return { next: phone.scheduledFor }
+  await tx.execute({ sql: 'DELETE FROM pushSoundChecks WHERE id=?', args: [id] })
+  if (!phone || now - phone.scheduledFor >= minute) return {}
+  const vapid = await row(tx, 'SELECT publicKey,privateKey FROM pushKeys WHERE id=1')
+  return { phone, vapid }
+}
+
 // The network calls run outside the retryable database transactions. A queue
 // redelivery can only claim outstanding devices whose leases have expired.
 export async function deliverPush(store, { id, hop }, enqueue, send = sendNotification) {
   if (id.startsWith('check-')) {
     await store.ready()
     console.info('MJ notification queue verified', id)
+    return
+  }
+  if (id.startsWith('sound-')) {
+    const { next, phone, vapid } = await store.transaction((tx) => claimSoundCheck(tx, id))
+    if (next) return enqueue(id, next, hop + 1)
+    if (!phone) return
+    const payload = JSON.stringify({
+      id, title: 'Sound check', body: 'This test alert is just for this device.', soundCheck: true,
+    })
+    const { expired } = await sendPhone(phone, payload, vapid, send, 30)
+    if (expired) await store.transaction((tx) =>
+      tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE id=?', args: [phone.id] }))
     return
   }
   const batch = await store.transaction((tx) => claim(tx, id))

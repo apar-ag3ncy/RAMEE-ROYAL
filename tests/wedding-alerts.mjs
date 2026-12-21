@@ -29,6 +29,11 @@ try {
   const first = await context.newPage()
   first.setDefaultTimeout(10000)
   await first.goto(server.resolvedUrls.local[0])
+  assert.equal(await first.title(), 'MaJaNiLife')
+  assert.equal(await first.locator('meta[name=apple-mobile-web-app-title]').getAttribute('content'), 'MaJaNiLife')
+  assert.equal(await first.locator('link[rel=apple-touch-icon]').getAttribute('href'), '/icon-180.png')
+  const manifest = await first.evaluate(async () => (await fetch('/manifest.webmanifest')).json())
+  assert.deepEqual([manifest.name, manifest.short_name], ['MaJaNiLife', 'MaJaNiLife'])
   await first.getByRole('checkbox', { name: 'Location' }).uncheck()
   await first.getByRole('button', { name: 'Allow notifications' }).tap()
   await first.getByLabel('Room number or access code').waitFor()
@@ -82,9 +87,20 @@ try {
     assert.equal(await page.evaluate(() => window.soundChecks), n + 2)
     assert.deepEqual(await notices(), [['mj-sound-check', false, true]])
   }
-  assert.equal(writes.length, count, 'Sound checks never post to the server')
+  assert.equal(writes.length, count, 'Immediate sound checks never post to the server')
   assert.equal(await page.locator('dialog').evaluate((el) => el.scrollWidth > el.clientWidth), false)
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'mj-alert-check.png') })
+  // Intercept the delayed request instead of sending a real push.
+  const queued = []
+  await page.route('**/api/push', async (route) => {
+    queued.push(route.request().postDataJSON())
+    await route.fulfill({ json: { scheduledFor: Date.now() + 15000 } })
+  })
+  await button('Test in 15s').tap()
+  await page.getByText(/Close MaJaNiLife now/).waitFor()
+  assert.deepEqual(queued, [{ action: 'testSound', endpoint: 'https://fcm.googleapis.com/fcm/send/test' }])
+  assert.equal(await button('Scheduled').isDisabled(), true)
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, 'mj-private-queued.png') })
   await page.close()
 
   // Both send modes arrive in the worker with a distinct announcement ID.
@@ -93,11 +109,14 @@ try {
     const requested = []
     const show = self.registration.showNotification.bind(self.registration)
     self.registration.showNotification = (title, options) => {
-      requested.push(options.silent)
+      requested.push([title, options.body, options.silent, options.renotify, options.icon, options.tag])
       return show(title, options)
     }
-    for (const id of ['now', 'scheduled']) {
-      const event = new PushEvent('push', { data: JSON.stringify({ id, body: 'Same message' }) })
+    for (const id of ['now', 'scheduled', 'private']) {
+      const payload = id === 'private'
+        ? { id, soundCheck: true, title: 'Sound check', body: 'This test alert is just for this device.' }
+        : { id, title: 'MJ Wedding Update', body: 'Same message' }
+      const event = new PushEvent('push', { data: JSON.stringify(payload) })
       let done
       event.waitUntil = (work) => { done = work }
       self.dispatchEvent(event)
@@ -108,7 +127,11 @@ try {
       .map((item) => [item.tag, item.silent, item.renotify]).sort()
     return { requested, announcements }
   })
-  assert.deepEqual(result.requested, [false, false])
+  assert.deepEqual(result.requested, [
+    ['MJ Wedding Update', 'Same message', false, false, '/icon-192.png', 'announcement-now'],
+    ['MJ Wedding Update', 'Same message', false, false, '/icon-192.png', 'announcement-scheduled'],
+    ['Sound check', 'This test alert is just for this device.', false, true, '/icon-192.png', 'mj-sound-check'],
+  ])
   assert.deepEqual(result.announcements, [
     ['announcement-now', false, false],
     ['announcement-scheduled', false, false],

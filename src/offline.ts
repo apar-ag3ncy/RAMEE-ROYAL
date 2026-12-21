@@ -1,7 +1,7 @@
 // Keep this name in sync with public/sw.js. Only explicit downloads populate it.
 const mapCache = 'mj-property-map-v1'
 const staticPath =
-  /^\/(?:assets\/[\w.-]+\.(?:js|css|woff2|ttf)|(?:flight|guide)\/[\w-]+\.webp|navigation\.svg|manifest\.webmanifest|icon-(?:192|512)\.png)$/
+  /^\/(?:assets\/[\w.-]+\.(?:js|css|woff2|ttf)|(?:flight|guide)\/[\w-]+\.webp|majanilife\.svg|manifest\.webmanifest|icon-(?:32|180|192|512)\.png)$/
 
 function entryScript() {
   return document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src

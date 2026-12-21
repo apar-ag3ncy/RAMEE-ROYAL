@@ -555,6 +555,9 @@ export class RoomService {
 
   async manageAlerts(token, data, expectedActor, enqueue) {
     requireValue(token, 'Please sign in again.', 401)
+    // Keep the queue idempotency key and target time stable on a storage retry.
+    const check = data?.action === 'testSound' &&
+      { id: 'sound-' + randomUUID(), scheduledFor: Date.now() + 15_000, enqueue }
     const result = await this.transaction(async (tx) => {
       const me = await row(tx, sessionQuery, ...this.sessionKeys(token), Date.now())
       requireValue(me, 'Please sign in again.', 401)
@@ -564,7 +567,7 @@ export class RoomService {
         requireValue(this.validSession(me)?.team === 'owner', 'Owner access required.', 403)
         return
       }
-      return phoneAlerts(tx, me, data)
+      return phoneAlerts(tx, me, data, check)
     })
     // Let the owner verify a deployment without ever creating a guest message.
     if (data?.action === 'checkQueue') {

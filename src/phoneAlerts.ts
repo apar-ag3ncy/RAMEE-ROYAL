@@ -28,7 +28,7 @@ export function support() {
 
 type Command =
   | { action: 'subscribe'; subscription: PushSubscriptionJSON }
-  | { action: 'status' | 'unsubscribe'; endpoint: string }
+  | { action: 'status' | 'unsubscribe' | 'testSound'; endpoint: string }
 
 export async function request(actor: string, command?: Command) {
   const response = await fetch('/api/push', {
@@ -69,7 +69,7 @@ export async function checkSound() {
       tag: 'mj-sound-check',
       renotify: true,
     }
-    await registration.showNotification('MJ · Sound check', options)
+    await registration.showNotification('Sound check', options)
     return true
   } catch {
     return false

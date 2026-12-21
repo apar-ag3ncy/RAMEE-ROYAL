@@ -1454,6 +1454,77 @@ test('Web Push binds a browser to its guest, keeps secrets private and respects 
   assert.equal((await staff.send()).pushSubscribers, 0)
 })
 
+test('a private sound check waits 15 seconds and rings only the requesting guest device once', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { handler, staff, addPhone, queue, store, enqueue } = await alertFixture(t)
+  const a = await addPhone()
+  const b = await addPhone()
+  const command = { action: 'testSound', endpoint: a.subscription.endpoint, message: 'Ignored' }
+  await a.alerts(command, 409)
+  await a.alerts()
+  await a.subscribe()
+  await b.subscribe()
+  await b.alerts(command, 409)
+  const adminAttempt = await request(handler, command, {
+    cookie: staff.cookie, 'x-service-actor': 'admin',
+  }, undefined, '/api/push')
+  assert.equal(adminAttempt.status, 403)
+  const scheduledFor = now + 15_000
+  assert.deepEqual(await a.alerts(command), { scheduledFor })
+  now += 1000
+  assert.deepEqual(await a.alerts(command), { scheduledFor })
+  const { id } = queue[0]
+  assert.match(id, /^sound-[\da-f-]{36}$/)
+  assert.deepEqual(queue, [{ id, at: scheduledFor, hop: 0 }])
+
+  const sent = []
+  const send = async ({ endpoint }, payload, { TTL, urgency }) =>
+    sent.push({ endpoint, payload: JSON.parse(payload), TTL, urgency })
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.deepEqual(sent, [])
+  assert.deepEqual(queue[1], { id, at: scheduledFor, hop: 1 })
+  now = scheduledFor
+  await deliverPush(store, queue[1], enqueue, send)
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.deepEqual(sent, [{
+    endpoint: a.subscription.endpoint, TTL: 30, urgency: 'high',
+    payload: { id, title: 'Sound check', body: 'This test alert is just for this device.', soundCheck: true },
+  }])
+  const admin = await staff.send()
+  assert.deepEqual(admin.announcements, [])
+  assert.deepEqual(admin.scheduledAnnouncements, [])
+  assert.deepEqual((await b.phone.send()).announcements, [])
+})
+
+test('sound checks expire and recheck opt-in, sign-out and active sessions before sending', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { db, addPhone, queue, store, enqueue } = await alertFixture(t)
+  const phones = [await addPhone(), await addPhone(), await addPhone(), await addPhone()]
+  await phones[0].alerts()
+  for (const p of phones) {
+    await p.subscribe()
+    await p.alerts({ action: 'testSound', endpoint: p.subscription.endpoint })
+  }
+  await phones[0].alerts({ action: 'unsubscribe' })
+  await phones[0].subscribe()
+  await phones[1].phone.send({ action: 'logout' })
+  const sent = []
+  const send = async ({ endpoint }) => sent.push(endpoint)
+  now += 15_000
+  await deliverPush(store, queue[0], enqueue, send)
+  await deliverPush(store, queue[1], enqueue, send)
+  now += 60_000
+  await deliverPush(store, queue[2], enqueue, send)
+  await phones[3].alerts({ action: 'testSound', endpoint: phones[3].subscription.endpoint })
+  assert.equal(queue.length, 5)
+  await db.execute('UPDATE sessions SET expires=0 WHERE guestId IS NOT NULL')
+  now += 15_000
+  await deliverPush(store, queue[4], enqueue, send)
+  assert.deepEqual(sent, [])
+})
+
 test('only the owner can check the queue without posting a guest announcement', async (t) => {
   const { handler, staff, queue } = await alertFixture(t)
   const result = await request(handler, { action: 'checkQueue' }, {
@@ -1485,7 +1556,8 @@ test('send now signs encrypted Web Push, retries only transient failures and ret
     const request = generateRequestDetails(subscription, payload, options)
     assert.ok(request.headers.Authorization.startsWith('vapid '))
     assert.ok(!request.body.includes(command.message))
-    const { body, id } = JSON.parse(payload)
+    const { body, id, title } = JSON.parse(payload)
+    assert.equal(title, 'MJ Wedding Update')
     assert.equal(body, command.message)
     assert.equal(id, published.announcements[0].id)
     sent.push(subscription.endpoint)
@@ -1546,6 +1618,7 @@ test('scheduled announcements wait for IST time, use current opt-ins and honour 
   await deliverPush(store, queue[1], enqueue, send)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].body, command.message)
+  assert.equal(sent[0].title, 'MJ Wedding Update')
   const updated = await staff.staffLogin()
   assert.equal(updated.scheduledAnnouncements.length, 0)
   assert.equal(updated.announcements.length, 1)

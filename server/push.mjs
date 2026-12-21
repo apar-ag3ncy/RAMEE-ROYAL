@@ -11,6 +11,11 @@ export const pushSchema = [
     id TEXT PRIMARY KEY, deviceId TEXT NOT NULL UNIQUE, guestId TEXT NOT NULL REFERENCES guests(id),
     endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS pushSoundChecks (
+    id TEXT PRIMARY KEY, scheduledFor INTEGER NOT NULL,
+    deviceId TEXT NOT NULL UNIQUE REFERENCES martSessions(id) ON DELETE CASCADE,
+    subscriptionId TEXT NOT NULL REFERENCES pushSubscriptions(id) ON DELETE CASCADE
+  )`,
   `CREATE TABLE IF NOT EXISTS pushJobs (
     id TEXT PRIMARY KEY, requestId TEXT UNIQUE, message TEXT NOT NULL, scheduledFor INTEGER,
     state TEXT NOT NULL CHECK(state IN ('scheduled','published','cancelled'))
@@ -48,7 +53,7 @@ function validateSubscription(subscription) {
   }
 }
 
-export async function phoneAlerts(tx, me, data) {
+export async function phoneAlerts(tx, me, data, check) {
   requireValue(me.guestId && me.deviceId, 'Sign in as a guest to manage phone alerts.', 403)
   if (!data) {
     let keys = await row(tx, 'SELECT publicKey FROM pushKeys WHERE id=1')
@@ -62,6 +67,22 @@ export async function phoneAlerts(tx, me, data) {
     }
     const subscribed = await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE deviceId=?', me.deviceId)
     return { enabled: true, publicKey: keys.publicKey, subscribed: !!subscribed }
+  }
+  if (data.action === 'testSound') {
+    // Never resolve a recipient from an endpoint supplied by another device.
+    const phone = await row(tx, `SELECT p.id,c.scheduledFor FROM pushSubscriptions p
+      LEFT JOIN pushSoundChecks c ON c.deviceId=p.deviceId AND c.subscriptionId=p.id
+      WHERE p.deviceId=? AND p.guestId=? AND p.endpoint=?`,
+      me.deviceId, me.guestId, text(data.endpoint, 2048))
+    requireValue(phone, 'Turn on notifications on this phone first.', 409)
+    if (phone.scheduledFor > Date.now() - 60_000) return { scheduledFor: phone.scheduledFor }
+    const { id, scheduledFor, enqueue } = check
+    await tx.execute({
+      sql: 'INSERT OR REPLACE INTO pushSoundChecks(id,scheduledFor,deviceId,subscriptionId) VALUES(?,?,?,?)',
+      args: [id, scheduledFor, me.deviceId, phone.id],
+    })
+    await queueNotification(enqueue, id, scheduledFor)
+    return { scheduledFor }
   }
   if (data.action === 'status') {
     // A room session may have expired since this browser opted in.
@@ -142,8 +163,12 @@ export async function announce(tx, data, dispatch) {
   // Queue admission precedes commit so a queue outage rolls the whole change
   // back. The same ID is used on a Blob write retry. Workers require the
   // committed row before they send anything.
+  await queueNotification(enqueue, id, scheduledFor ?? now)
+}
+
+async function queueNotification(enqueue, id, at) {
   try {
-    await enqueue(id, scheduledFor ?? now)
+    await enqueue(id, at)
   } catch {
     throw new ServiceError(503, 'Could not queue the notification. Please try again.')
   }

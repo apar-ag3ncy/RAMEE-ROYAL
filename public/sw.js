@@ -12,7 +12,7 @@ self.addEventListener('fetch', (event) => {
     request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')
   if (
     !page &&
-    !/^\/(?:assets\/|flight\/|guide\/|icon-\d+\.png$|navigation\.svg$|manifest\.webmanifest$)/.test(
+    !/^\/(?:assets\/|flight\/|guide\/|icon-\d+\.png$|majanilife\.svg$|manifest\.webmanifest$)/.test(
       url.pathname,
     )
   )
@@ -46,15 +46,18 @@ self.addEventListener('push', (event) => {
   } catch {
     // A notification still needs to be visible if its payload cannot be read.
   }
+  const test = notice?.soundCheck === true
+  // iOS supplies the source line and the installed app icon itself.
   event.waitUntil(
-    self.registration.showNotification(notice?.title || 'Wedding update', {
-      body: notice?.body || 'Open the guest guide for the latest announcement.',
+    self.registration.showNotification(test ? 'Sound check' : 'MJ Wedding Update', {
+      body: notice?.body || 'Open MaJaNiLife for the latest announcement.',
       icon: '/icon-192.png',
       // Send now and scheduled announcements use the phone's own alert tone.
       // Each announcement has a fresh tag. A retry replaces the same alert quietly.
       silent: false,
-      tag: notice?.id ? 'announcement-' + notice.id : undefined,
-      data: { updates: true },
+      tag: test ? 'mj-sound-check' : notice?.id ? 'announcement-' + notice.id : undefined,
+      renotify: test,
+      data: { updates: !test },
     }),
   )
 })

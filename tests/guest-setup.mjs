@@ -130,7 +130,7 @@ try {
   await map.page.close()
 
   if (!safari) {
-    const oneCheck = [['MJ · Sound check', 'mj-sound-check', false, true]]
+    const oneCheck = [['Sound check', 'mj-sound-check', false, true]]
     const both = await open('', { pauseLocation: true })
     await both.tap('Allow both')
     // The first check must appear even if the location prompt is still open.

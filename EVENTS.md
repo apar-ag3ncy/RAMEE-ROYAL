@@ -33,9 +33,13 @@ On first opening Home, guests can tap **Allow both** for notifications and map l
 
 Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or My Stay to turn on notifications later. They can also turn alerts off there. Signing out stops alerts for that device. The guest feed in Events keeps the latest 30 announcements.
 
-When you allow notifications, the guide immediately sends one private **MJ · Sound check** on that device. You can hear the test before signing in. Complete room sign-in to receive announcements. Signing in or reloading the guide won’t repeat the test.
+When you allow notifications, MaJaNiLife shows one private **Sound check** on that device. Complete room sign-in to receive announcements. Signing in or reloading the guide won’t repeat the test.
 
-Both **Send now** and **Schedule** request the phone’s normal notification tone. To test again, use **My Stay → Wedding alerts → Test sound**. If the alert arrives quietly on Android, press and hold it, open notification settings and select **Alerting**. On iPhone, check **Settings → Notifications → Guest guide → Sounds**. Check notification volume, Silent mode and Focus or Do Not Disturb as well.
+Both **Send now** and **Schedule** request the phone’s normal notification tone. Guests see **MJ Wedding Update** and the message. iOS adds the installed app’s name to the banner.
+
+Under **My Stay → Wedding alerts**, choose **Test sound** for an immediate check or **Test in 15s** for a private push. Once the button says **Scheduled**, close the app and stay signed in. Only that device receives the test. It stays out of the announcements feed.
+
+If the alert arrives quietly on Android, press and hold it, open notification settings and select **Alerting**. On iPhone, turn off Silent Mode and check **Settings → Notifications → MaJaNiLife → Sounds**. Check notification volume and Focus or Do Not Disturb as well.
 
 The dashboard counts phones whose push service accepted a notification. The phone’s connection and notification settings affect when it appears. Keep announcements suitable for a lock screen.
 
