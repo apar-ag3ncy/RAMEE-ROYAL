@@ -8,7 +8,7 @@ import {
   Hanger,
   VenuePin,
 } from './icons'
-import { looks, eventArt, type Look } from './Outfits'
+import { palettes, eventArt, type Look } from './Outfits'
 import { Sheet } from './Sheets'
 import { findPlace, type Place } from './places'
 import { downloadCalendar, type useEvents, type ResortEvent } from './events'
@@ -54,7 +54,7 @@ export function EventDetails({
   openLook: (look: Look) => void
 }) {
   const art = eventArt(item.id)
-  const suggested = looks.find((l) => l.photo === art.look)
+  const suggested = art.look && palettes[art.look]
   const venue = findPlace(item.placeId)
   const saved = data.reminders.includes(item.id)
   const upcoming = item.start !== undefined && item.start > data.now
@@ -105,7 +105,7 @@ export function EventDetails({
             ) : (
               suggested && (
                 <div className="palette">
-                  {Object.entries(suggested.colours).map(([name, color]) => (
+                  {Object.entries(suggested).map(([name, color]) => (
                     <span key={name}>
                       <i style={{ background: color }} />
                       {name}

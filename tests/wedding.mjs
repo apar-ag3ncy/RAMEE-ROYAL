@@ -29,7 +29,7 @@ async function check(width, height) {
   const openDetails = async (title) => {
     const entry = row(title)
     await entry.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-    // Press the middle of the photo, away from the cropped word.
+    // Press the illustration or the time row of a text-only entry.
     await press(entry.locator('.event-body'))
     const dialog = page.getByRole('dialog', { name: title, exact: true })
     await dialog.getByRole('heading', { name: title, exact: true }).waitFor()
@@ -74,12 +74,13 @@ async function check(width, height) {
     assert.doesNotMatch(await sheet.innerText(), /sample schedule|14(?:th)?\s*Feb/i)
     if (count > 1) {
       const kind = count === 12 ? 'event' : 'meal'
+      assert.equal(await rows.locator('img').count(), kind === 'event' ? 7 : 0)
       const names = events
         .filter((item) => item.kind === kind)
         .map((item) => 'Event details for ' + item.title)
       assert.deepEqual(
         await rows
-          .getByRole('button')
+          .getByRole('button', { name: /^Event details for / })
           .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))),
         names,
         'Each card should announce its full itinerary title',
@@ -116,9 +117,15 @@ async function check(width, height) {
       for (const item of items) {
         const cover = item.querySelector('.event-body')
         const card = cover.getBoundingClientRect()
-        const photo = item.querySelector('img.event-cover').getBoundingClientRect()
         const title = item.querySelector('h3 .event-more .event-word')
         const time = item.querySelector('.event-time')
+        if (item.hasAttribute('data-compact')) {
+          if (item.querySelector('img') || title) issues.push(item.dataset.event + ' should be text-only')
+          if (!time.textContent.trim() || !item.querySelector('.event-info strong').textContent.trim())
+            issues.push(item.dataset.event + ' missing time or title')
+          continue
+        }
+        const photo = item.querySelector('img.event-cover').getBoundingClientRect()
         const issue = (problem) => issues.push(title.textContent + ' — ' + problem)
         if (!parseFloat(getComputedStyle(cover).borderRadius)) issue('expected a rounded cover')
         if (card.width < item.getBoundingClientRect().width - 3 || !contains(photo, card))
@@ -188,15 +195,15 @@ async function check(width, height) {
     const haldi = row('Fiesta de Haldi')
     await haldi.locator('img.event-cover[src]').evaluate((img) => img.decode())
     assert.equal(
-      await row('Checkout & Departures').locator('.event-cover[src]').count(),
+      await row('Bas Ab So Jao').locator('.event-cover[src]').count(),
       0,
-      'Do not load the last day before the first scroll',
+      'Do not load the last invitation before the first scroll',
     )
     await capture('events')
     assert.equal(await haldi.locator('.event-word').innerText(), 'HALDI')
     const cover = await haldi.locator('.event-cover').getAttribute('src')
     const details = await openDetails('Fiesta de Haldi')
-    await details.getByText('Mexican Haldi').waitFor()
+    await details.getByText('Hola! Haldi Mexicana').waitFor()
     await details.getByRole('heading', { name: 'Mexican Lunch' }).waitFor()
     assert.equal(await details.locator('.sheet-cover').getAttribute('src'), cover)
     for (const action of ['What to wear', 'Remind me', 'Calendar']) {
@@ -205,11 +212,17 @@ async function check(width, height) {
     }
     await press(button(details, 'What to wear'))
     const looks = page.getByRole('dialog', { name: 'Outfit ideas' })
-    await looks.locator('.look-note h3').filter({ hasText: 'Fiesta de Haldi' }).waitFor()
+    await looks.getByRole('button', { name: 'Enlarge Fiesta de Haldi' }).waitFor()
     await press(button(looks, 'Back to itinerary'))
     await looks.waitFor({ state: 'hidden' })
     await closeDetails(details)
     if (width === 360) {
+      // WebKit locator.tap() can scroll the sticky date bar's parent before
+      // pointerdown. Tap the visible control where the guest sees it.
+      const tapDate = async (name) => {
+        const rect = await button(sheet, name).boundingBox()
+        await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      }
       // Record the full jump. A final-state check misses the old flicker through the 16th.
       const dates = sheet.locator('.dates')
       await dates.evaluate((el) => {
@@ -221,7 +234,7 @@ async function check(width, height) {
         })
         observer.observe(el, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] })
       })
-      await action('17 February')
+      await tapDate('17 February')
       const scroll = sheet.locator('.sheet-content')
       await page.waitForFunction(
         (el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
@@ -229,14 +242,14 @@ async function check(width, height) {
       )
       assert.equal(await dates.getAttribute('data-observed'), '17 February')
       assert.ok(Math.abs((await dates.boundingBox()).y - (await scroll.boundingBox()).y) < 1)
-      await action('15 February')
+      await tapDate('15 February')
       await page.waitForFunction((el) => el.scrollTop < 1, await scroll.elementHandle())
       assert.equal(await dates.getAttribute('data-observed'), '17 February,15 February')
     }
-    assert.match(await haldi.innerText(), /11:00\s*AM\s*onwards/i)
+    assert.match(await haldi.innerText(), /10:30\s*AM\s*onwards/i)
     // Guests should still be able to tell the two Baraats apart at a glance.
-    assert.match(await row('Mahima’s Baraat').innerText(), /Mahima[\s\S]*9:00\s*AM\s*sharp/i)
-    assert.match(await row('Jay’s Baraat').innerText(), /Jay[\s\S]*to be confirmed/i)
+    assert.match(await row('Mahima Ki Baraat').innerText(), /Mahima[\s\S]*9:00\s*AM\s*onwards/i)
+    assert.match(await row('Jay Ki Baraat').innerText(), /Jay[\s\S]*2:30\s*PM\s*onwards/i)
     await openDetails('Fiesta de Haldi')
     const [calendar] = await Promise.all([
       page.waitForEvent('download'),
@@ -261,25 +274,26 @@ async function check(width, height) {
     assert.equal(await nav.locator('[aria-current="page"]').textContent(), 'Explore')
     await press(button(page, 'Close place'))
     await verifyList('Fiesta de Haldi', 12)
-    const mahima = await openDetails('Mahima’s Baraat')
+    const mahima = await openDetails('Mahima Ki Baraat')
     await button(mahima, 'Remind me').waitFor()
     await button(mahima, 'Calendar').waitFor()
     await closeDetails(mahima)
-    await show('Jay’s Baraat', 'events-16')
-    const jay = await openDetails('Jay’s Baraat')
-    assert.equal(await button(jay, 'Remind me').count(), 0)
-    assert.equal(await button(jay, 'Calendar').count(), 0)
+    await show('Jay Ki Baraat', 'events-16')
+    const jay = await openDetails('Jay Ki Baraat')
+    await button(jay, 'Remind me').waitFor()
+    await button(jay, 'Calendar').waitFor()
     await closeDetails(jay)
+    const gettingReady = await openDetails('Leisure & Getting Ready')
+    assert.equal(await gettingReady.locator('img').count(), 0)
+    await closeDetails(gettingReady)
     await show('Checkout & Departures', 'events-17')
-    await row('Checkout & Departures')
-      .locator('.event-cover[src]')
-      .evaluate((img) => img.decode())
 
     await action('Meals')
     await verifyList('Mexican Lunch', 6)
     await capture('meals')
     await show('Lunch', 'meals-16')
     const lunch = await openDetails('Lunch')
+    assert.equal(await lunch.locator('.sheet-cover').count(), 0)
     assert.equal(await button(lunch, 'Remind me').count(), 0)
     assert.equal(await button(lunch, 'Calendar').count(), 0)
     assert.match(await lunch.innerText(), /grand ballroom[\s\S]*banquet[\s\S]*to be confirmed/i)

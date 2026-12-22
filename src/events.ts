@@ -12,6 +12,7 @@ export interface ResortEvent extends EventChange {
   venue: string
   timeLabel: string
   start?: number
+  invitationChanged?: boolean
 }
 
 interface Schedule {
@@ -208,7 +209,12 @@ export function useEvents(
         const change = updates?.find((item) => item.id === event.id)
         if (!change) return event
         const revised = { ...event, ...change }
-        return { ...revised, start: startTime(event.date, revised.timeLabel) }
+        return {
+          ...revised,
+          start: startTime(event.date, revised.timeLabel),
+          // The original stationery has its own printed time and dress code.
+          invitationChanged: revised.timeLabel !== event.timeLabel || revised.dressCode !== event.dressCode,
+        }
       }),
     [base, updates],
   )

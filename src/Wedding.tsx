@@ -1,4 +1,13 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   Clock,
   Hourglass,
@@ -11,6 +20,7 @@ import {
   CalendarDays,
   CaretRight,
   ServiceBell,
+  VenuePin,
 } from './icons'
 import type { Place } from './places'
 import { Outfits, eventArt, type Look } from './Outfits'
@@ -70,7 +80,7 @@ function Sections({ current, open }: { current?: Section; open: (s: Section) => 
 
 const days = [
   { date: '2027-02-15', weekday: 'Mon', name: 'Haldi & Sangeet', look: 'haldi' },
-  { date: '2027-02-16', weekday: 'Tue', name: 'The wedding day', look: 'wedding' },
+  { date: '2027-02-16', weekday: 'Tue', name: 'The wedding day', look: 'mahima-baraat' },
   { date: '2027-02-17', weekday: 'Wed', name: 'Farewell', look: 'linen' },
 ] as const
 
@@ -80,6 +90,22 @@ function timeIcon(label: string) {
   if (/afternoon|haldi/i.test(label)) return Sun
   if (/evening|night|sangeet|post /i.test(label)) return Moon
   return Clock
+}
+
+// In a two-column layout keep each break below its own celebration.
+function programmeColumns(entries: ResortEvent[]) {
+  const columns: ResortEvent[][] = []
+  for (const entry of entries) {
+    const last = columns.at(-1)
+    if (
+      last &&
+      ((entry.id === 'getting-ready' && last[0].id === 'haldi') ||
+        (entry.id === 'retire' && last[0].id === 'sangeet'))
+    )
+      last.push(entry)
+    else columns.push([entry])
+  }
+  return columns
 }
 
 // Native lazy loading can request the entire itinerary on a fast connection.
@@ -115,20 +141,27 @@ function Entry({
   live,
   saved,
   details,
+  openLook,
 }: {
   item: ResortEvent
   live: boolean
   saved: boolean
   details: () => void
+  openLook: (look: Look) => void
 }) {
-  const { cover, word = item.title.split(/\s+/)[0], procession } = eventArt(item.id)
+  const { cover, word, procession, invitation } = eventArt(item.id)
   const Time = timeIcon(item.timeLabel)
   const id = useId()
   const venue = item.venue.includes('To be confirmed')
     ? 'Venue to be confirmed'
     : item.venue.replace(' — Starting Point', '')
   return (
-    <article className="event" data-event={item.id}>
+    <article
+      className="event"
+      data-event={item.id}
+      data-invitation={invitation}
+      data-compact={!invitation || undefined}
+    >
       <h3>
         <button
           className="event-more"
@@ -154,16 +187,31 @@ function Entry({
               </time>
             </span>
             {live && <b className="event-live">Happening now</b>}
-            <span className="event-word" data-letters={word.length}>
-              {word}
-            </span>
+            {word && (
+              <span className="event-word" data-letters={word.length}>
+                {word}
+              </span>
+            )}
           </span>
           <span className="event-info">
             <strong>{item.title}</strong>
-            <span id={id + '-place'}>{venue}</span>
+            <span id={id + '-place'}>
+              <VenuePin size={15} aria-hidden />
+              {venue}
+            </span>
           </span>
         </button>
       </h3>
+      {invitation && (
+        <button
+          className="event-invite"
+          aria-label={'Dress code for ' + item.title}
+          aria-haspopup="dialog"
+          onClick={() => openLook(invitation)}
+        >
+          <Hanger size={18} aria-hidden /> Dress code
+        </button>
+      )}
     </article>
   )
 }
@@ -335,7 +383,10 @@ export function Planner({
   onRead?: (id: string) => void
 }) {
   const { live, today } = highlights(data.events, data.now)
-  const todayIndex = Math.max(0, days.findIndex((d) => d.date === today))
+  const todayIndex = Math.max(
+    0,
+    days.findIndex((d) => d.date === today),
+  )
   const selected = useRef(from.day ?? todayIndex)
   const [page, setPage] = useState(from)
   const current = data.events.find((e) => e.id === page.detail)
@@ -417,10 +468,7 @@ export function Planner({
     </button>
   )
   const tabs = (
-    <Sections
-      current={reminders ? undefined : section}
-      open={(next) => change(next, false)}
-    />
+    <Sections current={reminders ? undefined : section} open={(next) => change(next, false)} />
   )
   return (
     <>
@@ -485,14 +533,19 @@ export function Planner({
                   <time dateTime={date}>{date.slice(-2)} Feb</time>
                   <h3>{name}</h3>
                 </div>
-                {entries.map((item) => (
-                  <Entry
-                    key={item.id}
-                    item={item}
-                    live={live?.id === item.id}
-                    saved={data.reminders.includes(item.id)}
-                    details={() => open({ detail: item.id })}
-                  />
+                {programmeColumns(entries).map((column) => (
+                  <div key={column[0].id}>
+                    {column.map((item) => (
+                      <Entry
+                        key={item.id}
+                        item={item}
+                        live={live?.id === item.id}
+                        saved={data.reminders.includes(item.id)}
+                        details={() => open({ detail: item.id })}
+                        openLook={openLook}
+                      />
+                    ))}
+                  </div>
                 ))}
               </section>
             )
@@ -511,9 +564,7 @@ export function Planner({
                   </ul>
                 </details>
               )}
-              <p className="programme-foot">
-                Udaipur · IST{section === 'meal' && ' · Food photos are for inspiration only.'}
-              </p>
+              <p className="programme-foot">Udaipur · IST</p>
             </>
           )}
         </div>
@@ -536,7 +587,7 @@ export function Planner({
           }
         />
       )}
-      {outfit && <Outfits initial={outfit} back={back} />}
+      {outfit && <Outfits initial={outfit} events={data.events} back={back} />}
     </>
   )
 }

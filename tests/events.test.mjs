@@ -15,7 +15,7 @@ test('all event and meal reminders fit the compact notification title', () => {
     assert.match(title, / · 10m$/)
   }
   assert.equal(reminderTitle(base, 10), 'Haldi · 10m')
-  assert.equal(reminderTitle(entries.find((e) => e.id === 'mahima-baraat'), 5), 'Mahima’s Baraat · 5m')
+  assert.equal(reminderTitle(entries.find((e) => e.id === 'mahima-baraat'), 5), 'Mahima Ki Baraat · 5m')
 })
 
 test('the complete itinerary stays in host order for 15–17 February only', () => {
@@ -46,12 +46,16 @@ test('the complete itinerary stays in host order for 15–17 February only', () 
   )
 })
 
-test('only Haldi and Mahima’s Baraat have confirmed clock times, interpreted in IST', () => {
+test('the six printed start times are interpreted in IST and only timed entries can be exported', () => {
   assert.deepEqual(
     entries.filter((e) => e.start !== undefined).map((e) => [e.id, e.start, e.timeLabel]),
     [
-      ['haldi', Date.parse('2027-02-15T05:30:00Z'), '11:00 AM onwards'],
-      ['mahima-baraat', Date.parse('2027-02-16T03:30:00Z'), '9:00 AM sharp'],
+      ['haldi', Date.parse('2027-02-15T05:00:00Z'), '10:30 AM onwards'],
+      ['sangeet', Date.parse('2027-02-15T13:30:00Z'), '7:00 PM onwards'],
+      ['mahima-baraat', Date.parse('2027-02-16T03:30:00Z'), '9:00 AM onwards'],
+      ['jay-baraat', Date.parse('2027-02-16T09:00:00Z'), '2:30 PM onwards'],
+      ['pheras', Date.parse('2027-02-16T10:00:00Z'), '3:30 PM onwards'],
+      ['after-party', Date.parse('2027-02-16T18:00:00Z'), '11:30 PM onwards'],
     ],
   )
   for (const e of entries.filter((e) => e.start === undefined)) {
@@ -60,8 +64,24 @@ test('only Haldi and Mahima’s Baraat have confirmed clock times, interpreted i
   const lunch = entries.find((e) => e.id === 'lunch')
   assert.equal(lunch.placeId, '')
   assert.equal(lunch.venue, 'Imperial Hall / Grand Ballroom / Banquet — To be confirmed')
-  assert.equal(entries.find((e) => e.id === 'jay-baraat').timeLabel, 'To be confirmed')
+  assert.equal(entries.find((e) => e.id === 'after-after-party').timeLabel, 'Post After-Party')
   assert.equal(entries.find((e) => e.id === 'mexican-lunch').timeLabel, 'During Haldi')
+})
+
+test('each illustrated invitation has the matching event and a readable dress code', () => {
+  assert.deepEqual(
+    entries.filter((e) => e.dressCode).map((e) => [e.id, e.title, e.dressCode.split(' · ')[0]]),
+    [
+      ['haldi', 'Fiesta de Haldi', 'Bold Tropical Prints'],
+      ['sangeet', 'Aaina-e-Ishq', 'Super-Glam Mirrors'],
+      ['mahima-baraat', 'Mahima Ki Baraat', 'Traditional Indian Wear'],
+      ['jay-baraat', 'Jay Ki Baraat', 'Traditional Indian Wear'],
+      ['pheras', 'The Ever After', 'Traditional Indian Couture'],
+      ['after-party', 'Denim After Dark', 'White Denim & Bling'],
+      ['after-after-party', 'Bas Ab So Jao', 'Nightwear & Pyjamas'],
+    ],
+  )
+  assert.match(entries.find((e) => e.id === 'pheras').dressCode, /avoid plain, white or ivory/i)
 })
 
 test('newly confirmed times handle midnight, noon and evening in Udaipur', () => {
@@ -100,7 +120,7 @@ test('calendar exports escape UTF-8, include a ten-minute alarm and leave durati
     ics.replace(/\r\n /g, '').includes('DESCRIPTION:Folk\\, dance\\; live\\n' + 'संगीत'.repeat(10)),
   )
   assert.ok(ics.includes('SUMMARY:Fiesta de Haldi\r\n'))
-  assert.ok(ics.includes('DTSTART:20270215T053000Z\r\n'))
+  assert.ok(ics.includes('DTSTART:20270215T050000Z\r\n'))
   assert.doesNotMatch(ics, /DTEND|DURATION/)
   assert.ok(ics.includes('BEGIN:VALARM\r\nTRIGGER:-PT10M'))
 })

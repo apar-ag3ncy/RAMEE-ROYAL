@@ -1,8 +1,16 @@
 # Itinerary artwork
 
-## Full-frame event and meal cards
+## Illustrated invitations
 
-The [18 landscape covers](../public/itinerary/) are original illustrations of the occasions. The built-in ImageGen tool generated three contact sheets, with each scene encoded as a 618 × 410 WebP at quality 80. The imagery depicts fictional celebrations and example meals. The hosts’ schedule and menu notes supply the actual details. Cards and detail sheets share one image per entry. The itinerary loads the covers locally as guests browse.
+The hosts supplied seven portrait invitations for Haldi, Sangeet, the two Baraats, Pheras, Denim After Dark and Bas Ab So Jao. Their [WebP files](../public/wardrobe/) use the event IDs in [the schedule](../public/events.json). For each invitation, `<id>.webp` is the full page at 1080 × 1920, `<id>-preview.webp` is 720 × 1280 and `<id>-thumb.webp` is 144 × 256. All three preserve the original aspect ratio. CSS frames the centre illustration on the schedule and the detail sheet.
+
+Open **Outfit ideas** or a card’s **Dress code** to see the complete stationery, including the printed heading and footer. The gallery requests the selected full image and small navigation thumbnails. Changes to the time or dress code in the planner appear alongside the printed invitation.
+
+Meals, breaks and other entries without a supplied illustration show their time, title and venue in text. Their detail sheets can still link to a related invitation or a text-only outfit suggestion.
+
+## Retired landscape event and meal cards
+
+The previous 18 landscape covers were removed from the site. The built-in ImageGen tool generated three contact sheets of fictional celebrations and example meals, with each scene encoded as a 618 × 410 WebP at quality 80.
 
 The supplied Panora concept inspired the title placement and glass controls. The [Udaipur Haldi canopy](https://www.pinterest.com/pin/938296903597410281/) and [outdoor Haldi seating](https://in.pinterest.com/pin/udaipur-weddings-haldi-bride-and-groom-seating-idea--147422587797903576/) on Pinterest informed the first scene’s colour and setting.
 
@@ -51,9 +59,9 @@ Bottom right — farewell breakfast, two artisan cups of milky chai with curls o
 Remember, SIX separate landscape photos in a 2 columns x 3 rows grid on a single square canvas, NO outer margins or internal borders.
 ```
 
-## Original outfit and thumbnail artwork
+## Retired outfit and thumbnail artwork
 
-The [18 WebP images](../public/looks/) illustrate the hosts’ event themes. They depict fictional guests and example dishes. Outfit ideas are optional and food photos do not establish a menu. The [outfit picker](../src/Outfits.tsx) pairs each suggestion with a schedule entry by ID. It takes its five-photo interaction from [Emote Agency’s Cortex film](https://dribbble.com/shots/27536862-Cortex-Executive-Performance-Stress-Shield-App). All pictures are local and the map loads independently of them.
+The previous 18 square images of fictional guests and example dishes were removed from the site. The [outfit viewer](../src/Outfits.tsx) shows the resort morning suggestion for breakfast and departures as text.
 
 The two contact sheets were created with built-in image generation. The images below are listed in reading order. The individual squares were encoded at 320 px for the five outfit previews and 176 px for other thumbnails, using WebP quality 79.
 

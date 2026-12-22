@@ -8,19 +8,18 @@ Sign into `/#admin` as the planner or owner. Choose **Events**, select the entry
 
 The base itinerary stays in the JSON file. Staff edits take precedence for that event ID. Changing a start time updates in-app reminders. Calendar exports are individual downloads. After a schedule change, guests must update imported calendar entries themselves.
 
-The itinerary marks a confirmed start as happening now until the supplied end time or the next confirmed start. Where no end has been supplied, the indicator lasts up to an hour. This is a display window only. Flexible times remain written as supplied. The full Events and Meals lists retain every entry. Suggested looks are optional until the hosts supply their wardrobe links.
+The itinerary marks a confirmed start as happening now until the supplied end time or the next confirmed start. Where no end has been supplied, the indicator lasts up to an hour. This is a display window only. Flexible times remain written as supplied. The full Events and Meals lists retain every entry. Each of the seven illustrated invitations has a text dress code in the schedule.
 
 ## Details awaiting confirmation
 
-- Confirm the lunch venue for 16 February. The options are Imperial Hall, Grand Ballroom and Banquet.
-- Confirm the exact times of Jay’s Baraat, the wedding welcome, Sangeet, the after-party and checkout.
-- Confirm the order and times of lunch, Varmala and the wedding ceremony. The listed sequence is provisional.
+- Confirm the lunch time and venue for 16 February. The options are Imperial Hall, Grand Ballroom and Banquet.
+- Confirm the exact times of the wedding welcome, Varmala and checkout.
 
 ## Updating the programme
 
 1. Edit [public/events.json](public/events.json). Keep `sample` set to `false`. Use one entry per activity with an explicit `date` in `YYYY-MM-DD` format. Set `kind` to `event` or `meal`. Each `id` must be unique and stable so reminders follow time changes.
-2. Put the name in `title` and any subtitle in `description`. Use an empty string for an absent subtitle. The subtitle appears in the detail view. To include artwork for a new entry, add its ID and one-word label to `eventCards` in [Outfits.tsx](src/Outfits.tsx) and place a landscape WebP named after that ID in [public/itinerary](public/itinerary/). Omit `look` for an entry without an outfit suggestion.
-3. Use `timeLabel` for the guest-facing time. An exact Udaipur time such as `9:00 AM sharp`, `11:00 AM onwards` or `8:15 PM` enables reminders and calendar downloads. For a flexible time, enter a phrase such as `During Haldi`, `Afternoon` or `To be confirmed`. No clock time or duration will be inferred.
+2. Put the name in `title` and any subtitle in `description`. Use an empty string for an absent subtitle. The subtitle appears in the detail view. New entries use text-only rows by default. For a supplied invitation, add its ID to `invitations`, set its one-word label in `eventCards` in [Outfits.tsx](src/Outfits.tsx) and include the [three portrait sizes](docs/itinerary-imagery.md). Set `dressCode` for a text version of the outfit guidance. A related meal or break can share an invitation by setting `look` to its ID.
+3. Use `timeLabel` for the guest-facing time. An exact Udaipur time such as `9:00 AM onwards`, `10:30 AM onwards` or `8:15 PM` enables reminders and calendar downloads. For a flexible time, enter a phrase such as `During Haldi`, `Afternoon` or `To be confirmed`. No clock time or duration will be inferred.
 4. Put the location and arrival details in `venue`. Set `placeId` to an existing [map directory ID](src/places.ts) for a corresponding venue. Leave it empty for an undecided venue or guests’ individual rooms. The map links for the two Baraats and the wedding welcome show the general venue area. Confirm the exact assembly points with the hosts.
 5. Revise the `pending` list in the same JSON file as details are confirmed. An empty list removes the pending confirmations panel from both sections.
 6. Update the relevant schedule checks in [tests/events.test.mjs](tests/events.test.mjs) and run `npm test`. Publish the revised schedule with the guide. Open pages refresh every minute and when guests return. A failed refresh retains the last valid itinerary until the page reloads.
@@ -51,7 +50,9 @@ Vercel Queues invokes `api/deliver.mjs` in production. The worker checks the sch
 
 ## Personal reminders
 
-Fiesta de Haldi and Mahima’s Baraat are the two events with confirmed clock times. Reminders use Indian Standard Time, regardless of the guest’s phone time zone. Guests’ selections stay in their own browsers. If storage is unavailable, selections last for the current visit.
+Six invitations give confirmed start times. On 15 February, Fiesta de Haldi starts at 10:30 AM and Aaina-e-Ishq at 7:00 PM. On 16 February, Mahima Ki Baraat starts at 9:00 AM, Jay Ki Baraat at 2:30 PM, The Ever After at 3:30 PM and Denim After Dark at 11:30 PM. Bas Ab So Jao follows the after-party without a fixed time.
+
+Reminders use Indian Standard Time, regardless of the guest’s phone time zone. Guests’ selections stay in their own browsers. If storage is unavailable, selections last for the current visit.
 
 The guide alerts guests ten minutes before a selected event, or immediately if they opt in during the last ten minutes. Compatible browsers with permission can also show device notifications over HTTPS or localhost. The guide must remain open to schedule alerts. A phone may suspend background tabs.
 

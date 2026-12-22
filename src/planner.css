@@ -228,17 +228,14 @@
 .day-heading h3 {
   font-size: clamp(14px, 4.1cqw, 19px);
 }
-/* The photograph clips only the lower edge of the display word. */
 .event {
   container-type: inline-size;
   margin-bottom: clamp(15px, 4cqw, 20px);
 }
 .event-info {
   display: block;
-  padding: 8px 6px 0;
   color: var(--muted);
   font-size: clamp(13px, 3.6cqw, 15px);
-  text-align: center;
   text-wrap: balance;
   overflow-wrap: anywhere;
   line-height: 1.35;
@@ -246,9 +243,58 @@
 .event-info strong {
   color: white;
   font-weight: 570;
+  font-size: clamp(15px, 4.4cqw, 18px);
 }
-.event-info span::before {
-  content: ' · ';
+.event-info span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+}
+/* The middle of each 9:16 invitation is the illustrated scene. Keep the
+   printed heading and footer for the full-page view in Outfit ideas. */
+.event[data-invitation] {
+  position: relative;
+  --scene-height: 88cqw;
+}
+.event[data-invitation] .event-body {
+  height: var(--scene-height);
+}
+.event[data-invitation] .event-cover {
+  width: 116%;
+  left: -7%;
+  object-position: 50% 49%;
+}
+.event[data-invitation='pheras'] .event-cover {
+  object-position: 50% 47%;
+}
+.event[data-invitation] .event-body::before {
+  background: linear-gradient(180deg, #102b4b25, transparent 26% 62%, #071731a8);
+}
+.event[data-invitation] .event-info {
+  padding: 11px 124px 0 5px;
+  min-height: 56px;
+}
+.event-invite {
+  position: absolute;
+  top: calc(var(--scene-height) + 9px);
+  right: 0;
+  padding: 0 11px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 530;
+  gap: 5px;
+  border-radius: 24px;
+  box-shadow: var(--frost);
+  background: var(--glass-light);
+}
+.photo-sheet header:has(.sheet-cover[src^='/wardrobe/']) {
+  overflow: hidden;
+}
+.photo-sheet .sheet-cover[src^='/wardrobe/'] {
+  width: 116%;
+  left: -7%;
+  object-position: 50% 42%;
 }
 .event-body {
   display: block;
@@ -355,6 +401,36 @@
 .event-more:active {
   transform: none;
 }
+/* Meals and schedule entries without an invitation use the same text layout. */
+.event[data-compact] .event-more {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #ffffff12, #ffffff05);
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.event[data-compact] .event-body {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+.event[data-compact] .event-body::before {
+  display: none;
+}
+.event[data-compact] :is(.event-time, .event-date) {
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  color: #c1d4ee;
+  font-size: 12px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: none;
+}
+.event[data-compact] .event-info strong {
+  display: block;
+  margin-top: 6px;
+}
 /* A swipe should not also start a zoom on the photo under the finger. */
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   .event-more:active .event-cover {
@@ -378,9 +454,6 @@
 }
 /* Blair uses wide capitals. Fit the widest word of each length, leaving
    an inset on both sides so only the lower edge is cropped. */
-.event-word:is([data-letters='3'], [data-letters='4']) {
-  font-size: 23cqw;
-}
 .event-word[data-letters='5'] {
   font-size: 21.4cqw;
 }
@@ -389,18 +462,6 @@
 }
 .event-word[data-letters='7'] {
   font-size: 14.1cqw;
-}
-.event-word[data-letters='8'] {
-  font-size: 12cqw;
-}
-.event[data-event='welcome'] .event-word {
-  font-size: 13.35cqw;
-}
-.event[data-event='lunch'] .event-word {
-  font-size: 19cqw;
-}
-.event[data-event='mexican-lunch'] .event-word {
-  font-size: 20.5cqw;
 }
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .event-word {

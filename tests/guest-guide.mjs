@@ -41,7 +41,7 @@ async function checkHome(theme) {
   )
   assert.doesNotMatch(
     await home.innerText(),
-    /Haldi|Aina-e-Ishq|Sangeet|Happening now|Up next|RSVP|Mahima & Jay/i,
+    /Haldi|Aaina-e-Ishq|Sangeet|Happening now|Up next|RSVP|Mahima & Jay/i,
   )
   assert.equal(await home.locator('img[src="/wedding/mj.svg"]').count(), 0)
   const preview = home.locator(`button.home-map img[src="/guide/map-${theme}.webp"]`)
@@ -436,7 +436,7 @@ try {
   await titleFont('.programme-title h3')
   await titleFont('.event[data-event="haldi"] .event-word')
   await bodyFont('.event-time')
-  await tap('Event details for Aina-e-Ishq')
+  await tap('Event details for Aaina-e-Ishq')
   await titleFont('.photo-sheet h2')
   await tap('Remind me', page.locator('.event-details'))
   await tap('Close', page.locator('dialog:modal'))
@@ -453,7 +453,7 @@ try {
   await refresh()
   await page.getByText('7:30 PM', { exact: true }).first().waitFor()
   await page.reload()
-  await tap('Event details for Aina-e-Ishq')
+  await tap('Event details for Aaina-e-Ishq')
   await page.getByRole('button', { name: 'Reminder on' }).waitFor()
   await page.getByText('Mocktails').waitFor()
   assert.equal(
@@ -464,6 +464,10 @@ try {
   await bodyFont('.agenda-intro p')
   await bodyFont('.event-details p')
   await tap('Close', page.locator('dialog:modal'))
+  await tap('Dress code for Aaina-e-Ishq')
+  await page.locator('.look-update').filter({ hasText: '7:30 PM' }).waitFor()
+  await tap('Back to itinerary')
+  await page.locator('.lookbook').waitFor({ state: 'hidden' })
   await page.locator('.updates summary').filter({ hasText: '30 minutes later' }).waitFor()
   await tab('Home')
   await checkHome('day')

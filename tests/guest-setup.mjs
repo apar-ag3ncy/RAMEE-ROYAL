@@ -201,10 +201,10 @@ try {
     assert.deepEqual(await reminders.checks(), [])
     assert.deepEqual(await reminders.actions(), ['notify'], 'Personal reminders do not enroll a guest')
     // Resume nine minutes before Haldi to verify the guest's actual reminder still works.
-    await reminders.page.clock.setFixedTime(new Date('2027-02-15T05:21:00Z'))
+    await reminders.page.clock.setFixedTime(new Date('2027-02-15T04:51:00Z'))
     await reminders.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await reminders.page.waitForFunction(() => window.checks.length > 0)
-    assert.deepEqual(await reminders.checks(), [['Fiesta de Haldi', 'haldi', false, true]])
+    assert.deepEqual(await reminders.checks(), [['Haldi · 9m', 'haldi', false, true]])
     await reminders.page.close()
 
     const staff = await open()
