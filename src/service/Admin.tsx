@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CaretRight, landmarkIcons } from '../icons'
+import { CaretRight, landmarkIcons, line } from '../icons'
+import { prepareProductPhoto } from './productPhoto'
 import { isRoomNumber, roomNumber } from './room.mjs'
 import {
   categories,
@@ -323,18 +324,21 @@ const photoNames = {
   lunch: 'Lunch',
   water: 'Water',
   towels: 'Towels',
-  dental: 'Dental kit',
-  pads: 'Sanitary pads',
-  hairties: 'Hair ties',
-  pins: 'Safety pins',
-  tape: 'Fashion tape',
-  sewing: 'Sewing kit',
-  cable: 'Charging cable',
+  dental: 'Dental Kit',
+  pads: 'Sanitary Pads',
+  hairties: 'Hair Ties',
+  pins: 'Safety Pins',
+  tape: 'Fashion Tape',
+  sewing: 'Sewing Kit',
+  cable: 'Charging Cable',
   powerbank: 'Powerbank',
   none: 'No photo',
 }
-function Photo({ photo }: { photo: Product['photo'] }) {
-  const url = photoUrl(photo)
+const Upload = line('M12 15V3m-5 5 5-5 5 5M4 14v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4')
+const Trash = line('M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7')
+
+function Photo({ photo, preview }: { photo: Product['photo']; preview?: string }) {
+  const url = preview || photoUrl(photo)
   return url ? (
     <img className="desk-photo" src={url} alt="" loading="lazy" />
   ) : (
@@ -376,15 +380,46 @@ function ProductForm({
   send,
   busy,
   close,
-}: Pick<Props, 'send' | 'busy'> & { product?: Product; close: () => void }) {
+}: Pick<Props, 'send' | 'busy'> & { product?: Product; close: (message?: string) => void }) {
   const [photo, setPhoto] = useState<Product['photo']>(product?.photo ?? 'none')
+  const [image, setImage] = useState<string>()
+  const [processing, setProcessing] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  const confirmation = useRef<HTMLDialogElement>(null)
+  const hasPhoto = !!image || photo !== 'none'
   const [available, setAvailable] = useState(product?.available ?? true)
+
+  function selectPhoto(next: Product['photo'], preview?: string) {
+    setImage(preview)
+    setPhoto(next)
+    setPhotoError('')
+  }
+  async function upload(file: File) {
+    setProcessing(true)
+    setPhotoError('')
+    try {
+      selectPhoto('none', await prepareProductPhoto(file))
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Choose another photo.')
+    } finally {
+      setProcessing(false)
+    }
+  }
+  async function remove() {
+    confirmation.current?.close()
+    if (product && (await send({ action: 'deleteProduct', id: product.id, previous: product })))
+      close('Product deleted')
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (busy || processing) return
     const fields = new FormData(e.currentTarget)
     if (
       await send({
         action: 'saveProduct',
+        previous: product,
+        image,
         product: {
           id: product?.id,
           name: String(fields.get('name')).trim(),
@@ -396,15 +431,71 @@ function ProductForm({
         },
       })
     )
-      close()
+      close(product ? 'Product saved' : 'Product added')
   }
   return (
-    <form onSubmit={save} autoComplete="off">
-      <FormTitle title={product ? 'Edit product' : 'Add product'} close={close} busy={busy} />
+    <form className="desk-product-form" onSubmit={save} autoComplete="off">
+      <div className="desk-product-header">
+        <FormTitle title={product ? 'Edit product' : 'Add product'} close={() => close()} busy={busy} />
+        <button className="desk-primary" type="submit" disabled={processing || busy}>
+          Save product
+        </button>
+      </div>
       <fieldset disabled={busy}>
+        <div className="desk-photo-tools">
+          <Photo photo={photo} preview={image} />
+          <div>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              aria-label="Product photo"
+              accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0]
+                e.currentTarget.value = ''
+                if (file) void upload(file)
+              }}
+            />
+            <button
+              className="desk-light"
+              type="button"
+              disabled={processing}
+              onClick={() => picker.current?.click()}
+            >
+              <Upload size={18} aria-hidden />
+              {processing ? 'Preparing…' : hasPhoto ? 'Replace photo' : 'Upload photo'}
+            </button>
+            {hasPhoto && (
+              <button type="button" disabled={processing} onClick={() => selectPhoto('none')}>
+                Remove photo
+              </button>
+            )}
+          </div>
+          <label>
+            Preset photo
+            <select
+              aria-label="Photo"
+              value={image ? 'preview' : photo}
+              disabled={processing}
+              onChange={(e) => selectPhoto(e.target.value as Product['photo'])}
+            >
+              {image && <option value="preview">New upload</option>}
+              {product?.photo.startsWith('upload-') && (
+                <option value={product.photo}>Saved upload</option>
+              )}
+              {photos.map((p) => (
+                <option key={p} value={p}>
+                  {photoNames[p]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {photoError && <p role="alert">{photoError}</p>}
+        </div>
         <label>
           Product name
-          <input name="name" required maxLength={70} defaultValue={product?.name} />
+          <input name="name" required pattern=".*\S.*" maxLength={70} defaultValue={product?.name} />
         </label>
         <label>
           Category
@@ -423,23 +514,6 @@ function ProductForm({
             defaultValue={product?.description}
           />
         </label>
-        <label>
-          Photo
-          <span className="desk-row">
-            <Photo photo={photo} />
-            <select
-              aria-label="Photo"
-              value={photo}
-              onChange={(e) => setPhoto(e.target.value as Product['photo'])}
-            >
-              {photos.map((p) => (
-                <option key={p} value={p}>
-                  {photoNames[p]}
-                </option>
-              ))}
-            </select>
-          </span>
-        </label>
         <div className="desk-row">
           Guest menu
           <Availability
@@ -449,10 +523,32 @@ function ProductForm({
             change={() => setAvailable(!available)}
           />
         </div>
-        <button className="desk-primary" type="submit">
-          Save product
-        </button>
+        {product && (
+          <button
+            className="desk-delete-product"
+            type="button"
+            disabled={processing}
+            onClick={() => confirmation.current?.showModal()}
+          >
+            <Trash size={18} aria-hidden />
+            Delete product
+          </button>
+        )}
       </fieldset>
+      {product && (
+        <dialog ref={confirmation} className="desk-confirm-delete" aria-labelledby="delete-title">
+          <h3 id="delete-title">Delete {product.name}?</h3>
+          <p>This removes the item from MJ Mart. Existing orders will stay on record.</p>
+          <div className="desk-actions">
+            <button type="button" className="desk-light" onClick={() => confirmation.current?.close()}>
+              Keep product
+            </button>
+            <button type="button" className="desk-primary" onClick={remove} disabled={busy}>
+              Confirm delete
+            </button>
+          </div>
+        </dialog>
+      )}
     </form>
   )
 }
@@ -461,6 +557,12 @@ function Products({ data, send, busy }: Props) {
   const listHeading = useDeskListPosition()
   const [query, setQuery] = useState('')
   const [edit, setEdit] = useState<Product | 'new' | null>(null)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 2400)
+    return () => clearTimeout(timer)
+  }, [notice])
   if (edit && edit !== 'new' && changed(edit, data.products))
     return <ChangedRecord close={() => setEdit(null)} />
   if (edit)
@@ -469,7 +571,11 @@ function Products({ data, send, busy }: Props) {
         product={edit === 'new' ? undefined : edit}
         busy={busy}
         send={send}
-        close={() => setEdit(null)}
+        close={(message) => {
+          setEdit(null)
+          setNotice(message ?? '')
+          if (message && edit === 'new') setQuery('')
+        }}
       />
     )
   const list = data.products.filter((p) => matches(query, p.name, p.category, p.description))
@@ -495,20 +601,21 @@ function Products({ data, send, busy }: Props) {
             <Photo photo={p.photo} />
             <span>
               {p.name}
-              <CaretRight size={13} aria-hidden />
               <small>{p.category}</small>
             </span>
+            <span className="desk-edit-label">Edit</span>
           </button>
           <Availability
             label={'Available · ' + p.name}
             available={p.available}
             busy={busy}
             change={() =>
-              send({ action: 'saveProduct', product: { ...p, available: !p.available } })
+              send({ action: 'saveProduct', previous: p, product: { ...p, available: !p.available } })
             }
           />
         </div>
       ))}
+      {notice && <span className="desk-product-notice" role="status">{notice}</span>}
     </>
   )
 }

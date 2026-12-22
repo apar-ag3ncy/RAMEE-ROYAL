@@ -35,7 +35,7 @@ export type Product = {
   name: string
   description: string
   category: (typeof categories)[number]
-  photo: (typeof photos)[number]
+  photo: (typeof photos)[number] | `upload-${string}`
   price: number
   available: boolean
 }
@@ -110,7 +110,13 @@ export type Command =
   | WeddingCommand
   | { action: 'login'; unified: true; code: string; name?: string }
   | { action: 'logout' }
-  | { action: 'saveProduct'; product: Omit<Product, 'id'> & { id?: string } }
+  | {
+      action: 'saveProduct'
+      product: Omit<Product, 'id'> & { id?: string }
+      image?: string
+      previous?: Product
+    }
+  | { action: 'deleteProduct'; id: string; previous: Product }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }
   | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }
@@ -143,4 +149,8 @@ export const requestTime = new Intl.DateTimeFormat('en-IN', {
 export const roomLabel = (room: string) =>
   !room ? 'Room pending' : /^(room|suite|cottage|villa)\b/i.test(room) ? room : 'Room ' + room
 export const photoUrl = (photo: Product['photo']) =>
-  photo === 'none' ? '' : '/service/shop/' + photo + '.webp'
+  photo === 'none'
+    ? ''
+    : photo.startsWith('upload-')
+      ? '/api/service?photo=' + encodeURIComponent(photo)
+      : '/service/shop/' + photo + '.webp'

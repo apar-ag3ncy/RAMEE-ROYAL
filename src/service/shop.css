@@ -303,6 +303,10 @@
   object-fit: cover;
   border-radius: inherit;
 }
+.rs-shop img[src^='/api/service?photo='] {
+  object-fit: contain;
+  background: white;
+}
 .shop-save {
   position: absolute;
   right: 0;

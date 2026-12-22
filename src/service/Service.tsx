@@ -31,7 +31,8 @@ class RequestError extends Error {
 }
 
 async function request(signal: AbortSignal, tag: string, command?: Command, actor?: string) {
-  const response = await fetch('/api/service', {
+  const upload = command?.action === 'saveProduct' && command.image
+  const response = await fetch(upload ? '/api/service?image=1' : '/api/service', {
     cache: 'no-store',
     credentials: 'same-origin',
     signal,
@@ -87,7 +88,8 @@ export function useService() {
       active.current?.abort()
       const controller = new AbortController()
       active.current = controller
-      const timeout = setTimeout(() => controller.abort(), 15000)
+      const uploading = command?.action === 'saveProduct' && command.image
+      const timeout = setTimeout(() => controller.abort(), uploading ? 45000 : 15000)
       if (command) {
         revision.current = ''
         writing.current = true

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { ServiceError } from './validation.mjs'
 import { RoomService } from './room-service.mjs'
+import { MAX_PHOTO_URL_LENGTH, validPhotoId } from './product-photos.mjs'
 
 const MAX_BODY = 16 * 1024
 const localClient = /^(::ffff:)?127\.0\.0\.1$|^::1$/
@@ -20,8 +21,9 @@ export function unavailable(res) {
 }
 
 // Vite passes through the Node request stream. Vercel can also supply a parsed body.
-async function jsonBody(req) {
-  if (Number(req.headers['content-length']) > MAX_BODY)
+async function jsonBody(req, upload) {
+  const limit = upload ? MAX_BODY + MAX_PHOTO_URL_LENGTH : MAX_BODY
+  if (Number(req.headers['content-length']) > limit)
     throw new ServiceError(413, 'Request too large.')
   let body
   try {
@@ -31,26 +33,29 @@ async function jsonBody(req) {
       let size = 0
       for await (const chunk of req) {
         size += chunk.length
-        if (size > MAX_BODY) throw new ServiceError(413, 'Request too large.')
+        if (size > limit) throw new ServiceError(413, 'Request too large.')
         chunks.push(chunk)
       }
       body = Buffer.concat(chunks)
     }
     if (Buffer.isBuffer(body) || typeof body === 'string') body = JSON.parse(body.toString())
-    if (
-      body &&
-      typeof body === 'object' &&
-      !Array.isArray(body) &&
-      Buffer.byteLength(JSON.stringify(body)) <= MAX_BODY
-    )
+    if (body && typeof body === 'object' && !Array.isArray(body)) {
+      if (upload && (body.action !== 'saveProduct' || typeof body.image !== 'string'))
+        throw new ServiceError(400, 'Choose a product photo.')
+      if (!upload && body.image !== undefined)
+        throw new ServiceError(400, 'Use the photo upload option.')
+      if (Buffer.byteLength(JSON.stringify(body)) > limit ||
+        (upload && Buffer.byteLength(JSON.stringify({ ...body, image: undefined })) > MAX_BODY))
+        throw new ServiceError(413, 'Request too large.')
       return body
+    }
   } catch (e) {
     if (e instanceof ServiceError) throw e
   }
   throw new ServiceError(400, 'Invalid request.')
 }
 
-export function createService({ db, adminSecret, adminPin, demo, teamSecrets, staffCodes, enqueue,
+export function createService({ db, adminSecret, adminPin, demo, teamSecrets, staffCodes, enqueue, productPhotos,
   store = new RoomService(db, adminSecret, demo, teamSecrets, adminPin, staffCodes) }) {
   const cookie = demo ? 'royal_demo' : '__Host-royal_service'
   const setCookie = (res, value, seconds) => {
@@ -67,6 +72,24 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       const url = new URL(req.url || '/', 'https://localhost')
       const push = url.pathname === '/api/push'
       const catalog = !push && url.searchParams.get('catalog') === '1'
+      const upload = !push && url.searchParams.get('image') === '1'
+      if (!push && url.searchParams.has('photo')) {
+        // Like the public catalogue, product images are readable without a session.
+        // Only accept an opaque image ID, never an arbitrary storage path.
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('Allow', 'GET, HEAD')
+          return send(res, 405, { error: 'Method not allowed.' })
+        }
+        const id = url.searchParams.get('photo')
+        const image = validPhotoId(id) && productPhotos && await productPhotos.read(id)
+        if (!image) return send(res, 404, { error: 'Photo not found.' })
+        res.setHeader('Content-Type', 'image/jpeg')
+        res.setHeader('Content-Length', image.length)
+        res.setHeader('X-Content-Type-Options', 'nosniff')
+        res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300')
+        res.statusCode = 200
+        return res.end(req.method === 'HEAD' ? undefined : image)
+      }
       if (req.method !== 'GET' && (catalog || req.method !== 'POST')) {
         res.setHeader('Allow', catalog ? 'GET' : 'GET, POST')
         return send(res, 405, { error: 'Method not allowed.' })
@@ -86,7 +109,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
         return /^[a-zA-Z0-9_-]{43}$/.test(value || '') ? value : ''
       }
       const token = readCookie(cookie)
-      const data = req.method === 'POST' ? await jsonBody(req) : null
+      const data = req.method === 'POST' ? await jsonBody(req, upload) : null
       if (push) {
         const config = await store.manageAlerts(token, data, req.headers['x-service-actor'], enqueue)
         return send(res, 200, config)
@@ -105,7 +128,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
         setCookie(res, newToken, login.seconds)
         result = (await store.snapshot(newToken)).body
       } else if (data) {
-        const extra = await store.write(token, data, req.headers['x-service-actor'], enqueue)
+        const extra = await store.write(token, data, req.headers['x-service-actor'], enqueue, productPhotos)
         if (data.action === 'logout') {
           setCookie(res, '', 0)
           result = await store.anonymous()

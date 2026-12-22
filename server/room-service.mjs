@@ -2,7 +2,8 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { setTimeout as delay } from 'node:timers/promises'
 import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
 
-import { flag, requireValue, row, text } from './validation.mjs'
+import { flag, requireValue, row, ServiceError, text } from './validation.mjs'
+import { decodePhoto, validPhotoId } from './product-photos.mjs'
 import { canTestPush, phoneAlerts } from './push.mjs'
 import {
   assertAccess,
@@ -579,10 +580,13 @@ export class RoomService {
     return result
   }
 
-  async write(token, data, expectedActor, enqueue) {
+  async write(token, data, expectedActor, enqueue, productPhotos) {
     requireValue(token, 'Please sign in again.', 401)
     const dispatch = { id: randomUUID(), enqueue }
-    return this.transaction(async (tx) => {
+    // A concurrent database write can retry this transaction. Upload at most
+    // once, and keep the existing photo until the catalogue change commits.
+    let uploaded, retired
+    const result = await this.transaction(async (tx) => {
       // Every change to the feed and its revision commits or rolls back together.
       const [session] = await tx.batch([
         { sql: sessionQuery, args: [...this.sessionKeys(token), Date.now()] },
@@ -629,16 +633,49 @@ export class RoomService {
         return
       }
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
-      if (data.action === 'saveProduct') {
+      if (data.action === 'saveProduct' || data.action === 'deleteProduct') {
         assertAccess(me, 'mart')
-        return saveProduct(tx, data.product)
+        retired = await editProduct(tx, data, async () => {
+          if (uploaded) return uploaded
+          const bytes = decodePhoto(data.image)
+          const id = 'upload-' + randomUUID()
+          try {
+            await productPhotos.write(id, bytes)
+          } catch {
+            throw new ServiceError(503, 'Couldn’t upload the photo. Please try again.')
+          }
+          uploaded = id
+          return id
+        })
+        return
       }
       if (['saveGuest', 'restore', 'revoke', 'signOutGuest'].includes(data.action)) {
         assertAccess(me, 'hospitality')
         return saveGuest(tx, data, me.team)
       }
       return writeWedding(tx, me, data, dispatch)
+    }).catch(async (error) => {
+      // If the database response was lost, the new photo may already be live.
+      if (uploaded) {
+        try {
+          const [check] = await this.db.batch(
+            [{ sql: 'SELECT 1 FROM products WHERE photo=?', args: [uploaded] }], 'read',
+          )
+          if (!check.rows.length) await productPhotos.remove(uploaded)
+        } catch {
+          console.warn('Could not verify an unfinished product upload')
+        }
+      }
+      throw error
     })
+    if (validPhotoId(retired)) {
+      try {
+        await productPhotos.remove(retired)
+      } catch {
+        console.warn('Could not remove a retired product photo')
+      }
+    }
+    return result
   }
 }
 
@@ -659,26 +696,47 @@ async function requestAccess(tx, me) {
   })
 }
 
-async function saveProduct(tx, p) {
-  requireValue(p && categories.includes(p.category) && photos.includes(p.photo))
-  requireValue(p.price === 0, 'This menu item could not be saved.')
+async function editProduct(tx, data, upload) {
+  const deleting = data.action === 'deleteProduct'
+  const p = data.product
+  const id = deleting ? text(data.id, 64) : p?.id
+  let current
+  if (id !== undefined) {
+    const stored = await row(tx, 'SELECT * FROM products WHERE id=?', text(id, 64))
+    requireValue(stored, 'Product not found.', 404)
+    current = menuProducts([stored], true)[0]
+    if (deleting || data.previous !== undefined) {
+      requireValue(
+        Object.keys(current).every((key) => current[key] === data.previous?.[key]),
+        'This product changed. Reopen it before continuing.', 409,
+      )
+    }
+  }
+  if (deleting) {
+    // Each order keeps its own snapshot of the items as placed.
+    await tx.execute({ sql: 'DELETE FROM products WHERE id=?', args: [current.id] })
+    return current.photo
+  }
+  requireValue(p && categories.includes(p.category) && p.price === 0)
+  // An upload belongs to just one item, so retiring it cannot break another.
+  requireValue(photos.includes(p.photo) || (current && current.photo === p.photo))
   const name = text(p.name, 70)
-  requireValue(
-    !p.available || orderable(name),
-    'This item is not available for MJ Mart orders.',
-  )
-  const values = [name, text(p.description, 140, false), p.category, p.photo, 0, flag(p.available)]
-  if (p.id === undefined) {
+  const description = text(p.description, 140, false)
+  const available = flag(p.available)
+  requireValue(!available || orderable(name), 'This item is not available for MJ Mart orders.')
+  const photo = data.image === undefined ? p.photo : await upload()
+  const values = [name, description, p.category, photo, 0, available]
+  if (!current) {
     await tx.execute({
       sql: 'INSERT INTO products(name,description,category,photo,price,available,id) VALUES (?,?,?,?,?,?,?)',
       args: [...values, randomUUID()],
     })
   } else {
-    const updated = await tx.execute({
+    await tx.execute({
       sql: 'UPDATE products SET name=?,description=?,category=?,photo=?,price=?,available=? WHERE id=?',
-      args: [...values, text(p.id, 64)],
+      args: [...values, current.id],
     })
-    requireValue(updated.rowsAffected, 'Product not found.', 404)
+    if (current.photo !== photo) return current.photo
   }
 }
 

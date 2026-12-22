@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createService } from './http.mjs'
+import { localPhotos } from './product-photos.mjs'
 import { RoomService } from './room-service.mjs'
 import { deliverPush, queueOptions } from './delivery.mjs'
 
@@ -44,9 +45,11 @@ const fixtures = [
     ['towels', 'Fresh towels', 'Set of 2 bath towels', 'Essentials'],
     ['dental', 'Dental kit', 'Toothbrush & toothpaste', 'Essentials'],
   ].map(([photo, name, description, category]) => ({
-    sql: 'INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available) VALUES(?,?,?,?,?,0,1)',
+    sql: `INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)
+      SELECT ?,?,?,?,?,0,1 WHERE NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='demo-products')`,
     args: [photo, name, description, category, photo],
   })),
+  "INSERT OR IGNORE INTO serviceMigrations VALUES ('demo-products')",
 ]
 
 async function preview() {
@@ -80,7 +83,8 @@ async function preview() {
   const jobs = await db.execute(`SELECT id,scheduledFor FROM pushJobs WHERE state='scheduled'
     OR id IN (SELECT jobId FROM pushDeliveries WHERE state='pending')`)
   for (const job of jobs.rows) enqueue(job.id, job.scheduledFor ?? Date.now())
-  return createService({ store, demo, enqueue })
+  const productPhotos = localPhotos(testFile ? testFile + '.photos' : '.room-service/photos')
+  return createService({ store, demo, enqueue, productPhotos })
 }
 let service
 export default async function handler(req, res) {

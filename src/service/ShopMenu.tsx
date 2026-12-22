@@ -3,7 +3,7 @@ import { UsersThree, Rotate, Profile } from '../icons'
 import { categories, type Product, type Order } from './model'
 import { Photo, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
-const stickers = {
+const stickers: Record<string, string> = {
   kurkure: 'For your midnight cravings.',
   dairymilk: 'Kuch meetha ho jaaye!',
   bhujia: 'A little taste of Rajasthan.',
@@ -35,7 +35,10 @@ const stickers = {
 
 function Sticker({ item }: { item: Product }) {
   const label =
-    item.photo === 'none' && /menu/i.test(item.name) ? 'What’s cooking?' : stickers[item.photo]
+    item.photo === 'none' && /menu/i.test(item.name)
+      ? 'What’s cooking?'
+      : stickers[item.photo] ?? stickers[item.id]
+  if (!label) return null
   return (
     <span className="shop-sticker" data-photo={item.photo}>
       {label}
