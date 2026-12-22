@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { revealResults } from './scroll'
-import { MagnifyingGlass, VenuePin, Phone } from '../icons'
+import { CaretRight, MagnifyingGlass, VenuePin, Phone } from '../icons'
 import {
   requestTime,
   roomLabel,
@@ -138,22 +138,25 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
   )
 }
 
-export function Directory({
-  data,
-  send,
-  busy,
-  room,
-}: Props & { room: (id: string, number: string) => void }) {
+export function Directory({ back, ...props }: Props & { back: () => void }) {
+  return (
+    <>
+      <header className="guide-head">
+        <button onClick={back} aria-label="Back to My Stay">
+          <CaretRight size={16} aria-hidden />
+          My Stay
+        </button>
+        <h1>Guest directory</h1>
+      </header>
+      {props.data.roomOnly ? <PrivateDetails {...props} /> : <GuestList {...props} />}
+    </>
+  )
+}
+
+function GuestList({ data, send, busy }: Props) {
   const [term, setTerm] = useState('')
   const [side, setSide] = useState('all')
   const filters = useRef<HTMLDivElement>(null)
-  if (data.roomOnly)
-    return (
-      <div className="people">
-        <h2>Guest directory</h2>
-        <PrivateDetails data={data} send={send} busy={busy} />
-      </div>
-    )
   const { guest } = data
   const people = data.directory.filter(
     (g) =>
@@ -194,7 +197,6 @@ export function Directory({
           </>
         )}
       </section>
-      <h2>Guest directory</h2>
       <div className="people-filters" ref={filters}>
         <Search
           label="Search by name or family"
@@ -230,13 +232,8 @@ export function Directory({
               <b>{p.name}</b>
               {p.family && <small>{p.family}</small>}
               {p.intro && <p>{p.intro}</p>}
+              {p.room && <small>{roomLabel(p.room)}</small>}
             </div>
-            {p.room && (
-              <button onClick={() => room(p.roomPlaceId || 'rooms', p.room!)}>
-                <VenuePin size={18} />
-                {roomLabel(p.room)}
-              </button>
-            )}
             {p.mobile && (
               <a aria-label={'Call ' + p.name} href={'tel:' + p.mobile}>
                 <Phone size={21} />

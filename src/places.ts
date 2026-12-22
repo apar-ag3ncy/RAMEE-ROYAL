@@ -106,7 +106,7 @@ add(
   'cottages',
   'cottage',
   'Hillside cottages',
-  'The curved row above the pool includes cottages 1101–1112 and 1114–1127. Suite 1111 is at the far end by the bend.',
+  'The cottages curve around the terrace between the pool and Amangiri Bagh.',
   0,
 )
 add(
@@ -117,7 +117,7 @@ add(
   'wing',
   'rooms',
   'Guest wings',
-  'Both guest wings face the pool. This route reaches the pond nearest the spa. Search the resort by room number to find your entrance.',
+  'Both guest wings face the pool. Choose Room Number on the map to find your entrance.',
   0,
 )
 add(
@@ -128,7 +128,7 @@ add(
   'northWing',
   'blockAEntry',
   'First pond · Spa end',
-  'Enter by the pond nearest the spa. Rooms 101–112 are on the ground floor, 201–212 on the first and 301–312 on the second.',
+  'Enter by the pond nearest the spa. The entrance is in the middle of Block A.',
   1,
 )
 add(
@@ -139,7 +139,7 @@ add(
   'endWing',
   'blockBEntry',
   'Second pond · Santorini Garden',
-  'Enter opposite Santorini Garden. Rooms 114–131 are on the first floor, 214–231 on the second and 314–331 on the third. Suites 2222 and 3333 are in this block.',
+  'Enter at the second pond, opposite Santorini Garden. Follow the signs inside Block B.',
   1,
 )
 add(

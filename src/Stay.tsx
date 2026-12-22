@@ -1,5 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { BellSimple, Car, CaretRight, RoomKey, Phone, ServiceBell, VenuePin, X } from './icons'
+import {
+  BellSimple,
+  Car,
+  CaretRight,
+  RoomKey,
+  Phone,
+  ServiceBell,
+  UsersThree,
+  VenuePin,
+  X,
+} from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard, PrivateDetails } from './service/GuestExtras'
 import { time } from './service/ShopControls'
@@ -25,7 +35,8 @@ type Props = {
   data: GuestSnapshot
   send: Send
   busy: boolean
-  room: (id: string, number: string) => void
+  room: () => void
+  directory: () => void
   alerts: () => void
   initial?: RequestKind | 'help'
   buggyStop?: string
@@ -181,7 +192,18 @@ function HelpForm({
   )
 }
 
-export function Stay({ data, send, busy, room, alerts, initial, buggyStop, setup, connecting }: Props) {
+export function Stay({
+  data,
+  send,
+  busy,
+  room,
+  directory,
+  alerts,
+  initial,
+  buggyStop,
+  setup,
+  connecting,
+}: Props) {
   const { guest, orders, requests = [], settings } = data
   const { stay = {} } = guest
   const [kind, setKind] = useState<RequestKind | undefined>(
@@ -193,7 +215,10 @@ export function Stay({ data, send, busy, room, alerts, initial, buggyStop, setup
   useLayoutEffect(() => {
     // Switching between a request form and the list is a view change. Restore
     // the position before paint rather than sliding through unrelated cards.
-    page.current?.scrollTo({ top: kind || submitted ? 0 : previousOffset.current, behavior: 'instant' })
+    page.current?.scrollTo({
+      top: kind || submitted ? 0 : previousOffset.current,
+      behavior: 'instant',
+    })
   }, [kind, submitted])
   const ask = (type: RequestKind) => {
     if (!kind) previousOffset.current = page.current?.scrollTop ?? 0
@@ -264,22 +289,21 @@ export function Stay({ data, send, busy, room, alerts, initial, buggyStop, setup
         <>
           {!submitted && (
             <>
-              {setup}
               <section className="guide-card stay-room">
                 <span className="overline">
                   <RoomKey size={18} />
                   {guest.name || 'Your room'}
                 </span>
-                <button
-                  disabled={!guest.room}
-                  className="room-link"
-                  onClick={() => room(stay.roomPlaceId || 'rooms', guest.room)}
-                >
+                <button disabled={!guest.room} className="room-link" onClick={room}>
                   <VenuePin size={22} />
                   {roomLabel(guest.room)}
                   <CaretRight size={16} />
                 </button>
-                <p>{stay.wing || 'Wing to be confirmed'} · Map shows the room area</p>
+                <p>
+                  {guest.room
+                    ? [stay.wing, 'Tap your room to see it on the map'].filter(Boolean).join(' · ')
+                    : 'Your room number will appear here once assigned.'}
+                </p>
                 <dl>
                   <dt>Checkout</dt>
                   <dd>{stay.checkout || 'To be confirmed'}</dd>
@@ -290,15 +314,26 @@ export function Stay({ data, send, busy, room, alerts, initial, buggyStop, setup
                     </>
                   )}
                 </dl>
-                <button className="stay-alerts" aria-haspopup="dialog" onClick={alerts} disabled={connecting}>
+                <button
+                  className="stay-alerts"
+                  aria-haspopup="dialog"
+                  onClick={alerts}
+                  disabled={connecting}
+                >
                   <BellSimple size={19} aria-hidden />
                   {connecting ? 'Connecting…' : 'Wedding alerts'}
+                  <CaretRight size={15} aria-hidden />
+                </button>
+                <button className="stay-alerts" onClick={directory}>
+                  <UsersThree size={19} aria-hidden />
+                  Guest directory
                   <CaretRight size={15} aria-hidden />
                 </button>
                 <button className="quiet" onClick={() => ask('room')}>
                   Wrong room? Contact hospitality <CaretRight size={14} />
                 </button>
               </section>
+              {setup}
               <section className="guide-card room-actions">
                 <h2>
                   <ServiceBell size={20} />

@@ -3,7 +3,7 @@ import type { MapProps } from '../Map'
 import { position, type Point } from '../geo'
 import { orientMarker } from '../LocationMarker'
 import { places } from '../places'
-import { groundHeight, markerHeight, world } from './registration'
+import { groundHeight, markerHeight, roomHeight, world } from './registration'
 import type { MapPose } from './navigation'
 import { line, perspective, type ScreenPoint, type Viewport } from './projection'
 
@@ -51,7 +51,7 @@ export function overlay(frame: HTMLElement) {
   function paint(p: MapPose, v: Viewport, state: MapProps, here?: Point) {
     const screen = perspective(v, p)
     const { w, h } = v
-    const { active, track, fix } = state
+    const { active, track, fix, roomPin } = state
     if (compass) compass.style.transform = 'rotate(' + p.yaw + 'deg)'
     const ground = here && world(here)
     const level = ground ? groundHeight(...ground) : 0
@@ -76,6 +76,7 @@ export function overlay(frame: HTMLElement) {
       if (user) show(user, false)
       area.removeAttribute('d')
     }
+    let entrance: ScreenPoint | undefined
     if (track) {
       const pts = track.map((pt) => {
         const groundPoint = world(pt)
@@ -83,7 +84,8 @@ export function overlay(frame: HTMLElement) {
       })
       route.setAttribute('d', line(pts))
       routeEnd(ends[0], pts[0])
-      routeEnd(ends[1], pts.at(-1))
+      entrance = pts.at(-1)
+      routeEnd(ends[1], entrance)
     }
     shown.length = 0
     for (let i = 0; i < pins.length; i++) {
@@ -92,8 +94,9 @@ export function overlay(frame: HTMLElement) {
       const el = buttons[i]
       if (
         active
-          ? track || place.id !== active.id
-          : (place.id === 'rooms' && p.distance <= 225) ||
+          ? (track && !roomPin) || place.id !== active.id
+          : state.roomView ||
+            (place.id === 'rooms' && p.distance <= 225) ||
             (place.rank === 1 && p.distance > 225) ||
             (place.rank === 3 && p.distance > 111) ||
             (place.rank === 2 && p.distance > 202)
@@ -102,9 +105,11 @@ export function overlay(frame: HTMLElement) {
         continue
       }
       const pt =
-        active && active.location !== place.location
-          ? screen(...world(position(active.location)), markerHeight(active.location))
-          : screen(x, z, y)
+        roomPin && active
+          ? screen(...world(roomPin.point), roomHeight(active.location))
+          : active && active.location !== place.location
+            ? screen(...world(position(active.location)), markerHeight(active.location))
+            : screen(x, z, y)
       const { x: px, y: py } = pt
       const edge = active ? 3 : 19
       const underControls = py < v.top + 40 || py > h - v.bottom - (fix && px > w - 150 ? 50 : 4)
@@ -121,7 +126,7 @@ export function overlay(frame: HTMLElement) {
       }
       const j = neighbor[i]
       const adjacent = pins[j]
-      const center = active
+      let center = active
         ? Math.min(w - r - 8, Math.max(r + 8, px))
         : labelCenter(
             px,
@@ -137,9 +142,23 @@ export function overlay(frame: HTMLElement) {
         show(el, false)
         continue
       }
+      // Offset the label away from the approach so guests can see where
+      // the path ends, while the dot stays on the assigned room's roof.
+      if (roomPin) {
+        const limit = w + v.offsetX * 2
+        const left = px >= 2 * r + 18
+        const right = limit - px >= 2 * r + 18
+        let side = 0
+        if (entrance && (left || right)) {
+          side = right && (!left || entrance.x < px) ? 1 : -1
+          center = px + side * (r + 12)
+        }
+        el.style.setProperty('--stem', side ? 'rotate(' + side * 45 + 'deg) scaleY(1.55)' : 'none')
+      }
       shown.push({ x: px, y: py, center, r })
       // Leave the exact ground position unobstructed if the guest arrives at this venue.
-      const lift = point && point.depth > 1 && Math.hypot(px - point.x, py - point.y) < 48 ? 59 : 0
+      const lift =
+        !roomPin && point && point.depth > 1 && Math.hypot(px - point.x, py - point.y) < 48 ? 59 : 0
       placeButton(el, px, py - lift)
       const label = el.lastElementChild as HTMLElement
       label.style.transform = 'translateX(' + (center - px).toFixed(1) + 'px)'

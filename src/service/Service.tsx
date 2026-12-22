@@ -298,14 +298,12 @@ export default function Service({
   close,
   session,
   mart,
-  directory,
   wrongRoom,
   label,
 }: {
   close: () => void
   session: Session
   mart: boolean
-  directory: () => void
   wrongRoom: () => void
   label: string
 }) {
@@ -403,7 +401,6 @@ export default function Service({
             busy={busy}
             send={sync}
             refresh={() => sync()}
-            directory={directory}
             wrongRoom={wrongRoom}
           />
         </Suspense>

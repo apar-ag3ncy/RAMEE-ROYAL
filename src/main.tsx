@@ -17,6 +17,7 @@ import {
   PersonSimpleWalk,
   Phone,
   Car,
+  RoomKey,
   TourIcon,
   X,
 } from './icons'
@@ -29,12 +30,12 @@ import { gpsText, useGPS } from './gps'
 import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
 import { findPlace, desk, places, buggyPlaces, type Place } from './places'
-import { roomLocation, type RoomLocation } from './roomLocations'
+import { roomLocation } from './roomLocations'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import type { Bookmark } from './Wedding'
 import { roomLabel } from './service/model'
-import Service, { unavailable, useService } from './service/Service'
+import Service, { unavailable, useService, type Session } from './service/Service'
 import { Home } from './Home'
 import { locationStatus, useGuestSetup } from './GuestSetup'
 import { pageFromHash, type Page } from './guide'
@@ -70,7 +71,7 @@ if (import.meta.env.DEV && isLocalPreview('font', 'android')) {
 }
 const panels = {
   alerts: 'Wedding alerts',
-  directory: 'Explore',
+  venues: 'Explore',
   tour: 'Resort tour',
   gps: 'My location',
 }
@@ -101,6 +102,61 @@ function readSaved(): string[] {
 // Defined in the document head so the very first image already matches the map.
 declare function afterDark(now: number): boolean
 
+function RoomPrompt({ session, signIn }: { session: Session; signIn: () => void }) {
+  const { data, error, offline, dismiss, sync } = session
+  const number = data?.role === 'guest' ? data.guest.room : undefined
+  let message = 'Checking your stay…'
+  let action: ReactNode
+  if (data?.role === 'admin') {
+    message = 'Room numbers appear only for guests.'
+  } else if (data?.role === 'guest') {
+    message = number
+      ? 'Please confirm your room location with reception.'
+      : 'Your room will appear here once it’s assigned.'
+    action = (
+      <a className="primary" href={desk}>
+        <Phone size={17} /> Call reception
+      </a>
+    )
+  } else if (offline || (!data && error)) {
+    message = error || 'Connect to the internet to check your room.'
+    action = (
+      <button
+        className="primary"
+        onClick={() => {
+          dismiss()
+          void sync()
+        }}
+      >
+        Retry
+      </button>
+    )
+  } else if (data) {
+    message = error || 'Sign in to see your room and the route to your entrance.'
+    action = (
+      <button
+        className="primary"
+        onClick={() => {
+          dismiss()
+          signIn()
+        }}
+      >
+        Sign in
+      </button>
+    )
+  }
+  return (
+    <section className="detail room-prompt" aria-label="Room locator">
+      <RoomKey size={24} aria-hidden />
+      <div>
+        <h2>{number ? roomLabel(number) : 'Find my room'}</h2>
+        <p role="status">{message}</p>
+      </div>
+      {action}
+    </section>
+  )
+}
+
 function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const map = useRef<MapControls>(null)
   const [mapFailed, setMapFailed] = useState(false)
@@ -114,7 +170,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const staff = session.data?.role === 'admin'
   // Only the authenticated session determines access. Keep a guest's intended
   // task (such as checkout) and replace mismatched links in browser history.
-  const isServicePage = !['home', 'invite', 'map', 'events', 'meals'].includes(requestedPage)
+  const [mapMode, setMapMode] = useState<'venues' | 'room' | 'login'>('venues')
+  const signingIn = requestedPage === 'map' && mapMode === 'login' && !guest
+  const isServicePage =
+    signingIn || !['home', 'invite', 'map', 'events', 'meals'].includes(requestedPage)
   const page =
     staff && isServicePage ? 'admin' : guest && requestedPage === 'admin' ? 'stay' : requestedPage
   useLayoutEffect(() => {
@@ -123,6 +182,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     setPage(page)
   }, [page, requestedPage])
   const isMap = page === 'map'
+  const roomView = isMap && mapMode !== 'venues'
+  useLayoutEffect(() => {
+    if (guest && mapMode === 'login') setMapMode('room')
+  }, [guest, mapMode])
   const planner = page === 'events' || page === 'meals'
   const service = page === 'mart' || (isServicePage && !guest)
   const [mapStarted, setMapStarted] = useState(isMap)
@@ -143,23 +206,24 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       if (idle !== undefined) window.cancelIdleCallback(idle)
     }
   }, [mapStarted, page])
-  const [roomFocus, setRoomFocus] = useState<RoomLocation & { number: string; searched?: boolean }>()
   const [buggyStop, setBuggyStop] = useState<string>()
   const [selection, setSelection] = useState<Place>()
-  const activeKey = selection?.id
-  // A typed room number is public layout information. A number supplied by
-  // My Stay is only shown while the guest still has access to that record.
+  // Never copy a room number into navigation state, bookmarks or the URL.
+  // A new session, reassignment or sign-out immediately replaces the pin.
+  const number = roomView ? guest?.guest.room : undefined
+  const locationInfo = number ? roomLocation(number, guest?.guest.stay?.roomPlaceId) : undefined
   const focusedRoom =
-    roomFocus &&
-    roomFocus.id === activeKey &&
-    (roomFocus.searched ||
-      guest?.guest.room === roomFocus.number ||
-      guest?.directory.some((p) => p.room === roomFocus.number))
-      ? roomFocus
+    locationInfo?.point && locationInfo.title
+      ? { ...locationInfo, point: locationInfo.point, title: locationInfo.title }
       : undefined
-  const active =
-    selection && focusedRoom?.cottage ? { ...selection, ...focusedRoom.cottage } : selection
+  const active = roomView
+    ? focusedRoom && { ...findPlace(focusedRoom.id)!, ...focusedRoom.cottage }
+    : selection
+  const activeKey = active?.id
   const [origin, setOrigin] = useState('')
+  useLayoutEffect(() => {
+    if (roomView) setOrigin('')
+  }, [roomView, guest?.deviceId, number, focusedRoom?.id])
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
   const [toast, setToast] = useState<ReactNode>('')
@@ -184,7 +248,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     setToast('')
     session.dismiss()
     setOrigin('')
-    setRoomFocus(undefined)
+    setMapMode('venues')
     setSelection(undefined)
     setBackPage(undefined)
     if (next === 'events' || next === 'meals')
@@ -200,12 +264,16 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const timer = useRef(0)
   const notify = useCallback((value: string, heading?: string) => {
     clearTimeout(timer.current)
-    setToast(heading ? (
-      <span className="event-alert">
-        <strong>{heading}</strong>
-        <span>{value}</span>
-      </span>
-    ) : value)
+    setToast(
+      heading ? (
+        <span className="event-alert">
+          <strong>{heading}</strong>
+          <span>{value}</span>
+        </span>
+      ) : (
+        value
+      ),
+    )
     timer.current = window.setTimeout(() => setToast(''), 4000)
   }, [])
   const events = useEvents(notify, session.data?.updates, !!session.data || !!session.error)
@@ -260,7 +328,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const from = originKey === 'live' && gps.fix ? gps.fix.point : originKey
   const directions = active && from ? route(from, active.stop) : null
   const reset = useCallback(() => {
-    setRoomFocus(undefined)
+    setMapMode('venues')
     setSelection(undefined)
     setOrigin('')
     setPanel(null)
@@ -333,13 +401,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       else if (isMap && (!import.meta.env.DEV || !preview)) setPanel('gps')
     }
   }, [gps.status])
-  function select(p: Place, roomNumber?: string) {
+  function select(p: Place) {
     setToast('')
     setPanel(null)
     setOrigin('')
-    setRoomFocus(
-      roomNumber ? { ...roomLocation(roomNumber), number: roomNumber, searched: true } : undefined,
-    )
+    setMapMode('venues')
     setSelection(p)
     setFitVersion((v) => v + 1)
   }
@@ -349,10 +415,22 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     history.pushState(null, '', '#map')
     select(place)
   }
-  function openRoom(id: string, number: string) {
-    const location = roomLocation(number, id)
-    visit(findPlace(location.id)!)
-    setRoomFocus({ ...location, number })
+  function switchMap(room: boolean) {
+    if (signingIn && session.busy) return
+    setSelection(undefined)
+    setOrigin('')
+    setPanel(null)
+    setToast('')
+    setBackPage(undefined)
+    setMapMode(room ? 'room' : 'venues')
+    setFitVersion((v) => v + 1)
+    if (signingIn) session.dismiss()
+    if (room && !session.busy) void session.sync()
+  }
+  function openRoom() {
+    go('map')
+    switchMap(true)
+    setBackPage(page)
   }
   function toggle(place: Place) {
     const items = saved.includes(place.id)
@@ -366,15 +444,17 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     backPage === 'events' || backPage === 'meals'
       ? events.events.find((e) => e.id === book.itemId && e.placeId === activeKey)
       : undefined
+  const roomArea =
+    focusedRoom && active
+      ? [active.name, focusedRoom.floor ?? focusedRoom.section].filter(Boolean).join(' · ')
+      : ''
   const routeHint =
     active?.id === 'amritam'
       ? 'From reception, go to Amritam on the first floor.'
       : focusedRoom
         ? focusedRoom.cottage
-          ? focusedRoom.cottage.area + '. Follow the cottage signs from there.'
-          : focusedRoom.floor
-            ? focusedRoom.floor + '. Follow the room signs inside the building.'
-            : 'Room area only. Confirm your floor and door at reception.'
+          ? focusedRoom.cottage.area + ' · ' + focusedRoom.section
+          : roomArea + ' · ' + focusedRoom.section
         : (scheduled?.venue ??
           (active?.stop === 'reception' && active.id !== 'reception' ? active.about : ''))
   const opened = activeKey && saved.includes(activeKey)
@@ -390,7 +470,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const close = () => go('home')
   return (
     <div className={'scene ' + (night ? 'night' : 'day')}>
-      <main className={'app' + (active ? ' selected' : '') + (directions ? ' routing' : '')}>
+      <main
+        className={
+          'app' +
+          (active ? ' selected' : '') +
+          (directions ? ' routing' : '') +
+          (signingIn && isMap ? ' room-login' : '')
+        }
+      >
         {(mapStarted || isMap) && (
           <div
             className={mapFailed ? 'map-layer map-unavailable' : 'map-layer'}
@@ -405,6 +492,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   onUnavailable={mapUnavailable}
                   night={night}
                   active={active}
+                  roomView={roomView}
+                  roomPin={focusedRoom}
                   select={(p) => {
                     if (p.id === activeKey) setFitVersion((v) => v + 1)
                     else select(p)
@@ -416,14 +505,27 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   fix={gps.fix}
                 />
                 <div className="shade" />
-                <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
+                <button
+                  className="north glass"
+                  aria-label="Reset map, north up"
+                  onClick={() => (roomView ? map.current?.home() : reset())}
+                >
                   <WindRose />
                 </button>
+                {focusedRoom && (
+                  <button
+                    className="room-center round glass"
+                    aria-label={directions ? 'Fit route on map' : 'Recenter on my room'}
+                    onClick={() => setFitVersion((v) => v + 1)}
+                  >
+                    <Crosshair />
+                  </button>
+                )}
               </>
             )}
-            {!active && (
+            <ExploreTabs room={roomView} change={switchMap} />
+            {!active && !roomView && (
               <>
-                <ExploreTabs page={page} go={go} />
                 {mapFailed ? (
                   <div className="map-retry">
                     <h2 role="status">The 3D map couldn’t load</h2>
@@ -446,7 +548,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     <button
                       className="search"
                       aria-label="Search the resort"
-                      onClick={() => setPanel('directory')}
+                      onClick={() => setPanel('venues')}
                     >
                       <MagnifyingGlass size={21} />
                       Search the resort
@@ -471,23 +573,34 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 </div>
               </>
             )}
+            {roomView && !active && !signingIn && (
+              <RoomPrompt session={session} signIn={() => setMapMode('login')} />
+            )}
             {active && (
-              <section className="detail" aria-label="Place details">
+              <section
+                className={focusedRoom ? 'detail room-detail' : 'detail'}
+                aria-label={focusedRoom ? 'Your room' : 'Place details'}
+              >
                 <div className="detail-top">
+                  {focusedRoom && (
+                    <span className="room-symbol">
+                      <RoomKey size={24} aria-hidden />
+                    </span>
+                  )}
                   <div>
-                    <small className="eyebrow">
-                      {directions
-                        ? 'Route preview'
-                        : scheduled
-                          ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
-                          : focusedRoom
-                            ? roomLabel(focusedRoom.number)
+                    {!focusedRoom && (
+                      <small className="eyebrow">
+                        {directions
+                          ? 'Route preview'
+                          : scheduled
+                            ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
                             : active.category}
-                    </small>
-                    <h2>{active.name}</h2>
-                    {!directions && !scheduled && <small>{focusedRoom?.floor ?? active.area}</small>}
+                      </small>
+                    )}
+                    <h2>{focusedRoom?.title ?? active.name}</h2>
+                    {!directions && !scheduled && <small>{roomArea || active.area}</small>}
                   </div>
-                  {!directions && (
+                  {!directions && !focusedRoom && (
                     <button
                       className="round like"
                       aria-label={'Save ' + active.name}
@@ -497,7 +610,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                       <BookmarkSimple weight={opened ? 'fill' : 'regular'} />
                     </button>
                   )}
-                  {directions && (
+                  {directions && !focusedRoom && (
                     <button
                       className="round"
                       aria-label="Fit route on map"
@@ -567,17 +680,23 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   </>
                 ) : (
                   <>
-                    {scheduled ? (
+                    {focusedRoom ? (
+                      <p className="room-approach">
+                        {focusedRoom.cottage
+                          ? focusedRoom.cottage.area + '.'
+                          : focusedRoom.section +
+                            '. ' +
+                            (focusedRoom.id === 'blockA'
+                              ? 'Enter by the pond nearest the spa.'
+                              : 'Enter by the second pond.')}
+                      </p>
+                    ) : scheduled ? (
                       <p className="venue-note">
                         <strong>{scheduled.title}</strong>
                         {scheduled.venue}
                       </p>
                     ) : (
-                      <p>
-                        {focusedRoom?.cottage
-                          ? 'Follow the curved terrace above the pool. Look for your cottage number at the entrance.'
-                          : active.about}
-                      </p>
+                      <p>{active.about}</p>
                     )}
                     <div className="row">
                       {mapFailed ? (
@@ -617,9 +736,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                         ? 'The 3D map couldn’t load.'
                         : scheduled
                           ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
-                        : focusedRoom
-                          ? 'The route ends outside. Follow the room signs from there.'
-                          : 'Approximate map location'}
+                          : focusedRoom
+                            ? 'Route ends outside. Follow the room signs from there.'
+                            : 'Approximate map location'}
                     </small>
                   </>
                 )}
@@ -658,8 +777,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               session={session}
               mart={page === 'mart'}
               label={serviceTitles[page] ?? 'Sign in'}
-              close={close}
-              directory={() => go('directory')}
+              close={
+                signingIn && isMap
+                  ? () => {
+                      session.dismiss()
+                      setMapMode('room')
+                    }
+                  : close
+              }
               wrongRoom={() => go('room')}
             />
           ) : (
@@ -669,6 +794,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   setup={setup.card}
                   connecting={setup.connecting}
                   guest={guest}
+                  locateRoom={openRoom}
                   unread={unread}
                   alerts={() => setPanel('alerts')}
                   staff={staff}
@@ -679,8 +805,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               )}
               {guest && page === 'directory' && (
                 <div className="guide-page directory-page">
-                  <ExploreTabs page={page} go={go} />
-                  <People data={guest} send={session.sync} busy={session.busy} room={openRoom} />
+                  <People
+                    key={guest.deviceId}
+                    data={guest}
+                    send={session.sync}
+                    busy={session.busy}
+                    back={() => go('stay')}
+                  />
                 </div>
               )}
               {guest &&
@@ -698,6 +829,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     send={session.sync}
                     busy={session.busy}
                     room={openRoom}
+                    directory={() => go('directory')}
                     buggyStop={buggyStop}
                     initial={page === 'stay' ? undefined : page}
                   />
@@ -733,7 +865,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 )}
               </Suspense>
             )}
-            {panel === 'directory' && (
+            {panel === 'venues' && (
               <Directory events={events.events} select={select} saved={saved} toggle={toggle} />
             )}
             {panel === 'tour' && <Tour />}

@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useLayoutEffect, type RefObject } from 'react'
-import { UsersThree, Rotate, Profile } from '../icons'
+import { Rotate, Profile } from '../icons'
 import type { Product, Order } from './model'
 import { Photo, ProductDescription, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
@@ -52,7 +52,7 @@ type Props = {
   toggle: (id: string) => void
   term: string
   signedIn: boolean
-  open: (tab: 'Directory' | 'Buy Again') => void
+  open: (tab: 'Buy Again') => void
   account: () => void
   busy: boolean
   reset: () => void
@@ -167,12 +167,6 @@ export default function ShopMenu({
                 </button>
               )}
               <hr />
-              <button onClick={() => open('Directory')}>
-                <span>
-                  <UsersThree size={23} aria-hidden />
-                </span>
-                Directory
-              </button>
             </>
           )}
           <button className="shop-account" onClick={account} disabled={busy}>

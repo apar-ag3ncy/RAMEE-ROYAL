@@ -711,6 +711,7 @@
   font-size: clamp(12px, 3.35cqw, 14px);
   font-weight: 550;
   white-space: nowrap;
+  transition: color 180ms ease, background-color 180ms ease;
 }
 .explore-tabs [aria-pressed='true'] {
   background: var(--porcelain);
@@ -739,6 +740,146 @@
   inset-inline: var(--gutter);
   max-width: 380px;
   margin-inline: auto;
+}
+.selected .map-layer:not(:has(.room-detail)) > .explore-tabs {
+  inset-inline: var(--gutter);
+  max-width: 380px;
+  margin-inline: auto;
+}
+.map-layer .room-center {
+  position: absolute;
+  left: var(--gutter);
+  top: calc(var(--safe-t) + 3px);
+}
+.terrain .room-pin .pin-label {
+  font: 640 14px/1 var(--body);
+  letter-spacing: -0.015em;
+  text-transform: none;
+  height: 36px;
+  border-radius: 18px;
+  padding-inline: 12px;
+  box-shadow: 0 3px 12px #00173345;
+}
+.room-pin::before {
+  transform-origin: bottom;
+  transform: var(--stem, none);
+}
+.routing .terrain .room-pin .pin-label {
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.routing .map-layer:has(.room-detail) .shade {
+  background: linear-gradient(#10172680, transparent 18%, transparent 80%, #10172680);
+}
+.room-symbol,
+.room-prompt > svg {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.detail.room-detail .detail-top {
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+.room-detail .detail-top .round {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.room-detail .detail-top h2 {
+  font-family: var(--body);
+  font-size: 22px;
+  font-weight: 640;
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+.room-detail .detail-top small {
+  display: block;
+}
+.app .room-detail .room-approach {
+  margin: 12px 0 15px;
+  line-height: 1.4;
+}
+.app .room-detail .disclaimer {
+  font-size: 12px;
+}
+.room-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 14px 12px;
+  overflow-wrap: anywhere;
+}
+.room-prompt > svg {
+  padding: 10px;
+}
+.room-prompt p {
+  margin: 6px 0 0;
+}
+.room-prompt > .primary {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+.app.room-login dialog.rs.tab-panel {
+  z-index: 3;
+  inset: auto 10px var(--search-edge);
+  margin-inline: auto;
+  width: calc(100% - 20px);
+  max-width: 448px;
+  max-height: calc(100% - var(--search-edge) - var(--safe-t) - 58px);
+  border-radius: 24px;
+  box-shadow: 0 6px 24px #00142829;
+}
+.room-login .rs-head {
+  padding-block: 8px;
+}
+.room-login .rs-login {
+  padding: 0;
+}
+.room-login .rs-login form {
+  padding: 18px;
+  border-radius: 0;
+}
+.room-login .rs-login h3 {
+  display: none;
+}
+@container (max-width: 375px) {
+  .room-symbol {
+    display: none;
+  }
+  .room-detail .detail-top h2 {
+    font-size: 19px;
+  }
+  .map-layer .explore-tabs button {
+    font-size: 12px;
+    gap: 3px;
+    padding-inline: 2px;
+  }
+}
+/* Keep the pin and the outdoor walk visible beside the card on a rotated phone. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .app .map-layer .room-detail {
+    --side-card: 1;
+    inset-inline: auto max(12px, env(safe-area-inset-right));
+    max-height: calc(100% - var(--safe-t) - 60px - var(--search-edge));
+    width: min(47%, 388px);
+    padding: 10px 14px;
+  }
+  .room-detail .room-symbol {
+    display: none;
+  }
+  .room-detail .detail-top h2 {
+    font-size: 19px;
+  }
+  .app .room-detail .room-approach {
+    margin-block: 6px 10px;
+  }
 }
 .map-retry {
   position: absolute;
@@ -852,8 +993,23 @@
 .sharing input:checked:before {
   transform: translateX(20px);
 }
-.people > h2 {
-  margin: 24px 0 14px;
+.directory-page .guide-head {
+  gap: 10px;
+}
+.directory-page .guide-head button {
+  flex: none;
+  padding-inline: 6px 10px;
+  gap: 4px;
+}
+.directory-page .guide-head svg {
+  transform: rotate(180deg);
+}
+.directory-page h1 {
+  font-size: clamp(14px, 4.35cqw, 22px);
+  text-align: right;
+}
+.people-filters {
+  margin-top: var(--space);
 }
 @media (min-height: 540px) {
   .directory-page {
@@ -863,12 +1019,10 @@
     position: sticky;
     top: 0;
     z-index: 1;
+    margin-top: 0;
     margin-inline: calc(-1 * var(--page-edge));
     padding: var(--safe-t) var(--page-edge) 12px;
     background: linear-gradient(115deg, #f4f7fc, #e0eaf6);
-  }
-  .people > h2 {
-    margin-bottom: 0;
   }
   .people-filters + .guest-rows {
     margin-top: 0;
@@ -900,7 +1054,6 @@
 .guest-rows li > div {
   margin-right: auto;
 }
-.guest-rows button,
 .guest-rows a {
   background: var(--pearl);
   border-radius: 18px;
@@ -1082,7 +1235,8 @@
     left: 62px;
     right: 9px;
   }
-  .app .north {
+  .app .north,
+  .map-layer .room-center {
     left: 9px;
   }
   .app .searchbar .tour-button {

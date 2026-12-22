@@ -11,7 +11,7 @@ import { Cart, defaults } from './Cart'
 import { isRoomNumber } from './room.mjs'
 import './shop.css'
 
-type Tab = 'Menu' | 'Orders' | 'Directory' | 'Cart' | 'Favourites' | 'Buy Again'
+type Tab = 'Menu' | 'Orders' | 'Cart' | 'Favourites' | 'Buy Again'
 type Basket = { key: string; lines: Line[]; options: typeof defaults }
 type Props = {
   data?: GuestSnapshot
@@ -21,7 +21,6 @@ type Props = {
   busy: boolean
   refresh: () => void
   close: () => void
-  directory: () => void
   wrongRoom: () => void
 }
 function newBasket(lines: Line[] = [], options = defaults): Basket {
@@ -215,7 +214,6 @@ function Storefront({
   busy,
   refresh,
   close,
-  directory,
   wrongRoom,
 }: Props & { menu: Catalog; draft?: Draft; setDraft: (draft?: Draft) => void }) {
   const guest = data?.guest
@@ -289,7 +287,6 @@ function Storefront({
     setSearching(false)
   }
   function go(next: Tab) {
-    if (next === 'Directory') return directory()
     if (next === 'Favourites' || next === 'Buy Again') {
       setReturnTo(tab === 'Cart' ? 'Cart' : 'Menu')
       reset()

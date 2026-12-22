@@ -12,7 +12,7 @@ Room sign-in lasts up to 72 hours. It enables room delivery, room requests, help
 
 The directory, personal transfers, Wi-Fi and previous activity require an in-person identity check. The guest never enters a second code.
 
-1. On the guest’s phone, tap **My Stay** or **Guest directory**, then **Request access**.
+1. On the guest’s phone, open **My Stay → Guest directory** and tap **Request access**. Finding your own room in **Explore → Room Number** only requires guest sign-in.
 2. On the staff dashboard, under **Guests**, open that guest’s record. Check their identity and match the time on their phone to the pending request in India time.
 3. Tap **Approve device** and **Confirm approval**. Only that signed-in device receives access. Unconfirmed requests expire after ten minutes.
 

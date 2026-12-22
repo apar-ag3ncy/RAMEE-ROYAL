@@ -1,9 +1,9 @@
 import type { MapProps } from '../Map'
 import { position, type Landmark, type Point } from '../geo'
 import { glide } from '../walk'
-import { groundHeight, world } from './registration'
+import { groundHeight, roomHeight, world } from './registration'
 import { createNavigation, type MapPose } from './navigation'
-import { frameRoute, overview, perspective, type Viewport } from './projection'
+import { frameRoute, overview, perspective, rad, type Viewport } from './projection'
 import { overlay } from './overlay'
 import type { createWorld } from './engine'
 
@@ -75,8 +75,16 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     const safeTop = parseFloat(style.paddingTop),
       safeBottom = parseFloat(style.paddingBottom)
     const detail = surface.parentElement!.querySelector<HTMLElement>('.detail')
-    v.top = safeTop + (state.active ? 46 : 60)
-    v.bottom = detail ? v.h - detail.offsetTop : safeBottom + (v.h <= 735 ? 72 : 86)
+    const sideCard =
+      detail && state.roomPin && getComputedStyle(detail).getPropertyValue('--side-card')
+    // Leave space for the elevated key above the room or outdoor walk.
+    v.top = safeTop + (state.roomPin ? 104 : 60)
+    v.offsetX = sideCard ? (detail.offsetLeft - v.w) / 2 : 0
+    v.bottom = !detail
+      ? safeBottom + (v.h <= 735 ? 72 : 86)
+      : sideCard
+        ? v.h - detail.offsetTop - detail.offsetHeight
+        : v.h - detail.offsetTop
     offset = state.active ? (v.top - v.bottom) / 2 : 0
     // A slightly wider lens in landscape keeps both ends of longer walks in view.
     v.fov = v.w > v.h ? 63 : 57
@@ -206,12 +214,29 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     manual = false
     if (state.active) {
       following = false
-      const point = world(position(state.active.location))
+      const point = world(state.roomPin?.point ?? position(state.active.location))
       if (state.track) {
         const points = state.track.map(world)
         points.push(point)
         if (state.fix && state.origin === 'live') points.push(world(state.fix.point))
-        nav.flyTo(frameRoute(v, points), instant ? 0 : 0.56)
+        const view = v.offsetX ? { ...v, w: v.w + v.offsetX * 2 } : v
+        nav.flyTo(frameRoute(view, points), instant ? 0 : 0.56)
+      } else if (state.roomPin) {
+        const yaw = focusViews[state.active.location]?.yaw ?? 0
+        const pitch = v.h < 650 ? 68 : 57
+        const shift = roomHeight(state.active.location) / Math.tan(pitch * rad)
+        // The camera aims at the ground. Offset its target so the roof pin
+        // lands between the switch and the card even on a short phone.
+        nav.flyTo(
+          {
+            x: point[0] - Math.sin(yaw * rad) * shift,
+            z: point[1] - Math.cos(yaw * rad) * shift,
+            distance: v.w > v.h ? 62 : 79,
+            pitch,
+            yaw,
+          },
+          instant ? 0 : 0.6,
+        )
       } else {
         const view = focusViews[state.active.location]
         nav.flyTo(
@@ -241,6 +266,8 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
       first ||
       prev.active?.id !== next.active?.id ||
       prev.active?.location !== next.active?.location ||
+      prev.roomView !== next.roomView ||
+      prev.roomPin?.title !== next.roomPin?.title ||
       next.origin !== prev.origin ||
       next.fitVersion !== prev.fitVersion
     const moved = state.fix?.point !== prev.fix?.point

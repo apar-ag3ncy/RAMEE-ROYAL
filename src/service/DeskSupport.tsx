@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Clock, Phone } from '../icons'
-import { places } from '../places'
+import { findPlace, places } from '../places'
+import { roomLocation } from '../roomLocations'
 import type { Guest } from './model'
 import type { Settings, Stay } from './weddingModel'
 import { textField, type DeskProps } from './DeskControls'
@@ -19,8 +20,14 @@ export function guestStay(fields: FormData): Stay {
   }
 }
 
-export function GuestDetails({ guest, onEdit }: { guest?: Guest; onEdit: () => void }) {
+export function GuestDetails({ guest, room, onEdit }: {
+  guest?: Guest
+  room: string
+  onEdit: () => void
+}) {
   const stay = guest?.stay
+  const [building, setBuilding] = useState(stay?.roomPlaceId ?? '')
+  const location = roomLocation(room, building)
   return (
     <div className="desk-fields" onChange={onEdit}>
       <label>
@@ -36,8 +43,9 @@ export function GuestDetails({ guest, onEdit }: { guest?: Guest; onEdit: () => v
       <small>Optional contact number for the guest.</small>
       <label>
         Room on map
-        <select aria-label="Room on map" name="roomPlaceId" defaultValue={stay?.roomPlaceId ?? ''}>
-          <option value="">Unassigned</option>
+        <select aria-label="Room on map" name="roomPlaceId" value={building}
+          onChange={(e) => setBuilding(e.target.value)}>
+          <option value="">Use room number</option>
           {places
             .filter((p) => p.category === 'Stay')
             .map((p) => (
@@ -47,6 +55,15 @@ export function GuestDetails({ guest, onEdit }: { guest?: Guest; onEdit: () => v
             ))}
         </select>
       </label>
+      {room && (
+        <small role="status" className={location.point ? undefined : 'desk-error'}>
+          {location.point
+            ? [findPlace(location.id)?.name, location.floor, location.section].filter(Boolean).join(' · ')
+            : roomLocation(room).point
+              ? 'Building mismatch. Choose “Use room number” to show the correct pin.'
+              : 'No matching room on the plan. The guest will see a link to call reception.'}
+        </small>
+      )}
       <details className="desk-fold">
         <summary>Stay details</summary>
         <div className="desk-fields">

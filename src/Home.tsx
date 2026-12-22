@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { inUdaipur, type Page } from './guide'
-import { BellSimple, MapIcon, Profile, ServiceBell, GuestBook, landmarkIcons } from './icons'
+import { BellSimple, MapIcon, Profile, RoomKey, ServiceBell, landmarkIcons } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import { roomLabel, type GuestSnapshot } from './service/model'
 
@@ -10,13 +10,16 @@ type HomeProps = {
   guest?: GuestSnapshot
   staff: boolean
   go: (view: Page) => void
+  locateRoom: () => void
   night: boolean
   now: number
   unread?: boolean
   alerts: () => void
 }
 
-export function Home({ guest, staff, go, night, now, unread, alerts, setup, connecting }: HomeProps) {
+export function Home({
+  guest, staff, go, locateRoom, night, now, unread, alerts, setup, connecting,
+}: HomeProps) {
   const date = inUdaipur(now).slice(0, 10)
   const map = night ? '/guide/map-night' : '/guide/map-day'
   const name = guest?.guest.name
@@ -79,9 +82,9 @@ export function Home({ guest, staff, go, night, now, unread, alerts, setup, conn
         </span>
       </button>
       <div className="quick-links">
-        <button onClick={() => go('directory')}>
-          <GuestBook aria-hidden size={30} />
-          Guest directory
+        <button onClick={locateRoom}>
+          <RoomKey aria-hidden size={30} />
+          Find my room
         </button>
         <button onClick={() => go('buggy')}>
           <Buggy aria-hidden size={30} />

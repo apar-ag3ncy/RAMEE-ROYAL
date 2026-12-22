@@ -925,7 +925,7 @@ function GuestForm({
               I’ve checked open requests. They will keep their original room. The guest must sign in again.
             </label>
           )}
-          <GuestDetails guest={guest} onEdit={() => setStayEdited(true)} />
+          <GuestDetails guest={guest} room={assigned} onEdit={() => setStayEdited(true)} />
           {latest?.listed && guest && (name !== guest.name || room !== guest.room) && (
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}

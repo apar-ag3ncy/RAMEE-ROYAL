@@ -1,4 +1,5 @@
 import { MapLabel } from './Wayfinding'
+import { RoomKey } from './icons'
 import { LocationMarker } from './LocationMarker'
 import {
   forwardRef,
@@ -21,6 +22,8 @@ export type MapProps = {
   origin: string
   fitVersion: number
   active?: Place
+  roomView: boolean
+  roomPin?: { title: string; point: Point }
   track?: Point[]
   fix?: Fix
   select: (place: Place) => void
@@ -139,16 +142,27 @@ export const ResortMap = forwardRef<MapControls, MapProps>(function ResortMap(pr
         <circle r="6" fill="#153258" stroke="#fff" strokeWidth="3" />
         <circle r="6" fill="#fff" stroke="#153258" strokeWidth="2" />
       </svg>
-      {places.map((p) => (
-        <button
-          key={p.id}
-          aria-label={mapButtonName(p)}
-          className={'pin' + (props.active?.id === p.id ? ' focus-pin' : '')}
-          onClick={() => props.select(p)}
-        >
-          <MapLabel place={p} />
-        </button>
-      ))}
+      {places.map((p) => {
+        const focused = props.active?.id === p.id
+        const room = focused && props.roomPin
+        return (
+          <button
+            key={p.id}
+            aria-label={room ? room.title : mapButtonName(p)}
+            className={'pin' + (focused ? ' focus-pin' : '') + (room ? ' room-pin' : '')}
+            onClick={() => props.select(p)}
+          >
+            {room ? (
+              <span className="pin-label">
+                <RoomKey size={17} aria-hidden />
+                {room.title}
+              </span>
+            ) : (
+              <MapLabel place={p} />
+            )}
+          </button>
+        )
+      })}
       {props.fix && <LocationMarker fix={props.fix} onGPS={props.onGPS} />}
     </div>
   )

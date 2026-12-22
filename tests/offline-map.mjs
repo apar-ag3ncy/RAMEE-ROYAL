@@ -94,20 +94,17 @@ try {
       )
     }
   }
-  for (const [room, name, hint] of [
-    ['101', 'Room Block A', 'Ground floor'],
-    ['314', 'Room Block B', 'Third floor'],
-    ['1111', 'Cottages', 'Far bend'],
-  ]) {
+  // The offline map contains venue data only. No room assignments are cached.
+  await button('Room Number').tap()
+  await page.locator('.room-prompt').waitFor()
+  assert.equal(await page.locator('.room-pin').count(), 0)
+  await button('Venues').tap()
+  for (const room of ['101', '314', '1111']) {
     await button('Search the resort').tap()
     await page.locator('[data-search-focus]').fill(room)
-    await page.locator('.item').filter({ hasText: name }).tap()
-    await page.locator('.detail').filter({ hasText: hint }).waitFor()
-    await button('View route').tap()
-    await page.locator('.route-hint').filter({ hasText: hint }).waitFor()
-    await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
-    await button('End route').tap()
-    await button('Close place').tap()
+    await page.getByText('No matching places').waitFor()
+    assert.equal(await page.locator('.result').count(), 0)
+    await button('Close').tap()
   }
   await button('Search the resort').tap()
   await page.locator('[data-search-focus]').fill('toilet')

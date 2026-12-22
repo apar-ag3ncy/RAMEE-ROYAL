@@ -109,3 +109,10 @@ const raised: Partial<Record<Landmark, number>> = {
 export function markerHeight(id: Landmark): number {
   return raised[id] ?? 0.5
 }
+
+// Position a room marker above the roof of its bay, away from the taller domes.
+export function roomHeight(id: Landmark): number {
+  if (id === 'northWing') return 13
+  if (id === 'endWing') return 17
+  return terraceHeight + (id === 'villasWest' ? 8.6 : 10.8)
+}

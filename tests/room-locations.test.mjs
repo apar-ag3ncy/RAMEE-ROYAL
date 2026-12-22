@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { roomLocation } from '../src/roomLocations.ts'
-import { nodes, route } from '../src/geo.ts'
+import { meterPerPixel, nodes, route } from '../src/geo.ts'
+import { cottageBlocks, cottageOrigin, curves } from '../src/flight/cottages.ts'
 import { groundHeight, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('the same room series starts one floor higher in Block B', () => {
@@ -9,26 +10,92 @@ test('the same room series starts one floor higher in Block B', () => {
   for (let series = 1; series <= 3; series++) {
     for (let unit = 1; unit <= 31; unit++) {
       const room = String(series * 100 + unit)
-      const expected =
-        unit <= 12
-          ? { id: 'blockA', floor: floors[series - 1] }
-          : unit === 13
-            ? { id: 'rooms' }
-            : { id: 'blockB', floor: floors[series] }
-      assert.deepEqual(roomLocation(room, 'rooms'), expected, room)
-      assert.deepEqual(roomLocation('Room ' + room), expected, room)
+      const location = roomLocation(room, 'rooms')
+      assert.deepEqual(roomLocation('Room ' + room), location)
+      if (unit === 13) {
+        assert.deepEqual(location, { id: 'rooms' })
+        continue
+      }
+      assert.equal(location.title, 'Room ' + room)
+      assert.equal(location.id, unit <= 12 ? 'blockA' : 'blockB')
+      assert.equal(location.floor, floors[unit <= 12 ? series - 1 : series])
+      assert.deepEqual(location.point, roomLocation(String(100 + unit)).point)
     }
   }
 })
 
-test('cottages and named suites go to their own area', () => {
-  for (let id = 1101; id <= 1127; id++) {
-    assert.equal(roomLocation('Cottage ' + id).id, id === 1113 ? 'rooms' : 'cottages')
+test('the plan has exactly 118 labelled units with distinct floor and point pairs', () => {
+  const units = []
+  for (let n = 100; n < 10000; n++) {
+    const place = roomLocation(String(n))
+    if (place.id === 'rooms') continue
+    assert.equal(place.point.length, 2)
+    assert.ok(place.point.every(Number.isFinite))
+    assert.ok(place.title.endsWith(' ' + n))
+    assert.ok(place.section)
+    units.push(place)
   }
-  assert.equal(roomLocation('Suite 1111').id, 'cottages')
-  assert.equal(roomLocation('Suite Room 2222').id, 'blockB')
-  assert.equal(roomLocation('Suite Room - 3333').id, 'blockB')
-  assert.equal(roomLocation(' #3333 ').id, 'blockB')
+  assert.equal(units.length, 118)
+  assert.equal(new Set(units.map((p) => [p.floor, ...p.point].join(','))).size, 118)
+  assert.deepEqual(
+    units.filter((p) => p.title.startsWith('Suite')).map((p) => p.title),
+    ['Suite 1111', 'Suite 2222', 'Suite 3333'],
+  )
+})
+
+test('each wing follows the plan from the spa, including the rear of Block B', () => {
+  for (const [start, end] of [
+    [101, 112],
+    [114, 125],
+    [126, 131],
+  ]) {
+    for (let n = start; n <= end; n++) {
+      const {
+        point: [x, y],
+      } = roomLocation(String(n))
+      if (n > start) assert.ok(y > roomLocation(String(n - 1)).point[1])
+      if (n < 126) continue
+      const [otherX, otherY] = roomLocation(String(n - 6)).point
+      assert.ok(x > otherX && Math.abs(y - otherY) < 5)
+    }
+  }
+  for (const [suite, left, right] of [
+    [2222, 122, 123],
+    [3333, 124, 125],
+  ]) {
+    const location = roomLocation(String(suite))
+    assert.equal(location.id, 'blockB')
+    assert.equal(location.floor, 'Ground floor')
+    assert.ok(location.point[1] > roomLocation(String(left)).point[1])
+    assert.ok(location.point[1] < roomLocation(String(right)).point[1])
+  }
+})
+
+test('each cottage pin lies inside the corresponding curved 3D roof', () => {
+  const groups = [
+    [1108, 1109, 1110, 1111, 1112, 1114],
+    [1104, 1105, 1106, 1107, 1115, 1116, 1117, 1118, 1124, 1125, 1126, 1127],
+    [1102, 1103, 1119, 1120, 1122, 1123],
+    [1101, 1121],
+  ]
+  groups.forEach((numbers, index) => {
+    const curve = curves(cottageBlocks[index])
+    const roof = Array.from({ length: curve.count }, (_, i) => curve.station(i / curve.steps))
+    for (const number of numbers) {
+      const location = roomLocation('Cottage ' + number)
+      assert.equal(location.id, 'cottages')
+      const [x, z] = location.point.map((v, i) => (v - cottageOrigin[i]) * meterPerPixel)
+      let inside = false
+      for (let i = 0, j = roof.length - 1; i < roof.length; j = i++) {
+        const a = roof[i],
+          b = roof[j]
+        if (a.z > z !== b.z > z && x < a.x + ((b.x - a.x) * (z - a.z)) / (b.z - a.z))
+          inside = !inside
+      }
+      assert.ok(inside, String(number))
+    }
+  })
+  assert.deepEqual(roomLocation('Cottage 1113'), { id: 'rooms' })
 })
 
 test('cottage numbers follow the return row along the terrace above the pool', () => {
@@ -50,7 +117,43 @@ test('cottage numbers follow the return row along the terrace above the pool', (
 test('explicit assignments win without displaying a conflicting floor', () => {
   assert.deepEqual(roomLocation('114', 'blockA'), { id: 'blockA' })
   assert.deepEqual(roomLocation('212', 'cottages'), { id: 'cottages' })
-  assert.deepEqual(roomLocation('115', 'blockB'), { id: 'blockB', floor: 'First floor' })
-  for (const id of ['', '0111', '100', '132', '332', '413', '1128', 'Suite 42', '203A', '111 / 222'])
+  assert.deepEqual(roomLocation('115', 'blockB'), roomLocation('115'))
+  for (const id of [
+    '',
+    '0111',
+    '100',
+    '132',
+    '332',
+    '413',
+    '1128',
+    'Suite 42',
+    '203A',
+    '111 / 222',
+    'B-204',
+    'A-114',
+    'A-1111',
+    'B 1127',
+    'Cottage 114',
+    'A-2222',
+    'B-313',
+    '-204',
+  ])
     assert.deepEqual(roomLocation(id, 'reception'), { id: 'rooms' }, id)
+})
+
+test('explicit room prefixes and suite names resolve to the same bay as the number', () => {
+  for (const label of [
+    'A-204',
+    'a204',
+    'Room A 204',
+    'B 114',
+    'Suite 1111',
+    'Suite Room 2222',
+    'Suite Room - 3333',
+    ' #3333 ',
+    'Villa 1104',
+  ]) {
+    assert.deepEqual(roomLocation(label), roomLocation(label.match(/\d+/)[0]), label)
+  }
+  assert.equal(roomLocation('Suite 307').title, 'Suite 307')
 })

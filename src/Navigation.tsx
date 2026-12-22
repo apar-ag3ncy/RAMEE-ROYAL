@@ -1,15 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  Bag,
-  CalendarDays,
-  Download,
-  Complete,
-  House,
-  MapIcon,
-  RoomKey,
-  UsersThree,
-  Compass,
-} from './icons'
+import { Bag, CalendarDays, Download, Complete, House, MapIcon, RoomKey, Compass } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import { isMapSaved, saveMap } from './offline'
 import type { Page } from './guide'
@@ -46,11 +36,9 @@ export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
       ? 'home'
       : page === 'meals'
         ? 'events'
-        : page === 'directory'
-          ? 'map'
-          : ['help', 'buggy', 'medical', 'room'].includes(page)
-            ? 'stay'
-            : page
+        : ['help', 'buggy', 'medical', 'room', 'directory'].includes(page)
+          ? 'stay'
+          : page
   const index = tabs.findIndex(([id]) => id === selected)
   return (
     <nav className="wedding-dock" aria-label="Wedding guide">
@@ -79,16 +67,16 @@ export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
     </nav>
   )
 }
-export function ExploreTabs({ page, go }: Navigation) {
+export function ExploreTabs({ room, change }: { room: boolean; change: (room: boolean) => void }) {
   return (
     <nav className="explore-tabs" aria-label="Explore">
-      <button aria-pressed={page === 'map'} onClick={() => go('map')}>
-        <MapIcon size={17} />
-        Property map
+      <button aria-pressed={!room} onClick={() => change(false)}>
+        <MapIcon aria-hidden size={18} />
+        Venues
       </button>
-      <button aria-pressed={page === 'directory'} onClick={() => go('directory')}>
-        <UsersThree size={18} />
-        Directory
+      <button aria-pressed={room} onClick={() => change(true)}>
+        <RoomKey aria-hidden size={18} />
+        Room Number
       </button>
     </nav>
   )
