@@ -275,6 +275,16 @@
   padding: 11px 124px 0 5px;
   min-height: 56px;
 }
+.event[data-event='checkout'] .event-info {
+  padding: 8px 6px 0;
+  text-align: center;
+}
+.event[data-event='checkout'] .event-info strong {
+  font-size: inherit;
+}
+.event[data-event='checkout'] .event-info span {
+  display: inline;
+}
 .event-invite {
   position: absolute;
   top: calc(var(--scene-height) + 9px);
@@ -401,7 +411,7 @@
 .event-more:active {
   transform: none;
 }
-/* Meals and schedule entries without an invitation use the same text layout. */
+/* Meals and schedule entries without a cover use the same text layout. */
 .event[data-compact] .event-more {
   padding: 14px 16px;
   border-radius: 18px;
@@ -462,6 +472,9 @@
 }
 .event-word[data-letters='7'] {
   font-size: 14.1cqw;
+}
+.event-word[data-letters='8'] {
+  font-size: 12cqw;
 }
 @supports (background-clip: text) or (-webkit-background-clip: text) {
   .event-word {

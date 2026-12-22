@@ -147,9 +147,9 @@ async function check(width, height) {
     await button(sheet, 'Meals').tap()
     await checkSuggestion('Mexican Lunch', invitations[0])
     assert.deepEqual(
-      images.filter((path) => !path.startsWith('/wardrobe/')),
-      [],
-      'The planner and outfit viewer should never request old photos',
+      [...new Set(images.filter((path) => !path.startsWith('/wardrobe/')))],
+      ['/itinerary/checkout.webp'],
+      'Checkout should be the only original photo in the planner',
     )
     assert.deepEqual(errors, [])
     console.log(width + 'px seven complete invitations, zoom, navigation and scroll retention OK')

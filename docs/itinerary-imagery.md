@@ -6,11 +6,11 @@ The hosts supplied seven portrait invitations for Haldi, Sangeet, the two Baraat
 
 Open **Outfit ideas** or a card’s **Dress code** to see the complete stationery, including the printed heading and footer. The gallery requests the selected full image and small navigation thumbnails. Changes to the time or dress code in the planner appear alongside the printed invitation.
 
-Meals, breaks and other entries without a supplied illustration show their time, title and venue in text. Their detail sheets can still link to a related invitation or a text-only outfit suggestion.
+Checkout & Departures uses its [original luggage trolley cover](../public/itinerary/checkout.webp) in the schedule and detail sheet. Meals and breaks show their time, title and venue in text. Their detail sheets can still link to a related invitation or a text-only outfit suggestion.
 
-## Retired landscape event and meal cards
+## Original landscape event and meal cards
 
-The previous 18 landscape covers were removed from the site. The built-in ImageGen tool generated three contact sheets of fictional celebrations and example meals, with each scene encoded as a 618 × 410 WebP at quality 80.
+Only the checkout cover remains from the 18 original landscape covers. The built-in ImageGen tool generated three contact sheets of fictional celebrations and example meals, with each scene encoded as a 618 × 410 WebP at quality 80.
 
 The supplied Panora concept inspired the title placement and glass controls. The [Udaipur Haldi canopy](https://www.pinterest.com/pin/938296903597410281/) and [outdoor Haldi seating](https://in.pinterest.com/pin/udaipur-weddings-haldi-bride-and-groom-seating-idea--147422587797903576/) on Pinterest informed the first scene’s colour and setting.
 

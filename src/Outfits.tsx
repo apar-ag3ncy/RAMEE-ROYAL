@@ -24,7 +24,7 @@ export const palettes: Partial<Record<Look, Record<string, string>>> = {
   linen: { Sky: '#96b4d6', Ivory: '#f6eddb', Sage: '#9aa992' },
 }
 
-type EventCard = { word?: string; look?: Look; procession?: string }
+type EventCard = { word?: string; look?: Look; procession?: string; cover?: string }
 const eventCards: Record<string, EventCard> = {
   haldi: { word: 'Haldi' },
   'mexican-lunch': { look: 'haldi' },
@@ -41,13 +41,11 @@ const eventCards: Record<string, EventCard> = {
   'wedding-dinner': { look: 'pheras' },
   'after-party': { word: 'Bling' },
   'after-after-party': { word: 'Pyjamas' },
-  checkout: { look: 'linen' },
+  checkout: { word: 'Checkout', look: 'linen', cover: '/itinerary/checkout.webp' },
   'farewell-breakfast': { look: 'linen' },
 }
 
-export function eventArt(
-  id: string,
-): EventCard & { cover?: string; invitation?: Invitation } {
+export function eventArt(id: string): EventCard & { invitation?: Invitation } {
   if (!Object.hasOwn(eventCards, id)) return {}
   const invitation = invitations.find((key) => key === id)
   return invitation

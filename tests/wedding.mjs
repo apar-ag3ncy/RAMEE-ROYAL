@@ -74,7 +74,8 @@ async function check(width, height) {
     assert.doesNotMatch(await sheet.innerText(), /sample schedule|14(?:th)?\s*Feb/i)
     if (count > 1) {
       const kind = count === 12 ? 'event' : 'meal'
-      assert.equal(await rows.locator('img').count(), kind === 'event' ? 7 : 0)
+      assert.equal(await rows.locator('img').count(), kind === 'event' ? 8 : 0)
+      assert.equal(await rows.locator('.event-invite').count(), kind === 'event' ? 7 : 0)
       const names = events
         .filter((item) => item.kind === kind)
         .map((item) => 'Event details for ' + item.title)
@@ -287,6 +288,12 @@ async function check(width, height) {
     assert.equal(await gettingReady.locator('img').count(), 0)
     await closeDetails(gettingReady)
     await show('Checkout & Departures', 'events-17')
+    const checkoutCover = row('Checkout & Departures').locator('.event-cover[src]')
+    await checkoutCover.evaluate((img) => img.decode())
+    assert.equal(await checkoutCover.getAttribute('src'), '/itinerary/checkout.webp')
+    const checkout = await openDetails('Checkout & Departures')
+    assert.equal(await checkout.locator('.sheet-cover').getAttribute('src'), '/itinerary/checkout.webp')
+    await closeDetails(checkout)
 
     await action('Meals')
     await verifyList('Mexican Lunch', 6)

@@ -160,7 +160,7 @@ function Entry({
       className="event"
       data-event={item.id}
       data-invitation={invitation}
-      data-compact={!invitation || undefined}
+      data-compact={!cover || undefined}
     >
       <h3>
         <button
@@ -196,7 +196,7 @@ function Entry({
           <span className="event-info">
             <strong>{item.title}</strong>
             <span id={id + '-place'}>
-              <VenuePin size={15} aria-hidden />
+              {cover && !invitation ? ' · ' : <VenuePin size={15} aria-hidden />}
               {venue}
             </span>
           </span>
