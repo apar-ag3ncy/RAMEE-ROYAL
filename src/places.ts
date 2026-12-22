@@ -95,7 +95,7 @@ add(
   'hall',
   'hall',
   'Banquet block',
-  'A banquet venue for weddings, receptions and conferences. Follow the drive beside Aravali Lawn and check the entrance with your host.',
+  'Follow the drive beside Aravali Lawn. Imperial Hall is on the ground floor of the banquet block.',
   0,
 )
 add(
@@ -117,7 +117,7 @@ add(
   'wing',
   'rooms',
   'Guest wings',
-  'The two guest wings meet by the central lobby east of the pool. Check your key for your floor and room number.',
+  'Room blocks A and B face the pool. The route leads to the first circular pond by Block A. Continue along the pool deck for Block B.',
   0,
 )
 add(
@@ -127,8 +127,8 @@ add(
   landmarkIcons.spa,
   'spa',
   'spa',
-  'Pool precinct',
-  'Take a break near the pool. Contact reception to confirm treatment availability and the spa entrance.',
+  'Poolside pavilion',
+  'Look for the curved pavilion between the cottages and Room Block A. The spa entrance faces the pool deck.',
   1,
 )
 add(
@@ -139,7 +139,7 @@ add(
   'fountain',
   'fountain',
   'South gardens',
-  'An outdoor venue beyond the pool, close to the white garden fountain. Check with your host for private functions.',
+  'The garden and amphitheatre are beyond the pool, opposite Room Block B. Look for the circular fountain.',
   1,
 )
 add(
@@ -206,24 +206,34 @@ add(
   'Breakfast is served on the first floor. Ask reception for the restaurant entrance.',
 )
 add(
+  'majestic',
+  'Majestic Restaurant',
+  'Dining',
+  ForkKnife,
+  'hall',
+  'hall',
+  'Banquet block',
+  'Enter the banquet block beside Aravali Lawn. Majestic Restaurant is on the first floor above Imperial Hall.',
+)
+add(
   'emerald',
   'Emerald Hall',
   'Halls',
   Confetti,
-  'hall',
-  'hall',
-  'Banquet block',
-  'An indoor function venue for celebrations and meetings. Confirm the room and floor with your host.',
+  'endWing',
+  'blockB',
+  'Room Block B',
+  'Follow the pool deck towards Santorini Garden. Enter Room Block B by the second circular pond and follow signs for Emerald Hall.',
 )
 add(
   'pearl',
   'Pearl Ball Room',
   'Halls',
   Wine,
-  'hall',
-  'hall',
-  'Banquet block',
-  'A ballroom for larger celebrations. The map leads to the banquet area. Look for your event signage on arrival.',
+  'lobby',
+  'reception',
+  'Lobby block',
+  'Enter the round reception building beyond the car park. Follow the signs inside the lobby for Pearl Ball Room.',
 )
 add(
   'oyster',
@@ -242,8 +252,8 @@ add(
   TreePalm,
   'gardenWest',
   'gardenWest',
-  'Garden walk',
-  'An outdoor celebration space. Confirm your event entrance with the resort team before heading to the gardens.',
+  'Behind the cottages',
+  'Follow the lane around the far end of the cottages. Amangiri Bagh is the open, tree-lined lawn behind them.',
   2,
 )
 add(
@@ -253,8 +263,8 @@ add(
   Butterfly,
   'gardenEast',
   'gardenEast',
-  'Garden walk',
-  'A garden setting for outdoor gatherings. Ask your host to confirm which entrance to use.',
+  'Near Room Block A',
+  'Follow the path along Aravali Lawn towards Room Block A. Butterfly Garden is across the path from the lawn.',
   2,
 )
 add(
@@ -264,28 +274,28 @@ add(
   Flower,
   'necklace',
   'necklace',
-  'Cottage terrace',
-  'A garden near the cottages overlooking the pool area. Check the terrace entrance with your host.',
+  'Poolside gardens',
+  'Follow the path below the cottage terrace. Necklace Garden wraps around the pool towards Santorini Garden.',
 )
 add(
   'fitness',
   'Fitness Centre',
   'Leisure',
   Barbell,
-  'northWing',
-  'rooms',
-  'Guest wings',
-  'Ask the guest team for the gym floor and current access hours.',
+  'endWing',
+  'blockB',
+  'Room Block B',
+  'Enter Room Block B opposite Santorini Garden. The gym is near the games area.',
 )
 add(
   'games',
   'Fun Zone',
   'Leisure',
   GameController,
-  'entryWing',
-  'rooms',
-  'Guest wings',
-  'An indoor games area for families. Confirm opening times and the room location with the guest team.',
+  'endWing',
+  'blockB',
+  'Room Block B',
+  'Enter Room Block B opposite Santorini Garden. Look for the indoor play and games area near the gym.',
 )
 add(
   'support',

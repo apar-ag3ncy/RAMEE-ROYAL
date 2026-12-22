@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { grid, inside, landmarks, project, nodes, route, distance } from '../src/geo.ts'
+import { grid, inside, landmarks, position, nodes, route, distance } from '../src/geo.ts'
+import { groundHeight, roomPonds, world } from '../src/flight/registration.ts'
 
-test('supplied pin and key anchors project correctly', () => {
+test('supplied pin and landmarks stay on the same north-up grid', () => {
   const p = grid(24.4941136, 73.654232)
   assert.ok(distance(p, [704, 474.515]) < 0.1 && inside(p))
-  for (const [x, y, a, b] of Object.values(landmarks)) {
-    assert.ok(distance(project([x, y]), [a, b]) < 0.01)
+  for (const [id, point] of Object.entries(landmarks)) {
+    assert.equal(point.length, 2)
+    assert.deepEqual(position(id), point)
+    assert.ok(point.every(Number.isFinite), id)
   }
 })
 test('coverage excludes other locations', () => {
@@ -27,7 +30,7 @@ test('all outdoor paths are connected, symmetrical and end at the selected stop'
     }
 })
 test('live tracks start on a nearby path without drawing through buildings', () => {
-  const { gap, meters, path } = route([641, 1093], 'reception')
+  const { gap, meters, path } = route([624, 1094], 'reception')
   assert.ok(gap < 1 && meters > 120 && meters < 260)
   assert.deepEqual(path.at(-1), nodes.reception)
 })
@@ -42,4 +45,47 @@ test('the walk from reception follows the west perimeter of Aravali Lawn', () =>
   ]) {
     assert.ok(path.some((p) => distance(p, [x, y]) < 5))
   }
+})
+
+// Sample between turns too. Two points can both be on a path while the
+// straight line between them passes through a stair flight or water feature.
+function checkWalk(start, stop, verify) {
+  const { path } = route(start, stop)
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i]
+    const steps = Math.ceil(distance(a, b))
+    for (let j = 0; j <= steps; j++) {
+      const point = a.map((value, k) => value + ((b[k] - value) * j) / steps)
+      assert.ok(inside(point))
+      verify(point)
+    }
+  }
+}
+
+test('Amangiri access wraps behind the cottages on the lower lane', () => {
+  const { path } = route('reception', 'gardenWest')
+  assert.ok(path.includes(nodes.lowerLanding))
+  assert.ok(path.some(([x]) => x < 310))
+  assert.ok(distance(path.at(-1), landmarks.gardenWest) < 80)
+  checkWalk('lowerLanding', 'gardenWest', (point) => {
+    assert.equal(groundHeight(...world(point)), 0)
+  })
+})
+
+test('the spa and room-block approaches clear the two circular ponds', () => {
+  assert.ok(distance(nodes.spa, landmarks.spa) < 60)
+  assert.ok(route('pool', 'fountain').path.includes(nodes.blockB))
+  checkWalk('spa', 'fountain', (point) => {
+    assert.equal(groundHeight(...world(point)), 0)
+    for (const [x, y, r] of roomPonds) assert.ok(distance(point, [x, y]) > r + 5)
+  })
+})
+
+test('the outer garden route avoids the seating, sand pit and gazebo', () => {
+  checkWalk('necklace', 'fountain', (point) => {
+    assert.ok(distance(point, [512, 1331]) > 61)
+    assert.ok(distance(point, [557, 1376]) > 13)
+    assert.ok(distance(point, [436, 1328]) > 19)
+  })
 })

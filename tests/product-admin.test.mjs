@@ -125,13 +125,62 @@ test('owner and Mart can add, edit, replace and remove a photo without leaking i
   assert.equal(find(await catalog(), item.id), undefined)
 })
 
+test('Mart category changes persist, including hidden products and empty categories', async (t) => {
+  const { owner, guest, client, teamSecrets, catalog, restart } = await fixture(t)
+  const mart = client()
+  const initial = await mart({ action: 'login', staff: true, code: teamSecrets.mart })
+  const names = ['Snacks', 'Drinks', 'Chocolates', 'Essentials']
+  assert.deepEqual(initial.categories, names)
+  const add = (name) => ({ action: 'addCategory', name })
+  const drop = (name, moveTo) => ({ action: 'removeCategory', name, moveTo })
+  await mart(add('  Guest   Gifts '))
+  restart()
+  assert.deepEqual((await owner()).categories, [...names, 'Guest Gifts'])
+  assert.ok(!(await catalog()).products.some((p) => p.category === 'Guest Gifts'))
+  await owner(add('guest gifts'), 409)
+  for (const name of ['', '  ', 'fOoD', 'All Items', 'Buy Again', 'x'.repeat(33)])
+    await mart(add(name), 400)
+  const original = find(initial, 'dairymilk')
+  await mart({ action: 'saveProduct', product: { ...original, available: false } })
+  await owner(drop('Chocolates'), 409)
+  await owner(drop('Chocolates', 'Chocolates'), 409)
+  await owner(drop('Chocolates', 'Unknown'), 409)
+  const moved = await mart(drop('Chocolates', 'Guest Gifts'))
+  assert.deepEqual(moved.categories, ['Snacks', 'Drinks', 'Essentials', 'Guest Gifts'])
+  const hidden = find(moved, original.id)
+  assert.deepEqual(hidden, { ...original, category: 'Guest Gifts', available: false })
+  await owner({ action: 'saveProduct', product: original }, 400)
+  await owner({ action: 'saveProduct', product: { ...tea, category: 'Food' } }, 400)
+  await owner({ action: 'saveProduct', previous: original, product: hidden }, 409)
+  await owner({ action: 'saveProduct', product: { ...hidden, available: true } })
+  restart()
+  const visible = await catalog()
+  assert.deepEqual(visible.products, (await guest()).products)
+  assert.equal(visible.products.at(-1).category, 'Guest Gifts')
+  assert.deepEqual((await owner(add('chocolates'))).categories, [...names, 'Guest Gifts'])
+  const restored = await mart(drop('Guest Gifts', 'Chocolates'))
+  assert.deepEqual(find(restored, original.id), original)
+  await owner(add('Empty'))
+  await mart(drop('Empty'))
+  await owner(drop('Empty'), 409)
+  for (const name of names.slice(1)) await mart(drop(name, 'Snacks'))
+  await owner(drop('Snacks'), 409)
+  restart()
+  assert.deepEqual((await owner()).categories, ['Snacks'])
+  assert.ok((await catalog()).products.every((p) => p.category === 'Snacks'))
+})
+
 test('catalog changes require Mart access and valid JPEGs', async (t) => {
   const { owner, guest, client, teamSecrets, catalog } = await fixture(t)
   const planner = client()
   await planner({ action: 'login', staff: true, code: teamSecrets.planner })
   const before = await catalog()
   const product = before.products[0]
-  for (const command of [upload, remove(product)]) {
+  for (const command of [
+    upload, remove(product),
+    { action: 'addCategory', name: 'Gifts' },
+    { action: 'removeCategory', name: 'Drinks', moveTo: 'Snacks' },
+  ]) {
     await client()(command, 401)
     await guest(command, 403)
     await planner(command, 403)

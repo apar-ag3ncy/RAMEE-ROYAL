@@ -1,10 +1,15 @@
 import { meterPerPixel, type Landmark, type Point } from '../geo.ts'
 
-// The model uses the original north-up grid, before the illustrated map's
-// artwork adjustments. Keep fractional pixels from GPS and path snapping.
+// Keep fractional pixels from GPS and path snapping in the north-up grid.
 export function world([u, v]: Point): [number, number] {
   return [(u - 640) * meterPerPixel, (v - 830) * meterPerPixel]
 }
+
+// Room blocks A and B, in survey pixels measured to the water's edge.
+export const roomPonds = [
+  [646, 1098, 12],
+  [604, 1308, 10],
+] as const
 
 // The pool sits below the cottage walk. Share the retaining-wall outline with
 // the model so location and route overlays follow the terrace in a tilted view.
@@ -88,9 +93,7 @@ const raised: Partial<Record<Landmark, number>> = {
   lawnNorth: 1.8,
   cottages: 16,
   villasWest: 16,
-  necklace: 5,
   spa: 5.8,
-  gardenWest: 5.6,
   wing: 13,
   northWing: 13,
   endWing: 13,

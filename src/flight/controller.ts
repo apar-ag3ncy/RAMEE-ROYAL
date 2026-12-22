@@ -1,5 +1,5 @@
-import type { MapProps } from '../FlatMap'
-import { position, type Point } from '../geo'
+import type { MapProps } from '../Map'
+import { position, type Landmark, type Point } from '../geo'
 import { glide } from '../walk'
 import { groundHeight, world } from './registration'
 import { createNavigation, type MapPose } from './navigation'
@@ -8,15 +8,21 @@ import { overlay } from './overlay'
 import type { createWorld } from './engine'
 
 type Model = NonNullable<Awaited<ReturnType<typeof createWorld>>>
-const focusAngles: Record<string, number> = {
-  lobby: 212,
-  hall: 295,
-  cottages: 31,
-  wing: 296,
-  pool: 284,
-  fountain: 324,
-  lawn: 6,
-  gate: 175,
+// Look towards each entrance when a guest selects a venue. The steeper
+// garden angle keeps the open lawn visible beyond the cottage roofs.
+type FocusView = { yaw: number; pitch?: number; distance?: number }
+const focusViews: Partial<Record<Landmark, FocusView>> = {
+  lobby: { yaw: 212 },
+  hall: { yaw: -70, pitch: 27 },
+  cottages: { yaw: 31, pitch: 27 },
+  wing: { yaw: 296 },
+  endWing: { yaw: -100, pitch: 27 },
+  necklace: { yaw: 5 },
+  pool: { yaw: 284 },
+  fountain: { yaw: 324 },
+  lawn: { yaw: 6, distance: 126 },
+  gate: { yaw: 175 },
+  gardenWest: { yaw: -26, pitch: 60, distance: 61 },
 }
 
 // Run the perspective camera, pins and GPS together, without re-rendering React
@@ -197,13 +203,14 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
         if (state.fix && state.origin === 'live') points.push(world(state.fix.point))
         nav.flyTo(frameRoute(v, points), instant ? 0 : 0.56)
       } else {
+        const view = focusViews[state.active.location]
         nav.flyTo(
           {
             x: point[0],
             z: point[1],
-            distance: state.active.location === 'lawn' ? 126 : 106,
-            pitch: state.active.location === 'cottages' ? 27 : 38,
-            yaw: focusAngles[state.active.location] ?? nav.getPose().yaw,
+            distance: view?.distance ?? 106,
+            pitch: view?.pitch ?? 38,
+            yaw: view?.yaw ?? nav.getPose().yaw,
           },
           instant ? 0 : 0.6,
         )

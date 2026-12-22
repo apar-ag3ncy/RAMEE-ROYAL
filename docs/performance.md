@@ -2,15 +2,15 @@
 
 ## What changed
 
-The main thread handles touch, labels, GPS and controls. On supported browsers a module worker owns the Three.js scene and renders onto the map’s transferred canvas. It decodes the landscape in parallel with the renderer download. The app sends one camera update at a time and keeps the latest pending pose, so a slow frame cannot create a long queue of stale turns. The worker stops when the scene is replaced. If canvas transfer, worker startup or the GPU fails, the app retries on a fresh canvas in the document and retains the illustrated fallback.
+The main thread handles touch, labels, GPS and controls. On supported browsers a module worker owns the Three.js scene and renders onto the map’s transferred canvas. It decodes the landscape in parallel with the renderer download. The app sends one camera update at a time and keeps the latest pending pose, so a slow frame cannot create a long queue of stale turns. The worker stops when the scene is replaced. If canvas transfer or worker startup fails, the app retries on a fresh canvas in the document. If WebGPU and WebGL 2 both fail, guests can retry the 3D map or browse the directory.
 
 Apple WebKit uses the main-thread 3D renderer from the start. During quick switches from a loading map to MJ Mart, WebKit sometimes crashed while painting SVG strokes alongside the worker's canvas path operations. Keeping those operations on one thread also covers the local GPS simulator. The separate soil worker still prepares the base texture in parallel.
 
 The site root and installed app open Home, including when using a saved offline copy. The document preloads one responsive day or night preview. Direct map links prioritize the matching full-screen poster. Home can prepare the renderer modules after three seconds of idle time on an eligible connection. Only Explore creates the 3D scene. Data Saver, slow connections and hidden tabs skip the optional download.
 
-The map starts with 34,032 bytes of small landscape images in place of 985,790 bytes of blocking images. The first render starts the three full-size downloads in parallel. On a failed upgrade the first level stays usable. The large images remain in the offline bundle. A slow start offers the illustrated map after 4.5 seconds and switches to it automatically after 15 seconds, including retries.
+The map starts with 34,032 bytes of small landscape images in place of 985,790 bytes of blocking images. The first render starts the three full-size downloads in parallel. On a failed upgrade the first level stays usable. The large images remain in the offline bundle.
 
-Opening `/#service`, `/#admin`, `/#events` or `/#meals` directly skips the opening photo, 3D scripts and textures. The worker and fallback have separate bundles in the build. A successful startup downloads one renderer. The map uses the same scene geometry, textures and zoom detail as before.
+Opening `/#service`, `/#admin`, `/#events` or `/#meals` directly skips the opening photo, 3D scripts and textures. A successful startup downloads one renderer.
 
 ## Home and Explore comparison
 
@@ -36,7 +36,7 @@ Three fresh profiles per build in Lighthouse 13.6.0, mobile defaults, headless C
 
 *All three baseline runs exceeded the Lighthouse loading time limit on the software renderer, so the baseline is incomplete and its blocking time is unreliable. All three new runs finished without warnings. Individual LCP values were 2.35, 2.29 and 2.29 seconds. Blocking times were 6, 0 and 0 ms. Only the performance category was remeasured.*
 
-A separate WebKit run at 390 × 844 with WebGPU, reduced motion, 80 ms delay and three fresh sessions per scene measured controls in 231 ms by day and 233 ms at night. The 3D ready signal arrived in 1.93 s by day and 2.22 s at night. This signal measures renderer initialization. Actual GPU completion can be slower, especially on software WebGL, where the ready signal varied from 1.62 to 10.85 seconds. The opening image and controls are available before this signal. The automated checks exercised the worker, the main-thread fallback, camera motion, location tracking, a day/night switch, and recovery to the illustrated map without GPU access.
+A separate WebKit run at 390 × 844 with WebGPU, reduced motion, 80 ms delay and three fresh sessions per scene measured controls in 231 ms by day and 233 ms at night. The 3D ready signal arrived in 1.93 s by day and 2.22 s at night. This signal measures renderer initialization. Actual GPU completion can be slower, especially on software WebGL, where the ready signal varied from 1.62 to 10.85 seconds. The opening image and controls are available before this signal. The automated checks exercised the worker, the main-thread fallback, camera motion, location tracking, a day/night switch, and recovery without GPU access.
 
 ## Hosting
 

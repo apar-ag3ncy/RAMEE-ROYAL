@@ -8,6 +8,8 @@ The supplied [resort pin](https://www.google.com/maps/search/?api=1&query=24.494
 
 ## Visual references
 
+The supplied resort layout PDF locates the venues, garden walks, gazebos and circular ponds by the two room blocks. The supplied Apple Maps satellite views show the open lawn and perimeter planting at Amangiri Bagh, the cottage lane and the outlines of the buildings. The exterior and pool photographs inform the hall’s arched windows, portico, terrace pergola, balcony railings and pool furniture. Outdoor routes end near the estimated entrances. The home preview, opening frames and directory images are renders of the same local 3D model.
+
 The original Google Maps aerial screenshot supplied with the project shows the curved reception, main lawn, guest wing and surrounding hills. [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) provides a north-up reference for building footprints and paths. The guest map does not request satellite imagery.
 
 [Priyanka Arjun & Associates’ project photographs](https://priyankaarjun.com/projects/ramee-royal-resort/) show the cottage terrace from two useful angles. The [elevated view](https://priyankaarjun.com/wp-content/uploads/photo-gallery/IMG-20210412-WA0044.jpg) shows the curved white walls, blue gates, stone courtyards and terrace edge. The [poolside view](https://priyankaarjun.com/wp-content/uploads/photo-gallery/20.jpg) shows the retaining wall and recessed balconies above the pool. The Three.js model estimates the roof outlines and terrace height from these references. Building dimensions and ground levels still need on-site measurements.

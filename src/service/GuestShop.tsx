@@ -3,7 +3,7 @@ import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
 import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
 import { CartBar, Heart, type Line } from './ShopControls'
-import ShopMenu, { type Filter, type ShopScroll } from './ShopMenu'
+import ShopMenu, { type ShopScroll } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
 import { Cart, defaults } from './Cart'
 import { isRoomNumber } from './room.mjs'
@@ -239,7 +239,7 @@ function Storefront({
     draft?.checkout || (history.state?.mart === 'Cart' && basket.lines.length) ? 'Cart' : 'Menu',
   )
   const [returnTo, setReturnTo] = useState<'Cart' | 'Menu'>('Menu')
-  const [filter, setFilter] = useState<Filter>('All Items')
+  const [filter, setFilter] = useState('All Items')
   const [term, setTerm] = useState('')
   const [searching, setSearching] = useState(false)
   const { options } = basket
@@ -440,7 +440,7 @@ function Storefront({
           <>
             <input
               type="search"
-              aria-label="Search food, drinks and essentials"
+              aria-label="Search MJ Mart"
               placeholder="Search items"
               value={term}
               onChange={(e) => setTerm(e.target.value)}

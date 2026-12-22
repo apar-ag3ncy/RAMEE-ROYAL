@@ -37,7 +37,6 @@ test('landmark pins clear the model surface while GPS stays at ground level', ()
     lawnNorth: 1.48,
     cottages: 15.14,
     villasWest: 15.14,
-    gardenWest: 5.22,
     wing: 12.45,
     northWing: 12.45,
     endWing: 12.42,
@@ -52,13 +51,17 @@ test('landmark pins clear the model surface while GPS stays at ground level', ()
   }
   assert.ok(markerHeight('pool') > 0.095 && markerHeight('pool') < 1)
   assert.ok(markerHeight('lawn') < 1)
+  // Amangiri's pin sits in the clearing, below the trees lining the drive.
+  assert.equal(groundHeight(...world(position('gardenWest'))), 0)
+  assert.ok(markerHeight('gardenWest') < 1)
 })
 
 test('the cottage walk and pool deck are projected at their own elevations', () => {
-  for (const key of ['cottages', 'villasWest', 'necklace'])
+  for (const key of ['cottages', 'villasWest'])
     assert.equal(groundHeight(...world(position(key))), terraceHeight)
-  for (const key of ['lobby', 'gate', 'pool', 'lawn', 'wing', 'fountain'])
+  for (const key of ['lobby', 'gate', 'pool', 'lawn', 'wing', 'fountain', 'necklace'])
     assert.equal(groundHeight(...world(position(key))), 0)
+  assert.ok(markerHeight('necklace') < 1)
   assert.equal(groundHeight(...world(nodes.cottage)), terraceHeight)
   assert.equal(groundHeight(...world(nodes.terraceFoot)), 0)
   const atSteps = groundHeight(...world(nodes.terraceSteps))

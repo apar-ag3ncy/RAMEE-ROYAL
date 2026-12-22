@@ -199,6 +199,7 @@
 }
 .shop-rail button {
   width: 100%;
+  overflow-wrap: anywhere;
   min-height: clamp(82px, 23.5cqw, 103px);
   flex-direction: column;
   gap: 6px;

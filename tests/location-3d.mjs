@@ -121,22 +121,43 @@ try {
   await routePage.close()
   console.log('Floor instructions and route pause after leaving the resort OK')
   const q = await browser.newPage({ ...options, deviceScaleFactor: 1 })
+  q.on('pageerror', (e) => errors.push(e.message))
+  const requests = []
+  q.on('request', (request) => requests.push(new URL(request.url()).pathname))
   await q.addInitScript(() => {
     // Block the offscreen route too. WorkerNavigator has a separate GPU.
     HTMLCanvasElement.prototype.transferControlToOffscreen = undefined
-    Object.defineProperty(navigator, 'gpu', { value: undefined })
+    Object.defineProperty(navigator, 'gpu', { value: undefined, configurable: true })
     const get = HTMLCanvasElement.prototype.getContext
+    window.restoreGraphics = () => {
+      delete navigator.gpu
+      HTMLCanvasElement.prototype.getContext = get
+    }
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
       if (type.startsWith('webgl')) return null
       return get.call(this, type, ...args)
     }
   })
   await q.goto(url)
-  await q.locator('.map-art').waitFor()
+  await q.getByRole('button', { name: 'Retry 3D map' }).waitFor()
+  assert.equal(await q.locator('.model, .pin, .path, .locate, .north').count(), 0)
+  assert.ok(!requests.some((path) => /^\/flight\/(royal|overhead)-/.test(path)))
+  await q.setViewportSize({ width: 700, height: 320 })
+  assert.ok(
+    await q.locator('.map-retry').evaluate((el) => el.scrollHeight <= el.clientHeight),
+    'Retry is accessible without scrolling on a landscape phone',
+  )
+  await q.setViewportSize(options.viewport)
   const press = (name) => q.getByRole('button', { name, exact: true }).tap()
   await press('Search the resort')
-  await q.getByRole('textbox').fill('Infinity Pool')
+  await q.locator('[data-search-focus]').fill('Amangiri Bagh')
   await q.locator('.result .item').first().tap()
+  await q.locator('.detail h2').filter({ hasText: 'Amangiri Bagh' }).waitFor()
+  assert.equal(await q.getByRole('button', { name: 'View route' }).count(), 0)
+  await q.evaluate(() => window.restoreGraphics())
+  await press('Retry 3D map')
+  await q.locator('.model.loaded canvas.world[data-renderer]').waitFor()
+  await q.getByRole('button', { name: 'Amangiri Bagh', exact: true }).waitFor()
   await press('View route')
   await q.locator('.detail select').selectOption('gate')
   await q.waitForFunction(() => {
@@ -154,9 +175,8 @@ try {
   })
   await q.locator('.wedding-dock').getByRole('button', { name: 'Explore' }).tap()
   await q.locator('.detail').waitFor({ state: 'hidden' })
-  await q.getByRole('button', { name: 'Resort tour' }).tap()
-  await q.getByRole('button', { name: 'Retry 3D map' }).waitFor()
-  console.log('2D fallback on devices without GPU support OK')
+  assert.deepEqual(errors, [])
+  console.log('3D failure, venue search, retry and restored 3D directions OK')
 } finally {
   await browser.close()
 }

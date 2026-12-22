@@ -1,4 +1,3 @@
-import { useLayoutEffect, useRef } from 'react'
 import type { Point } from './geo'
 import { screenAngle, type Fix } from './walk'
 import { projectTarget } from './simulator/reference'
@@ -26,33 +25,14 @@ export function orientMarker(
   el.style.setProperty('--bearing', turn.toFixed(2) + 'deg')
 }
 
-export function LocationMarker({
-  fix,
-  onGPS,
-  flat,
-}: {
-  fix: Fix
-  onGPS: () => void
-  flat?: { here: Point; screen: Screen; diameter: number }
-}) {
-  const button = useRef<HTMLButtonElement>(null)
-  // The 3D map paints this same button in its camera loop.
-  useLayoutEffect(() => {
-    if (!flat) return
-    const el = button.current!
-    const point = flat.screen(flat.here)
-    el.style.transform = 'translate3d(' + point[0] + 'px,' + point[1] + 'px,0)'
-    orientMarker(el, fix, flat.here, point, flat.screen)
-  })
+export function LocationMarker({ fix, onGPS }: { fix: Fix; onGPS: () => void }) {
   return (
     <button
-      ref={button}
       className="you"
       data-moving={fix.heading !== undefined}
       onClick={onGPS}
       aria-label="Your live location"
     >
-      {flat && <span className="accuracy-area" style={{ width: flat.diameter }} />}
       <span aria-hidden className="marker-symbol">
         <span className="marker-core" />
         <span className="pointer" />

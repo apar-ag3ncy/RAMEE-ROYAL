@@ -10,6 +10,9 @@ const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
+  amangiri: [469, 975, 0, -26, 60, 61],
+  hallFront: [763, 714, 4.6, -69.7, 16, 60],
+  poolDeck: [599, 1169, 2, -109, 22, 52],
   phone: [534, 997, 7, -99, 45, 28],
   right: [528, 990, 5.4, 91, 61, 28],
   side: [487, 1064, 6, -166, 55, 30],

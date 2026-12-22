@@ -1,6 +1,5 @@
 import type { Announcement, DirectoryEntry, Stay, Team, WeddingCommand, WeddingData } from './weddingModel'
 // All monetary amounts are whole INR. Timestamps are Unix milliseconds.
-export const categories = ['Snacks', 'Drinks', 'Essentials', 'Food'] as const
 export const photos = [
   'kurkure',
   'dairymilk',
@@ -15,9 +14,6 @@ export const photos = [
   'crocin',
   'ors',
   'chai',
-  'breakfast',
-  'tacos',
-  'lunch',
   'water',
   'towels',
   'dental',
@@ -34,7 +30,7 @@ export type Product = {
   id: string
   name: string
   description: string
-  category: (typeof categories)[number]
+  category: string
   photo: (typeof photos)[number] | `upload-${string}`
   price: number
   available: boolean
@@ -82,6 +78,7 @@ export type PublishedAnnouncement = Announcement & {
 }
 export type AdminSnapshot = Omit<Shared, 'announcements'> & {
   role: 'admin'
+  categories: string[]
   team?: Team | 'owner'
   canTestPush?: boolean
   guests: Guest[]
@@ -117,6 +114,8 @@ export type Command =
       previous?: Product
     }
   | { action: 'deleteProduct'; id: string; previous: Product }
+  | { action: 'addCategory'; name: string }
+  | { action: 'removeCategory'; name: string; moveTo?: string }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }
   | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }

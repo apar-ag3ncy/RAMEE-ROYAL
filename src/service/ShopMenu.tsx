@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useLayoutEffect, type RefObject } from 'react'
 import { UsersThree, Rotate, Profile } from '../icons'
-import { categories, type Product, type Order } from './model'
+import type { Product, Order } from './model'
 import { Photo, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
 const stickers: Record<string, string> = {
@@ -17,9 +17,6 @@ const stickers: Record<string, string> = {
   crocin: 'Takes care of them all, paracetamol.',
   ors: 'Thank us later.',
   chai: 'Chai before the dance floor.',
-  breakfast: 'Dosa, then dhol.',
-  tacos: 'A little fiesta!',
-  lunch: 'The royal spread.',
   water: 'Hydrate between dances.',
   towels: 'A fresh start.',
   dental: 'Ready for the close-up.',
@@ -65,9 +62,7 @@ function Categories() {
   )
 }
 
-const filters = ['All Items', ...categories] as const
 const searchText = (value: string) => value.toLowerCase().replace(/[\s\p{Pd}]+/gu, '')
-export type Filter = (typeof filters)[number]
 export type ShopScroll = { list: number; rail: number; cart: number; view?: string }
 
 // Only move the pane containing the clipped control. scrollIntoView can
@@ -89,8 +84,8 @@ type Props = {
   cart: CartActions
   products: Product[]
   orders: Order[]
-  filter: Filter
-  select: (s: Filter) => void
+  filter: string
+  select: (s: string) => void
   favourites: boolean
   buyAgain: boolean
   saved: string[]
@@ -108,7 +103,7 @@ export default function ShopMenu({
   cart,
   products,
   orders,
-  filter,
+  filter: selectedCategory,
   select,
   favourites,
   buyAgain,
@@ -123,6 +118,18 @@ export default function ShopMenu({
   position,
 }: Props) {
   const [selected, setSelected] = useState<string>()
+  // The server groups available products in display order. Empty categories
+  // stay in the editor until staff add an available item.
+  const covers = new Map<string, Product>()
+  for (const item of products) {
+    const cover = covers.get(item.category)
+    if (!cover || cover.photo === 'none') covers.set(item.category, item)
+  }
+  const filters = ['All Items', ...covers.keys()]
+  const filter = filters.includes(selectedCategory) ? selectedCategory : 'All Items'
+  useEffect(() => {
+    if (selectedCategory !== filter) select(filter)
+  }, [selectedCategory, filter, select])
   const product = products.find((p) => p.id === selected)
   const list = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
@@ -183,18 +190,12 @@ export default function ShopMenu({
     <>
       <div className="shop-browser">
         <nav className="shop-rail" aria-label="Categories and guest services" ref={rail}>
-          {filters.map((name) => {
-            const cover =
-              products.find((p) => p.category === name && p.photo !== 'none') ||
-              products.find((p) => p.category === name)
-            if (!cover && name !== 'All Items' && name !== filter) return null
-            return (
-              <button key={name} aria-pressed={filter === name} onClick={() => select(name)}>
-                <span>{name === 'All Items' ? <Categories /> : <Photo product={cover} />}</span>
-                {name}
-              </button>
-            )
-          })}
+          {filters.map((name) => (
+            <button key={name} aria-pressed={filter === name} onClick={() => select(name)}>
+              <span>{name === 'All Items' ? <Categories /> : <Photo product={covers.get(name)} />}</span>
+              {name}
+            </button>
+          ))}
           {signedIn && (
             <>
               {!buyAgain && (

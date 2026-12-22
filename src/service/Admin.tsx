@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CaretRight, landmarkIcons, line } from '../icons'
+import { Bag, CaretRight, landmarkIcons, line } from '../icons'
 import { prepareProductPhoto } from './productPhoto'
 import { isRoomNumber, roomNumber } from './room.mjs'
 import {
-  categories,
   photos,
   photoUrl,
   requestTime,
@@ -319,9 +318,6 @@ const photoNames = {
   crocin: 'Crocin',
   ors: 'ORS',
   chai: 'Chai',
-  breakfast: 'Breakfast',
-  tacos: 'Tacos',
-  lunch: 'Lunch',
   water: 'Water',
   towels: 'Towels',
   dental: 'Dental Kit',
@@ -377,10 +373,17 @@ function Availability({
 
 function ProductForm({
   product,
+  categories,
   send,
   busy,
   close,
-}: Pick<Props, 'send' | 'busy'> & { product?: Product; close: (message?: string) => void }) {
+}: Pick<Props, 'send' | 'busy'> & {
+  product?: Product
+  categories: string[]
+  close: (message?: string) => void
+}) {
+  const [category, setCategory] = useState(product?.category ?? categories[0])
+  const validCategory = categories.includes(category)
   const [photo, setPhoto] = useState<Product['photo']>(product?.photo ?? 'none')
   const [image, setImage] = useState<string>()
   const [processing, setProcessing] = useState(false)
@@ -413,7 +416,7 @@ function ProductForm({
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy || processing) return
+    if (busy || processing || !validCategory) return
     const fields = new FormData(e.currentTarget)
     if (
       await send({
@@ -423,7 +426,7 @@ function ProductForm({
         product: {
           id: product?.id,
           name: String(fields.get('name')).trim(),
-          category: fields.get('category') as Product['category'],
+          category,
           photo,
           available,
           price: 0,
@@ -499,11 +502,23 @@ function ProductForm({
         </label>
         <label>
           Category
-          <select name="category" aria-label="Category" defaultValue={product?.category}>
+          <select
+            name="category"
+            aria-label="Category"
+            value={validCategory ? category : ''}
+            onChange={(e) => setCategory(e.target.value)}
+            required
+          >
+            {!validCategory && (
+              <option value="" disabled>
+                Choose a category
+              </option>
+            )}
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
+          {!validCategory && <small role="alert">This category was removed. Choose another.</small>}
         </label>
         <label>
           Description
@@ -553,6 +568,117 @@ function ProductForm({
   )
 }
 
+function ProductCategories({ data, send, busy, notify }: Props & { notify: (s: string) => void }) {
+  const { categories, products } = data
+  const [removing, setRemoving] = useState('')
+  const confirmation = useRef<HTMLDialogElement>(null)
+  const counts = new Map<string, number>()
+  for (const { category } of products) counts.set(category, (counts.get(category) ?? 0) + 1)
+  const count = counts.get(removing) ?? 0
+  const canRemove = categories.length > 1
+  const confirming = canRemove && categories.includes(removing)
+
+  useEffect(() => {
+    if (confirming) confirmation.current?.showModal()
+    else confirmation.current?.close()
+  }, [confirming])
+
+  async function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    const form = e.currentTarget
+    const name = textField(new FormData(form), 'name')
+    if (await send({ action: 'addCategory', name })) {
+      form.reset()
+      notify('Category added')
+    }
+  }
+  async function remove(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy || !confirming) return
+    const moveTo = count ? textField(new FormData(e.currentTarget), 'moveTo') : undefined
+    confirmation.current?.close()
+    if (await send({ action: 'removeCategory', name: removing, moveTo }))
+      notify(count ? 'Category removed and products moved' : 'Category removed')
+  }
+  return (
+    <details className="desk-fold desk-categories">
+      <summary>
+        <Bag size={18} aria-hidden /> Manage categories
+      </summary>
+      <form className="desk-row" onSubmit={add} autoComplete="off">
+        <input
+          name="name"
+          aria-label="Category name"
+          placeholder="Category name"
+          maxLength={32}
+          pattern=".*\S.*"
+          disabled={busy}
+          required
+        />
+        <button className="desk-primary" disabled={busy}>
+          Add category
+        </button>
+      </form>
+      {categories.map((name) => (
+        <div key={name} className="desk-row">
+          <span>
+            {name} · {counts.get(name) ?? 0}
+          </span>
+          {canRemove && (
+            <button
+              aria-label={'Remove ' + name}
+              disabled={busy}
+              onClick={() => setRemoving(name)}
+            >
+              <Trash size={16} aria-hidden /> Remove
+            </button>
+          )}
+        </div>
+      ))}
+      {!canRemove && <small>Add another category before removing this one.</small>}
+      <dialog
+        ref={confirmation}
+        className="desk-confirm-delete"
+        aria-labelledby="remove-category-title"
+        onClose={() => setRemoving('')}
+      >
+        <h3 id="remove-category-title">Remove {removing}?</h3>
+        <p>
+          {count === 0
+            ? 'This category is empty.'
+            : count === 1
+              ? 'Choose a new category for this product.'
+              : `Choose where to move all ${count} products. Hidden items will stay hidden.`}
+        </p>
+        <form key={removing} className="desk-actions" onSubmit={remove}>
+          {count > 0 && (
+            <label>
+              Move products to
+              <select name="moveTo" aria-label="Move products to" defaultValue="" required>
+                <option value="" disabled>
+                  Choose a category
+                </option>
+                {categories
+                  .filter((name) => name !== removing)
+                  .map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+              </select>
+            </label>
+          )}
+          <button type="button" className="desk-light" onClick={() => confirmation.current?.close()}>
+            Keep category
+          </button>
+          <button className="desk-primary" disabled={busy}>
+            Remove category
+          </button>
+        </form>
+      </dialog>
+    </details>
+  )
+}
+
 function Products({ data, send, busy }: Props) {
   const listHeading = useDeskListPosition()
   const [query, setQuery] = useState('')
@@ -569,6 +695,7 @@ function Products({ data, send, busy }: Props) {
     return (
       <ProductForm
         product={edit === 'new' ? undefined : edit}
+        categories={data.categories}
         busy={busy}
         send={send}
         close={(message) => {
@@ -588,6 +715,7 @@ function Products({ data, send, busy }: Props) {
         </button>
       </div>
       <Hours data={data} send={send} busy={busy} />
+      <ProductCategories data={data} send={send} busy={busy} notify={setNotice} />
       <Search label="Find a product" value={query} change={setQuery} />
       {!list.length && <Empty query={query} message="Add a product to start taking orders." />}
       {list.map((p) => (

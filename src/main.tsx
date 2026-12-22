@@ -102,7 +102,7 @@ declare function afterDark(now: number): boolean
 
 function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const map = useRef<MapControls>(null)
-  const [fallback, setFallback] = useState(false)
+  const [mapFailed, setMapFailed] = useState(false)
   const [night, setNight] = useState(() => afterDark(Date.now()))
   const [panel, setPanel] = useState<Panel | null>(null)
   const [requestedPage, setPage] = useState<Page>(() =>
@@ -218,8 +218,15 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const { gps, start, stop } = useGPS(import.meta.env.DEV ? preview?.source : undefined)
   const setup = useGuestSetup(guest?.guest.id, staff, () => go('stay'), notify)
   const autoTracking = useRef(false)
+  const mapUnavailable = useCallback(() => {
+    setMapFailed(true)
+    stop()
+    setOrigin('')
+    setPanel((current) => (current === 'gps' ? null : current))
+  }, [stop])
+  const retryMap = () => setMapFailed(false)
   useEffect(() => {
-    if (!isMap || !setup.autoLocate || preview) return
+    if (!isMap || mapFailed || !setup.autoLocate || preview) return
     let cancelled = false
     // Never open a new permission prompt on a later visit if access expired.
     void locationStatus().then((status) => {
@@ -232,7 +239,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       if (autoTracking.current) stop()
       autoTracking.current = false
     }
-  }, [isMap, setup.autoLocate, preview, start, stop])
+  }, [isMap, mapFailed, setup.autoLocate, preview, start, stop])
   const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
   const needsOrigin = origin === 'live' && !gps.fix
@@ -375,32 +382,46 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     <div className={'scene ' + (night ? 'night' : 'day')}>
       <main className={'app' + (active ? ' selected' : '') + (directions ? ' routing' : '')}>
         {(mapStarted || isMap) && (
-          <div className="map-layer" inert={!isMap} aria-hidden={!isMap}>
-            <ResortMap
-              ref={map}
-              paused={!isMap || !!panel}
-              fallback={fallback}
-              onFallback={() => {
-                setFallback(true)
-                if (isMap) notify('3D unavailable. Showing the illustrated map.')
-              }}
-              night={night}
-              active={active}
-              select={select}
-              onGPS={() => setPanel('gps')}
-              track={directions?.path}
-              origin={originKey}
-              fitVersion={fitVersion}
-              fix={gps.fix}
-            />
-            <div className="shade" />
-            <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
-              <WindRose />
-            </button>
+          <div
+            className={mapFailed ? 'map-layer map-unavailable' : 'map-layer'}
+            inert={!isMap}
+            aria-hidden={!isMap}
+          >
+            {!mapFailed && (
+              <>
+                <ResortMap
+                  ref={map}
+                  paused={!isMap || !!panel}
+                  onUnavailable={mapUnavailable}
+                  night={night}
+                  active={active}
+                  select={select}
+                  onGPS={() => setPanel('gps')}
+                  track={directions?.path}
+                  origin={originKey}
+                  fitVersion={fitVersion}
+                  fix={gps.fix}
+                />
+                <div className="shade" />
+                <button className="north glass" aria-label="Reset map, north up" onClick={reset}>
+                  <WindRose />
+                </button>
+              </>
+            )}
             {!active && (
               <>
                 <ExploreTabs page={page} go={go} />
-                <MapTools go={go} notify={notify} />
+                {mapFailed ? (
+                  <div className="map-retry">
+                    <h2 role="status">The 3D map couldn’t load</h2>
+                    <p>You can still search for places and read venue details.</p>
+                    <button className="primary" onClick={retryMap}>
+                      Retry 3D map
+                    </button>
+                  </div>
+                ) : (
+                  <MapTools go={go} notify={notify} />
+                )}
                 {gps.fix && (
                   <button className="glass accuracy" onClick={() => setPanel('gps')}>
                     <i />
@@ -425,13 +446,15 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                       <TourIcon size={22} aria-hidden />
                     </button>
                   </div>
-                  <button
-                    className={'locate round' + (gps.fix ? ' tracking' : '')}
-                    aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
-                    onClick={locate}
-                  >
-                    {gps.status === 'waiting' ? <i className="spinner" /> : <Locator />}
-                  </button>
+                  {!mapFailed && (
+                    <button
+                      className={'locate round' + (gps.fix ? ' tracking' : '')}
+                      aria-label={gps.fix ? 'Recenter on my location' : 'Locate me'}
+                      onClick={locate}
+                    >
+                      {gps.status === 'waiting' ? <i className="spinner" /> : <Locator />}
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -540,15 +563,21 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                       <p>{active.about}</p>
                     )}
                     <div className="row">
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          setToast('')
-                          setOrigin(gps.fix ? 'live' : defaultStart)
-                        }}
-                      >
-                        <PersonSimpleWalk /> View route
-                      </button>
+                      {mapFailed ? (
+                        <button className="primary" onClick={retryMap}>
+                          Retry 3D map
+                        </button>
+                      ) : (
+                        <button
+                          className="primary"
+                          onClick={() => {
+                            setToast('')
+                            setOrigin(gps.fix ? 'live' : defaultStart)
+                          }}
+                        >
+                          <PersonSimpleWalk /> View route
+                        </button>
+                      )}
                       <button
                         className="soft"
                         onClick={() => go(active.id === 'medical' ? 'medical' : 'buggy')}
@@ -567,8 +596,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                       </button>
                     </div>
                     <small className="disclaimer">
-                      {scheduled
-                        ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
+                      {mapFailed
+                        ? 'The 3D map couldn’t load.'
+                        : scheduled
+                          ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
                         : sharedRoom
                           ? 'Guest area only. Confirm your floor and door with reception.'
                           : 'Approximate map location'}
@@ -688,18 +719,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             {panel === 'directory' && (
               <Directory events={events.events} select={select} saved={saved} toggle={toggle} />
             )}
-            {panel === 'tour' && (
-              <Tour
-                retry={
-                  fallback
-                    ? () => {
-                        setFallback(false)
-                        setPanel(null)
-                      }
-                    : undefined
-                }
-              />
-            )}
+            {panel === 'tour' && <Tour />}
             {panel === 'gps' && (
               <>
                 <div className="message">

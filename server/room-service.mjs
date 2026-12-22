@@ -22,9 +22,11 @@ import {
 
 const approvalWindow = 10 * 60_000
 
+const defaultCategories = ['Snacks', 'Drinks', 'Chocolates', 'Essentials']
+const reservedCategories = ['food', 'all items', 'buy again', 'directory', 'sign in', 'sign out']
 const staples = [
   ['kurkure', 'Kurkure', '1 pack', 'Snacks'],
-  ['dairymilk', 'Dairy Milk', '1 bar', 'Snacks'],
+  ['dairymilk', 'Dairy Milk', '1 bar', 'Chocolates'],
   ['bhujia', 'Bhujia', '1 pack', 'Snacks'],
   ['aampanna', 'Aam Panna', '1 serving', 'Drinks'],
   ['goodday', 'Good Day', '1 pack', 'Snacks'],
@@ -39,14 +41,14 @@ const additions = [
   ['ors', 'ORS', '1 sachet', 'Essentials'],
 ]
 const mart = [
-  ['water', 'Drinking water', 'Sealed bottle · 1 litre', 'Drinks'],
-  ['dental', 'Dental kit', 'Toothbrush & toothpaste', 'Essentials'],
-  ['pads', 'Sanitary pads', '1 pack', 'Essentials'],
-  ['hairties', 'Hair ties', '1 set', 'Essentials'],
-  ['pins', 'Safety pins', '1 set', 'Essentials'],
-  ['tape', 'Fashion tape', '1 pack', 'Essentials'],
-  ['sewing', 'Sewing kit', '1 kit', 'Essentials'],
-  ['cable', 'Charging cable', 'Specify your connector in the order notes', 'Essentials'],
+  ['water', 'Drinking Water', 'Sealed bottle · 1 litre', 'Drinks'],
+  ['dental', 'Dental Kit', 'Toothbrush & toothpaste', 'Essentials'],
+  ['pads', 'Sanitary Pads', '1 pack', 'Essentials'],
+  ['hairties', 'Hair Ties', '1 set', 'Essentials'],
+  ['pins', 'Safety Pins', '1 set', 'Essentials'],
+  ['tape', 'Fashion Tape', '1 pack', 'Essentials'],
+  ['sewing', 'Sewing Kit', '1 kit', 'Essentials'],
+  ['cable', 'Charging Cable', 'Specify your connector in the order notes', 'Essentials'],
   ['powerbank', 'Powerbank', 'On loan · Please return to hospitality', 'Essentials'],
 ]
 const menuOrder = new Map([...staples, ...additions, ...mart].map(([id], index) => [id, index]))
@@ -55,9 +57,12 @@ const orderable = (name) =>
   /^crocin$/i.test(name.trim()) ||
   !/\b(?:crocin|paracetamol|acetaminophen|medicines?|medications?)\b/i.test(name)
 
+const catalogTables = 'products p JOIN martCategories c ON c.name=p.category'
+
 function menuProducts(rows, includeHidden = false) {
   return rows
     .filter((p) => includeHidden || (p.available && orderable(p.name)))
+    .sort((a, b) => a.position - b.position || rank(a) - rank(b))
     .map(({ id, name, description, category, photo, price, available }) => ({
       id,
       name,
@@ -67,7 +72,6 @@ function menuProducts(rows, includeHidden = false) {
       price,
       available: !!available,
     }))
-    .sort((a, b) => rank(a) - rank(b))
 }
 
 // Each change has a WHERE clause. Gate the entire upgrade, including the feed
@@ -155,11 +159,58 @@ const schema = [
         AND NOT EXISTS (SELECT 1 FROM products WHERE trim(name)='Powerbank' COLLATE NOCASE)`,
     },
   ),
+  ...menuMigration(
+    'mart-v5',
+    {
+      // Only retire the old duplicate when the sealed bottle is orderable.
+      sql: `UPDATE products SET available=0, name='Bisleri Water'
+        WHERE name='water' AND lower(trim(description))='bisleri'
+          AND category='Drinks' AND photo='water'
+          AND EXISTS (SELECT 1 FROM products WHERE name='Drinking Water' COLLATE NOCASE
+            AND category='Drinks' AND available=1)`,
+    },
+    {
+      // Match known old labels exactly. Preserve custom names and past receipts.
+      sql: `WITH labels(oldName,newName) AS (VALUES
+          ('Drinking water','Drinking Water'), ('Dental kit','Dental Kit'),
+          ('dental kit','Dental Kit'), ('Sanitary pads','Sanitary Pads'),
+          ('Hair ties','Hair Ties'), ('Safety pins','Safety Pins'),
+          ('Fashion tape','Fashion Tape'), ('Sewing kit','Sewing Kit'),
+          ('Charging cable','Charging Cable'), ('Masala chai','Masala Chai'),
+          ('Garden tacos','Garden Tacos'), ('Rajasthani thali','Rajasthani Thali'),
+          ('Fresh towels','Fresh Towels'), ('towels','Towels'), ('snacks','Snacks'),
+          ('tea','Tea'), ('south-ind-breakfast','South Indian Breakfast'),
+          ('Dosa breakfast','South Indian Breakfast')
+        )
+        UPDATE products SET name=labels.newName FROM labels WHERE products.name=labels.oldName`,
+    },
+  ),
+  'CREATE TABLE IF NOT EXISTS martCategories (position INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)',
+  ...menuMigration(
+    'mart-v6',
+    {
+      sql: `WITH defaults(position,name) AS (VALUES ${defaultCategories.map(() => '(?,?)').join(',')})
+        INSERT OR IGNORE INTO martCategories(position,name)
+        SELECT position,name FROM defaults WHERE 1`,
+      args: defaultCategories.flatMap((name, index) => [index + 1, name]),
+    },
+    {
+      // Retire the whole section without destroying past receipts or uploaded photos.
+      sql: "UPDATE products SET available=0 WHERE lower(trim(category))='food'",
+    },
+    {
+      // Match staff-created bars as well as the original seeded item. Only
+      // migrate once so a subsequent manual reassignment always wins.
+      sql: `UPDATE products SET category='Chocolates' WHERE category='Snacks'
+        AND lower(replace(replace(trim(name),' ',''),'-','')) IN
+          ('dairymilk','cadburydairymilk','snickers','kitkat','5star','fivestar',
+           'milkybar','ferrerorocher','chocolate','chocolates','chocolatebar')`,
+    },
+  ),
   ...weddingSchema,
 ]
 
-const categories = ['Snacks', 'Food', 'Drinks', 'Essentials']
-const photos = [...menuOrder.keys(), 'chai', 'breakfast', 'tacos', 'lunch', 'towels', 'none']
+const photos = [...menuOrder.keys(), 'chai', 'towels', 'none']
 const stages = ['Placed', 'Preparing', 'On the way', 'Delivered']
 const digest = (value) => createHash('sha256').update(value).digest()
 
@@ -309,7 +360,7 @@ export class RoomService {
     await this.ready()
     const [catalog, stored] = await this.db.batch(
       [
-        'SELECT * FROM products WHERE available=1 ORDER BY rowid',
+        `SELECT p.*,c.position FROM ${catalogTables} WHERE p.available=1 ORDER BY p.rowid`,
         'SELECT settings FROM weddingSettings WHERE id=1',
       ],
       'read',
@@ -354,11 +405,14 @@ export class RoomService {
       sql: `WITH me AS (SELECT * FROM (${sessionQuery}) WHERE revision<>?) ${sql}`,
       args: [...args, revision, ...values],
     })
-    const [session, catalog, directory, history, pending, ...wedding] = await this.db.batch(
+    const [session, catalog, categories, directory, history, pending, ...wedding] = await this.db.batch(
       [
         { sql: sessionQuery, args },
-        query(`SELECT p.* FROM me CROSS JOIN products p WHERE me.team IN ('owner','mart') OR (me.guestId IS NOT NULL AND p.available=1)
-        ORDER BY p.rowid`),
+        query(`SELECT p.*,c.position FROM me CROSS JOIN ${catalogTables}
+          WHERE me.team IN ('owner','mart') OR (me.guestId IS NOT NULL AND p.available=1)
+          ORDER BY p.rowid`),
+        query(`SELECT c.name FROM me CROSS JOIN martCategories c
+          WHERE me.team IN ('owner','mart') ORDER BY c.position`),
         query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile
         FROM me CROSS JOIN guests g LEFT JOIN stays st ON st.guestId=g.id
         WHERE me.team IN ('owner','hospitality') OR (me.team='transport' AND g.active=1)
@@ -428,6 +482,7 @@ export class RoomService {
           ...common,
           role: 'admin',
           team: actor.team,
+          categories: categories.rows.map((c) => c.name),
           ...(canTestPush(actor) && { canTestPush: true }),
           guests: directory.rows.map((g) => {
             const data = guestData(g, actor.team)
@@ -633,6 +688,10 @@ export class RoomService {
         return
       }
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
+      if (data.action === 'addCategory' || data.action === 'removeCategory') {
+        assertAccess(me, 'mart')
+        return editCategory(tx, data)
+      }
       if (data.action === 'saveProduct' || data.action === 'deleteProduct') {
         assertAccess(me, 'mart')
         retired = await editProduct(tx, data, async () => {
@@ -696,13 +755,49 @@ async function requestAccess(tx, me) {
   })
 }
 
+async function editCategory(tx, data) {
+  const name = text(data.name, 32).normalize('NFC')
+  const { rows } = await tx.execute('SELECT name,position FROM martCategories ORDER BY position')
+  const categories = rows.map((c) => c.name)
+  if (data.action === 'addCategory') {
+    const key = normalizeName(name)
+    requireValue(!reservedCategories.includes(key), 'Choose another category name.')
+    requireValue(
+      !categories.some((c) => normalizeName(c) === key),
+      'This category already exists.', 409,
+    )
+    // Restored sections keep their original place. Custom sections follow in creation order.
+    const index = defaultCategories.findIndex((c) => normalizeName(c) === key)
+    const next = Math.max(rows.at(-1)?.position ?? 0, defaultCategories.length) + 1
+    await tx.execute({
+      sql: 'INSERT INTO martCategories(position,name) VALUES (?,?)',
+      args: [index < 0 ? next : index + 1, defaultCategories[index] ?? name],
+    })
+    return
+  }
+  requireValue(categories.includes(name), 'This category has already been removed.', 409)
+  requireValue(categories.length > 1, 'Keep at least one category.', 409)
+  const occupied = await row(tx, 'SELECT 1 FROM products WHERE category=? LIMIT 1', name)
+  if (occupied) {
+    requireValue(
+      data.moveTo !== name && categories.includes(data.moveTo),
+      'Choose another category for these products.', 409,
+    )
+    await tx.execute({
+      sql: 'UPDATE products SET category=? WHERE category=?',
+      args: [data.moveTo, name],
+    })
+  }
+  await tx.execute({ sql: 'DELETE FROM martCategories WHERE name=?', args: [name] })
+}
+
 async function editProduct(tx, data, upload) {
   const deleting = data.action === 'deleteProduct'
   const p = data.product
   const id = deleting ? text(data.id, 64) : p?.id
   let current
   if (id !== undefined) {
-    const stored = await row(tx, 'SELECT * FROM products WHERE id=?', text(id, 64))
+    const stored = await row(tx, `SELECT p.* FROM ${catalogTables} WHERE p.id=?`, text(id, 64))
     requireValue(stored, 'Product not found.', 404)
     current = menuProducts([stored], true)[0]
     if (deleting || data.previous !== undefined) {
@@ -717,7 +812,11 @@ async function editProduct(tx, data, upload) {
     await tx.execute({ sql: 'DELETE FROM products WHERE id=?', args: [current.id] })
     return current.photo
   }
-  requireValue(p && categories.includes(p.category) && p.price === 0)
+  requireValue(p && typeof p.category === 'string' && p.price === 0)
+  requireValue(
+    await row(tx, 'SELECT 1 FROM martCategories WHERE name=?', p.category),
+    'Choose a current MJ Mart category.',
+  )
   // An upload belongs to just one item, so retiring it cannot break another.
   requireValue(photos.includes(p.photo) || (current && current.photo === p.photo))
   const name = text(p.name, 70)
@@ -853,7 +952,8 @@ async function placeOrder(tx, me, data) {
       args: [me.guestId, key],
     },
     {
-      sql: `SELECT id,name FROM products WHERE available=1 AND id IN (${ids.map(() => '?').join(',')})`,
+      sql: `SELECT p.id,p.name FROM ${catalogTables}
+        WHERE p.available=1 AND p.id IN (${ids.map(() => '?').join(',')})`,
       args: ids,
     },
   ])

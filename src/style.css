@@ -204,30 +204,10 @@ small {
 .terrain:active {
   cursor: grabbing;
 }
-.map-art,
-.map-art img,
 .path {
   position: absolute;
   inset: 0;
-  transform-origin: 0 0;
   pointer-events: none;
-}
-.map-art {
-  width: 992px;
-  height: 1586px;
-  will-change: transform;
-}
-.map-art img {
-  width: 100%;
-  height: 100%;
-}
-.base {
-  filter: saturate(0.95) brightness(0.91);
-}
-.night .base {
-  filter: brightness(0.93) saturate(0.96);
-}
-.path {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -297,18 +277,12 @@ small {
   transition: none;
   border-radius: 50%;
 }
-.accuracy-area,
 .marker-symbol,
 .marker-core,
 .pointer {
   position: absolute;
   pointer-events: none;
   border-radius: 50%;
-}
-.accuracy-area {
-  background: color-mix(in srgb, var(--halo) 19%, transparent);
-  border: 1px solid color-mix(in srgb, var(--halo) 65%, transparent);
-  aspect-ratio: 1;
 }
 .marker-symbol {
   display: grid;
@@ -945,28 +919,6 @@ dialog {
   }
 }
 
-/* Retain vector edges on the ground independently of the base image resolution. */
-.surface-detail {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.58;
-  pointer-events: none;
-}
-.night .surface-detail {
-  opacity: 0.28;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .surface-detail {
-    animation: detail-in 0.32s ease-out;
-  }
-  @keyframes detail-in {
-    from {
-      opacity: 0;
-    }
-  }
-}
 .selected .north {
   display: none;
 }
@@ -1043,18 +995,6 @@ dialog {
 .map-loading .spinner {
   width: 14px;
   height: 14px;
-}
-.map-loading button {
-  pointer-events: auto;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 24px;
-  background: var(--navy);
-  color: white;
-  font-size: 13px;
-}
-.model .path {
-  pointer-events: none;
 }
 
 input::placeholder,

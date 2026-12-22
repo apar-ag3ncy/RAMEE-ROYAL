@@ -47,7 +47,7 @@ async function screen(engine, width, height, hash = '#mart') {
 async function fits(page) {
   const overflow = await page
     .locator(
-      '.rs,.rs-scroll,.rs-login,.rs-shop,.rs-head,.rs-checkout,.rs-tabs,.rs-quantity,.desk-scroll,.desk-tabs',
+      '.rs,.rs-scroll,.rs-login,.rs-shop,.shop-rail,.rs-head,.rs-checkout,.rs-tabs,.rs-quantity,.desk-scroll,.desk-tabs',
     )
     .evaluateAll((nodes) =>
       nodes
@@ -55,6 +55,40 @@ async function fits(page) {
         .map((n) => [n.className, n.scrollWidth, n.clientWidth]),
     )
   assert.deepEqual(overflow, [])
+}
+const categories = {
+  Snacks: ['Kurkure', 'Bhujia', 'Good Day', 'Tic Tac'],
+  Drinks: ['Aam Panna', 'Coffee', 'Drinking Water', 'Masala Chai'],
+  Chocolates: ['Dairy Milk'],
+  Essentials: [
+    'Wet Wipes',
+    'Lip Balm',
+    'Band-Aid',
+    'Crocin',
+    'ORS',
+    'Dental Kit',
+    'Sanitary Pads',
+    'Hair Ties',
+    'Safety Pins',
+    'Fashion Tape',
+    'Sewing Kit',
+    'Charging Cable',
+    'Powerbank',
+    'Fresh Towels',
+  ],
+}
+async function checkCategories(page) {
+  const rail = page.locator('.shop-rail button[aria-pressed]')
+  const items = page.locator('.rs-product-info h4 button')
+  assert.deepEqual(await rail.allTextContents(), ['All Items', ...Object.keys(categories)])
+  assert.deepEqual(await items.allTextContents(), Object.values(categories).flat())
+  for (const [category, names] of Object.entries(categories)) {
+    await tap(page, category)
+    await page.getByRole('button', { name: category, exact: true, pressed: true }).waitFor()
+    assert.deepEqual(await items.allTextContents(), names)
+  }
+  await tap(page, 'All Items')
+  await button(page, 'Add Kurkure').waitFor()
 }
 async function publicMenu(page) {
   const shop = page.locator('.rs-shop')
@@ -187,14 +221,14 @@ async function weddingShop(page) {
     'Band-Aid': 'For when your juttis betray you.',
     Crocin: 'Takes care of them all, paracetamol.',
     ORS: 'Thank us later.',
-    'Drinking water': 'Hydrate between dances.',
-    'Dental kit': 'Ready for the close-up.',
-    'Sanitary pads': 'A little backup.',
-    'Hair ties': 'For the dance floor.',
-    'Safety pins': 'Keep the pleats in place.',
-    'Fashion tape': 'For a secure fit.',
-    'Sewing kit': 'A stitch in time.',
-    'Charging cable': 'Stay connected.',
+    'Drinking Water': 'Hydrate between dances.',
+    'Dental Kit': 'Ready for the close-up.',
+    'Sanitary Pads': 'A little backup.',
+    'Hair Ties': 'For the dance floor.',
+    'Safety Pins': 'Keep the pleats in place.',
+    'Fashion Tape': 'For a secure fit.',
+    'Sewing Kit': 'A stitch in time.',
+    'Charging Cable': 'Stay connected.',
     Powerbank: 'On loan for the celebrations.',
   }
   for (const [name, caption] of Object.entries(captions)) {
@@ -264,7 +298,7 @@ async function weddingShop(page) {
   await button(page, 'Add ORS').scrollIntoViewIfNeeded()
   await shot(page, 'essentials')
   await tap(page, 'Search')
-  const search = field(page, 'Search food, drinks and essentials')
+  const search = field(page, 'Search MJ Mart')
   await search.fill('paracetamol')
   await button(page, 'Add Crocin').waitFor()
   assert.equal(await page.locator('.rs-item').count(), 1)
@@ -275,6 +309,9 @@ async function weddingShop(page) {
   await shot(page, 'powerbank')
   await search.fill('band aid')
   await button(page, 'Add Band-Aid').waitFor()
+  await search.fill('chocolate')
+  await button(page, 'Add Dairy Milk').waitFor()
+  assert.equal(await page.locator('.rs-item').count(), 1)
   await tap(page, 'Close search')
   await tap(page, 'My Stay')
   await tap(page, 'Medical help')
@@ -290,19 +327,19 @@ async function weddingShop(page) {
 }
 
 async function favourites(page) {
-  await tap(page, 'Save Garden tacos')
-  await button(page, 'Unsave Garden tacos').waitFor()
+  await tap(page, 'Save Dairy Milk')
+  await button(page, 'Unsave Dairy Milk').waitFor()
   await page.reload()
   await tap(page, 'Favourites')
-  await button(page, 'Unsave Garden tacos').waitFor()
-  assert.equal(await button(page, 'Add Masala chai').count(), 0)
+  await button(page, 'Unsave Dairy Milk').waitFor()
+  assert.equal(await button(page, 'Add Masala Chai').count(), 0)
   await shopScreen(page)
   await shot(page, 'favourites')
-  await tap(page, 'Unsave Garden tacos')
-  await button(page, 'Add Garden tacos').waitFor({ state: 'hidden' })
+  await tap(page, 'Unsave Dairy Milk')
+  await button(page, 'Add Dairy Milk').waitFor({ state: 'hidden' })
   await tap(page, 'Back to menu')
   await page.reload()
-  await button(page, 'Save Garden tacos').waitFor()
+  await button(page, 'Save Dairy Milk').waitFor()
 }
 
 async function cartRecovery(engine) {
@@ -512,6 +549,7 @@ async function run() {
   const suite = await screen(safari, 320, 640)
   await publicMenu(guest)
   await shot(guest, 'public-menu')
+  await checkCategories(guest)
   await tap(guest, 'Sign in')
   await codeField(guest).waitFor()
   await guest.evaluate(() => document.fonts.ready)
@@ -533,6 +571,7 @@ async function run() {
   await shopScreen(guest)
   await shot(guest, 'menu')
   await weddingShop(guest)
+  await checkCategories(guest)
   await favourites(guest)
   await tap(staff, 'Guests')
   await button(staff, /Anaya Mehta/).waitFor()
@@ -613,8 +652,8 @@ async function run() {
   await refresh(guest)
   await tap(guest, 'Drinks')
   await tap(guest, 'Search')
-  await field(guest, 'Search food, drinks and essentials').fill('lime')
-  assert.equal(await button(guest, 'Add Masala chai').count(), 0)
+  await field(guest, 'Search MJ Mart').fill('lime')
+  assert.equal(await button(guest, 'Add Masala Chai').count(), 0)
   await addOne(guest, 'Fresh lime soda')
   await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   await toggle.tap()
@@ -627,20 +666,20 @@ async function run() {
   await staff.locator('[aria-label="Available · Fresh lime soda"][aria-checked=true]').waitFor()
   await guest.reload()
   await tap(guest, 'Search')
-  await field(guest, 'Search food, drinks and essentials').fill('lime')
+  await field(guest, 'Search MJ Mart').fill('lime')
   await tap(guest, 'Close search')
-  await button(guest, 'Add Masala chai').waitFor()
+  await button(guest, 'Add Masala Chai').waitFor()
   await tap(guest, 'Add Fresh lime soda')
   await tap(guest, /View cart/)
   await tap(guest, 'Add More Items')
-  await tap(guest, 'Food')
-  await tap(guest, 'Add Garden tacos')
-  await tap(guest, 'Increase Garden tacos')
+  await tap(guest, 'Snacks')
+  await tap(guest, 'Add Bhujia')
+  await tap(guest, 'Increase Bhujia')
   await cartCount(guest, 3)
   await tap(guest, /View cart/)
-  await tap(guest, 'Decrease Garden tacos')
+  await tap(guest, 'Decrease Bhujia')
   await visible(guest, '2 items')
-  await tap(guest, 'Increase Garden tacos')
+  await tap(guest, 'Increase Bhujia')
   await visible(guest, '3 items')
   await shopScreen(guest)
   await shot(guest, 'cart')
@@ -662,7 +701,7 @@ async function run() {
   assert.equal(order.destination, 'Room 204')
   assert.deepEqual(Object.fromEntries(order.items.map((item) => [item.name, item.quantity])), {
     'Fresh lime soda': 1,
-    'Garden tacos': 2,
+    Bhujia: 2,
   })
   await shot(guest, 'orders')
   const ticket = staff.getByRole('article', {
@@ -702,7 +741,7 @@ async function run() {
   assert.equal(await suite.locator('.rs-order').count(), 0)
   await tap(suite, 'Back to menu')
   await tap(suite, 'Essentials')
-  await addOne(suite, 'Fresh towels')
+  await addOne(suite, 'Fresh Towels')
   await fits(suite)
   await checkRoom(suite, 'Test Guest', 'Suite 509')
   const towels = await placeFreeOrder(suite)
@@ -716,14 +755,14 @@ async function run() {
   assert.doesNotMatch(await suite.locator('.rs-shop').innerText(), /received by MJ Mart/i)
   await tap(guest, 'Back to menu')
   await tap(guest, 'Buy Again')
-  await button(guest, 'Add Garden tacos').waitFor()
-  assert.equal(await button(guest, 'Add Fresh towels').count(), 0)
+  await button(guest, 'Add Bhujia').waitFor()
+  assert.equal(await button(guest, 'Add Fresh Towels').count(), 0)
   await shot(guest, 'buy-again')
-  await tap(guest, 'Food')
-  assert.equal(await button(guest, 'Add Dosa breakfast').count(), 0)
+  await tap(guest, 'Snacks')
+  assert.equal(await button(guest, 'Add Kurkure').count(), 0)
   assert.equal(await button(guest, 'Add Fresh lime soda').count(), 0)
-  await button(guest, 'Add Garden tacos').waitFor()
-  await addOne(guest, 'Garden tacos')
+  await button(guest, 'Add Bhujia').waitFor()
+  await addOne(guest, 'Bhujia')
   await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   const repeat = await placeFreeOrder(guest)
   assert.equal(repeat.scheduledFor, undefined)
@@ -775,13 +814,13 @@ async function run() {
   await tap(guest, 'Open MJ Mart')
   await publicMenu(guest)
   await tap(guest, 'Search')
-  await field(guest, 'Search food, drinks and essentials').fill('masala')
-  await tap(guest, 'Save Masala chai')
+  await field(guest, 'Search MJ Mart').fill('masala')
+  await tap(guest, 'Save Masala Chai')
   await tap(guest, 'Close search')
   await tap(guest, 'Favourites')
-  await button(guest, 'Unsave Masala chai').waitFor()
-  await addOne(guest, 'Masala chai')
-  await tap(guest, 'Increase Masala chai')
+  await button(guest, 'Unsave Masala Chai').waitFor()
+  await addOne(guest, 'Masala Chai')
+  await tap(guest, 'Increase Masala Chai')
   await visible(guest, '2 items')
   assert.equal(await button(guest, /Place order/).count(), 0)
   await shopScreen(guest)
@@ -795,7 +834,7 @@ async function run() {
   await tap(guest, 'Sign in to order')
   await login(guest, '204')
   await button(guest, 'Place order').waitFor()
-  await button(guest, 'Decrease Masala chai').waitFor()
+  await button(guest, 'Decrease Masala Chai').waitFor()
   await checkRoom(guest, 'Room delivery', 'Room 204')
   await tap(guest, 'Back to menu')
   await tap(guest, 'Close MJ Mart')
@@ -810,29 +849,10 @@ async function run() {
       if (payload.action === 'order') submitted.push(payload)
     }
   })
-  const names = [
-    'Kurkure',
-    'Dairy Milk',
-    'Bhujia',
-    'Aam Panna',
-    'Good Day',
-    'Coffee',
-    'Tic Tac',
-    'Wet Wipes',
-    'Lip Balm',
-    'Band-Aid',
-    'Crocin',
-    'ORS',
-    'Drinking water',
-    'Dental kit',
-    'Sanitary pads',
-    'Hair ties',
-    'Safety pins',
-    'Fashion tape',
-    'Sewing kit',
-    'Charging cable',
-    'Powerbank',
-  ]
+  // Order the 21 standard items, excluding the two extra local demo products.
+  const names = Object.values(categories)
+    .flat()
+    .filter((n) => n !== 'Masala Chai' && n !== 'Fresh Towels')
   for (const name of names) await tap(phone, 'Add ' + name)
   await cartCount(phone, names.length)
   const cartTop = await cartScrollRecovery(phone)

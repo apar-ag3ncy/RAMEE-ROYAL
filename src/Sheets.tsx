@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BookmarkSimple,
-  CaretRight,
   ForkKnife,
   landmarkIcons,
   MagnifyingGlass,
@@ -116,11 +115,12 @@ const aliases: Record<string, string> = {
   fitness: 'Fitness Center',
   tanatan: 'restaurant',
   reception: 'lobby front desk hotel reception',
+  rooms: 'room block a room block b',
   imperial: 'banquet wedding hall',
-  games: 'kids',
-  lawn: 'aravalli lawns entrance aravali lawns entrance',
-  garden: 'santorini gardens',
-  amangiri: 'upper amangiri garden',
+  games: 'kids play zone games zone',
+  lawn: 'aravalli lawns entrance aravali lawns entrance aravali garden',
+  garden: 'santorini gardens amphitheater',
+  amangiri: 'upper amangiri garden cottage upper garden',
   radda: 'aradda club',
   pool: 'poolside',
   amritam: 'amritam restaurant first floor',
@@ -146,15 +146,14 @@ const categoryIcons = {
 
 // Default to the map stop. Alternate angles distinguish venues in the same building.
 const nearbyView: Record<string, string> = {
-  spa: 'pool',
   tanatan: 'reception-side',
   radda: 'reception-night',
   amritam: 'entrance',
-  emerald: 'hall-front',
-  pearl: 'hall-night',
+  majestic: 'hall-front',
+  emerald: 'wing',
+  pearl: 'reception-night',
   amangiri: 'garden-walk',
   butterfly: 'courtyard',
-  necklace: 'cottage',
   fitness: 'wing',
   games: 'balcony',
 }
@@ -309,15 +308,10 @@ const films = [
   { id: 'TjjoulK-07I', title: 'Guest walkthrough', view: 'evening' },
 ]
 
-export function Tour({ retry }: { retry?: () => void }) {
+export function Tour() {
   const [film, setFilm] = useState('')
   return (
     <div className="resort-tour">
-      {retry && (
-        <button className="text-action" onClick={retry}>
-          Retry 3D map <CaretRight />
-        </button>
-      )}
       {film && (
         <div className="player">
           <iframe

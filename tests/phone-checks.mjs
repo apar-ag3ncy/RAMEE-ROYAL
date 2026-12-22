@@ -30,6 +30,19 @@ async function checks(engine, options) {
     await tap('Save Aravali Lawn')
     await tap('Close place')
     await tap('Search the resort')
+    const thumbnails = p.locator('.result .item img')
+    await thumbnails.evaluateAll((images) =>
+      Promise.all(
+        images.map((image) => {
+          image.loading = 'eager'
+          return image.decode()
+        }),
+      ),
+    )
+    await tap('Gardens')
+    const views = await thumbnails.evaluateAll((images) => images.map((image) => image.src))
+    assert.ok(views.length >= 5)
+    assert.equal(new Set(views).size, views.length, 'Give every garden its own view')
     await tap('Halls')
     assert.equal(await p.locator('.item').count(), 4)
     await tap('Close')

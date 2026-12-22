@@ -1,5 +1,5 @@
 import { labelCenter, mapToolsBounds, type VisibleLabel } from '../labels'
-import type { MapProps } from '../FlatMap'
+import type { MapProps } from '../Map'
 import { position, type Point } from '../geo'
 import { orientMarker } from '../LocationMarker'
 import { places } from '../places'

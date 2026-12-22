@@ -37,13 +37,10 @@ const fixtures = [
     args: [id, phone, JSON.stringify(profile)],
   })),
   ...[
-    ['chai', 'Masala chai', 'Cardamom & ginger · 1 cup', 'Drinks'],
-    ['breakfast', 'Dosa breakfast', 'Sambar & chutneys · Serves 1', 'Food'],
-    ['tacos', 'Garden tacos', 'Vegetables & salsa · 2 pieces', 'Food'],
-    ['lunch', 'Rajasthani thali', 'Dal, roti & rice · Serves 1', 'Food'],
-    ['water', 'Drinking water', 'Sealed bottle · 1 litre', 'Drinks'],
-    ['towels', 'Fresh towels', 'Set of 2 bath towels', 'Essentials'],
-    ['dental', 'Dental kit', 'Toothbrush & toothpaste', 'Essentials'],
+    ['chai', 'Masala Chai', 'Cardamom & ginger · 1 cup', 'Drinks'],
+    ['water', 'Drinking Water', 'Sealed bottle · 1 litre', 'Drinks'],
+    ['towels', 'Fresh Towels', 'Set of 2 bath towels', 'Essentials'],
+    ['dental', 'Dental Kit', 'Toothbrush & toothpaste', 'Essentials'],
   ].map(([photo, name, description, category]) => ({
     sql: `INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)
       SELECT ?,?,?,?,?,0,1 WHERE NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='demo-products')`,

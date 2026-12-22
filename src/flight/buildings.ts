@@ -459,8 +459,12 @@ export function makeBuildings(night: boolean): T.Group {
     bronze = '#514033',
     ink = '#303f43'
   const rail = '#3b474c',
+    cobalt = '#164ca7',
+    indigo = '#172e5a',
     fixture = night ? '#f6e3c5' : '#b9ab93',
     cove = '#af997b'
+  const surface = (g: T.BufferGeometry, y: number, tint = lime, finish: Surface = 'plaster') =>
+    piece(g, 0, y, 0, 1, 1, 1, tint, finish)
   const box = (
     x: number,
     y: number,
@@ -904,13 +908,37 @@ export function makeBuildings(night: boolean): T.Group {
     cyl(0, 2.68, 0, 21.13, 5.87, lime, 48)
     cyl(0, 5.69, 0, 21.56, 0.38, cream, 48)
     cyl(0, 5.9, 0, 20.99, 0.12, roof, 48, 'paving')
-    const portal = 22
+    const portal = 22,
+      landing = 0.8
+    function steps(z: number, width: number) {
+      for (let i = 0; i < 5; i++) {
+        const h = landing * (1 - i / 5)
+        box(0, h / 2 - 0.04, z + i * tread, width, h, 0.32, '#363638')
+        box(0, h - 0.025, z + i * tread, width + 0.05, 0.05, 0.35, cream)
+      }
+    }
     for (let i = 0; i < 30; i++)
       frame(0, 0, (tau * i) / 30, () => {
         // The rectangular hall projects through the rear of the colonnade.
         // Omit bays cut by those two corners and keep a whole bay for the doors.
         if (i === 4 || i === 5 || i === 10 || i === 11) return
-        if (i === portal) archedGlass(0.6, 21.18, 3.3, 4.28, true)
+        const offset = Math.abs(i - portal)
+        // Two square stair towers frame the lower, curved garden entrance.
+        if (offset === 3) {
+          box(0, 4.92, 19.77, 4.96, 10.01, 5.04)
+          box(0, 9.92, 19.77, 5.31, 0.22, 5.36, cream)
+          box(0, 10.49, 18.88, 3.12, 0.94, 2.27)
+          archedGlass(landing, 22.34, 2.31, 4.1, true)
+          archedGlass(6.37, 22.34, 2.12, 2.97)
+          box(0, 6.3, 22.36, 2.48, 0.14, 0.26, cream)
+          box(0, landing / 2, 22.82, 4.83, landing, 1.22, cream, 'paving')
+          steps(23.58, 2.83)
+          for (const side of [-1, 1]) lamp(side * 1.73, 2.83, 22.34, 1.38)
+          return
+        }
+        if (i === portal) archedGlass(landing, 21.18, 3.3, 4.28, true)
+        else if (offset === 2)
+          for (const s of [-1, 1]) frame(s, 0, 0, () => archedGlass(0.55, 21.17, 1.5, 4.13))
         else glass(0, 2.72, 21.16, 3.66, 4.44)
         box(-2.04, 2.92, 21.12, 0.41, 5.76, 0.62)
         box(0, 5.99, 21.22, 4.52, 0.34, 0.24, cream)
@@ -960,8 +988,53 @@ export function makeBuildings(night: boolean): T.Group {
       arcBand(7.39, 6.31, 0.09, -PI / 2, PI / 2, roof)
     })
     frame(0, 0, (tau * portal) / 30, () => {
-      canopy(10.28, 23.12, 5.24, 6.12, 0.6)
-      box(0, 0.3, 22.92, 9.9, 0.6, 6.56, cream, 'paving')
+      // The portico is solid white. The open terracotta ribs sit one level above it.
+      box(0, landing / 2, 21.96, 7.12, landing, 2.6, cream, 'paving')
+      steps(23.41, 4.57)
+      box(0, 5.41, 22.05, 7.48, 0.59, 3.47)
+      box(0, 5.75, 22.05, 7.72, 0.12, 3.68, cream)
+      for (const side of [-1, 1]) {
+        for (const z of [21.37, 23.19]) post(side * 2.74, z, 5.15, 0.26, landing)
+        box(side * 2.74, 0.49, 23.19, 0.86, 0.99, 0.86)
+        box(side * 4.55, 0.39, 21.71, 2.3, 0.78, 2.75, '#343743')
+        box(side * 4.55, 0.79, 21.71, 2.23, 0.04, 2.66, '#435e71', 'metal')
+        frame(side * 4.55, 22.96, 0, () => railLine(2.31, 0.8, 0, 9))
+      }
+      if (night) wall(0, 5.16, 23.8, 7.46, 0.08, cove, 'light')
+      const clay = '#ad4b32'
+      const beam: Point[] = []
+      for (let i = -7; i <= 7; i++) {
+        const a = i * 0.06
+        beam.push([20.2 * sin(a), 20.2 * cos(a)])
+        frame(0, 0, a, () => {
+          box(0, 7.14, 20.2, 0.24, 2.4, 0.36, clay)
+          frame(0, 20.87, 0, () => railLine(1.26, 5.97, 0, 5))
+        })
+      }
+      surface(ribbon(beam, 0.53, 8.25, 8.54), 0, clay)
+
+      // Ramp on the right rises along the facade to the side stair landing.
+      const curve = (r: number): Point[] =>
+        Array.from({ length: 17 }, (_, i) => {
+          const a = 0.32 + (i * 0.23) / 16
+          return [r * sin(a), r * cos(a)]
+        })
+      const rise = (t: number) => 0.06 + t * (landing - 0.06)
+      surface(ribbon(curve(23), 1.53, -0.04, (t) => rise(t) - 0.09), 0, roof, 'stone')
+      surface(ribbon(curve(23), 1.59, (t) => rise(t) - 0.09, rise), 0)
+      for (const r of [22.3, 23.7]) {
+        const line = curve(r)
+        for (const h of [0.2, 0.96])
+          surface(
+            ribbon(line, 0.07, (t) => rise(t) + h - 0.06, (t) => rise(t) + h),
+            0,
+            indigo,
+            'metal',
+          )
+        line.forEach(([x, z], i) =>
+          box(x, rise(i / 16) + 0.47, z, 0.05, 0.96, 0.05, indigo, 'metal'),
+        )
+      }
     })
   })
   // The southern service wing narrows between the garden walk and the access road.
@@ -1012,6 +1085,15 @@ export function makeBuildings(night: boolean): T.Group {
     if (profile.getY(i) === 0) profile.setX(i, profile.getX(i) - 0.7)
   }
   fin.computeVertexNormals()
+  // Each pair of balconies shares a continuous wave, low at the stone fins.
+  const wave = (x: number) => 0.11 * sin(PI * x)
+  const handrails = [-1, 1].map((sign) => {
+    const shape = new T.BoxGeometry(1, 0.054, 0.078, 6)
+    const p = shape.attributes.position
+    for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + sign * wave(p.getX(i)))
+    shape.computeVertexNormals()
+    return shape
+  })
   function wing(x1: number, z1: number, x2: number, z2: number, north: boolean) {
     const length = Math.hypot(x2 - x1, z2 - z1) * metre
     const heading = Math.atan2(z1 - z2, x2 - x1)
@@ -1058,7 +1140,7 @@ export function makeBuildings(night: boolean): T.Group {
             0.87,
             11.23,
             0.91,
-            '#bc9f84',
+            '#a48b70',
             'stone',
             0.3,
             3,
@@ -1102,6 +1184,12 @@ export function makeBuildings(night: boolean): T.Group {
               if (k === 0) {
                 // Pool-facing ground rooms lead out to walled patios. Each flight
                 // meets its own clear landing instead of a suspended balcony rail.
+                const trim = '#83b4cd'
+                for (const s of [-1, 1])
+                  wall(s * (step - 1.19) * 0.5, floor + 1.57, 5.32, 0.13, 2.65, trim, 'metal')
+                wall(0, floor + 2.81, 5.32, step - 1.19, 0.16, trim, 'metal')
+                wall(0, floor + 2.24, 5.32, step - 1.19, 0.08, trim, 'metal')
+                wall(0, floor + 1.57, 5.42, 0.14, 2.65, trim, 'metal')
                 const open = 1.18
                 box(0, 0.32, 7.34, step, 0.65, 1.05, cream, 'paving')
                 box(-side * step * 0.5, 0.82, 7.47, 0.27, 1.67, 1.26, lime)
@@ -1114,12 +1202,19 @@ export function makeBuildings(night: boolean): T.Group {
                 for (let i = 0; i < 3; i++) {
                   const h = 0.65 * ((3 - i) / 4)
                   box(0, h / 2, 8 + i * 0.29, open, h, 0.31, cream, 'paving')
+                  wall(0, h - 0.1, 8.16 + i * 0.29, open, 0.12, indigo, 'metal')
                 }
               } else {
-                for (const y of [0.33, 1.05, 1.23])
-                  box(0, floor + y, 7.03, step, 0.062, 0.08, skyTrim, 'metal')
-                for (let bar = -6; bar <= 6; bar++)
-                  box((bar * step) / 14, floor + 0.72, 7.03, 0.045, 1, 0.06, skyTrim, 'metal')
+                const sign = j % 2 ? side : -side
+                const section = handrails[sign > 0 ? 1 : 0]
+                box(0, floor + 0.33, 7.03, step, 0.062, 0.08, skyTrim, 'metal')
+                for (const y of [1.05, 1.23])
+                  piece(section, 0, floor + y, 7.03, step, 1, 1, skyTrim, 'metal')
+                for (let bar = -6; bar <= 6; bar++) {
+                  const x = bar / 14
+                  const h = 1 + sign * wave(x)
+                  box(x * step, floor + 0.23 + h / 2, 7.03, 0.045, h, 0.06, skyTrim, 'metal')
+                }
               }
               if ((j + k) % 3 !== 0) balconyFurniture(floor, side)
               else planter(-side * 1.28, floor + 0.24, 6.32, 0.47)
@@ -1156,9 +1251,11 @@ export function makeBuildings(night: boolean): T.Group {
       })
       for (const side of [-1, 1]) {
         frame(0, stairZ, (side * PI) / 4, () => {
+          archedGlass(0.49, 3.81, 1.57, 3.02, true)
           archedGlass(4.58, 3.81, 1.02, 2.19)
           glass(0, 9.87, 3.81, 1.42, 4.12)
-          lamp(0, 3.08, 3.86, 1.56)
+          for (const dy of [-1, 0, 1]) wall(0, 9.87 + dy, 3.84, 1.42, 0.07, skyTrim, 'metal')
+          lamp(0, 3.92, 3.86, 1.56)
         })
       }
       const domeZ = north ? 2.52 : 4.04
@@ -1191,12 +1288,8 @@ export function makeBuildings(night: boolean): T.Group {
 
   // Trace the four roof outlines separately. The first has an open light well,
   // the two middle blocks step around the pool and the north end tapers away.
-  const cobalt = '#164ca7',
-    indigo = '#172e5a'
   const base = terraceHeight
   const origin = cottageOrigin
-  const surface = (g: T.BufferGeometry, y: number, tint = lime, finish: Surface = 'plaster') =>
-    piece(g, 0, y, 0, 1, 1, 1, tint, finish)
 
   site(...origin, 0, () => {
     const walk = outline(terrace, origin)

@@ -2,26 +2,33 @@ import { MapLabel } from './Wayfinding'
 import { LocationMarker } from './LocationMarker'
 import {
   forwardRef,
-  lazy,
-  Suspense,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
-import type { MapProps, MapControls } from './FlatMap'
+import type { Point } from './geo'
+import type { Fix } from './walk'
 import { startWorld } from './flight/start'
 import { renderInWorker, supportsRenderWorker } from './flight/thread'
-import { mapButtonName, places } from './places'
+import { mapButtonName, places, type Place } from './places'
 import { mapController } from './flight/controller'
-export type { MapControls } from './FlatMap'
+export type MapControls = ReturnType<typeof mapController>['controls']
+export type MapProps = {
+  paused: boolean
+  night: boolean
+  origin: string
+  fitVersion: number
+  active?: Place
+  track?: Point[]
+  fix?: Fix
+  select: (place: Place) => void
+  onGPS: () => void
+  onUnavailable: () => void
+}
 
-const FlatMap = lazy(() => import('./FlatMap').then(({ FlatMap }) => ({ default: FlatMap })))
-
-type Props = MapProps & { fallback: boolean; onFallback: () => void }
-
-const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
+export const ResortMap = forwardRef<MapControls, MapProps>(function ResortMap(props, ref) {
   const surface = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const controller = useRef<ReturnType<typeof mapController> | null>(null)
@@ -29,25 +36,24 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
   const [worker, setWorker] = useState(supportsRenderWorker)
   const [started, setStarted] = useState(!props.paused)
   const [ready, setReady] = useState('')
-  const [slow, setSlow] = useState(false)
-  const worldKey = (props.night ? 'night' : 'day') + (worker ? '-worker' : webgl ? '-compat' : '')
+  const theme = props.night ? 'night' : 'day'
+  const worldKey = theme + (worker ? '-worker' : webgl ? '-compat' : '')
   const loading = started && ready !== worldKey
-  // Bound the total wait across worker and graphics retries. Keep search
-  // usable and offer the illustrated view on a stalled connection.
-  const fallback = useRef(props.onFallback)
-  fallback.current = props.onFallback
+  // Only count visible time. The renderer can be suspended behind another tab.
   useEffect(() => {
-    if (!loading) {
-      setSlow(false)
-      return
-    }
-    const prompt = window.setTimeout(() => setSlow(true), 4500)
-    const limit = window.setTimeout(() => fallback.current(), 15000)
-    return () => {
-      clearTimeout(prompt)
+    if (!loading || props.paused) return
+    let limit: number | undefined
+    const schedule = () => {
       clearTimeout(limit)
+      if (!document.hidden) limit = window.setTimeout(props.onUnavailable, 15000)
     }
-  }, [loading])
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      clearTimeout(limit)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [loading, props.paused, props.onUnavailable])
   // Direct links to a full-screen sheet do not need the map until it is visible.
   useEffect(() => {
     if (!props.paused) setStarted(true)
@@ -76,7 +82,7 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       setReady('')
       if (worker) setWorker(false)
       else if (!webgl && navigator.gpu && result.dataset.backend !== 'webgl') setWebgl(true)
-      else props.onFallback()
+      else props.onUnavailable()
     }
     // A fresh canvas is required to change GPU backends.
     const start = worker ? renderInWorker : startWorld
@@ -92,11 +98,11 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       request.abort()
       map.setModel()
     }
-  }, [worldKey, started])
+  }, [worldKey, started, props.onUnavailable])
   return (
     <div
       className={'terrain model' + (ready === worldKey ? ' loaded' : ' preparing')}
-      style={started ? undefined : { backgroundImage: 'none' }}
+      style={!started ? { backgroundImage: 'none' } : undefined}
       ref={surface}
       role="region"
       aria-label="3D resort map. Drag to move, pinch to zoom, twist to rotate or slide two fingers up and down to tilt."
@@ -113,11 +119,6 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
         <div className="map-loading glass" role="status">
           <i className="spinner" />
           Loading 3D map
-          {slow && (
-            <button type="button" onClick={props.onFallback}>
-              Use 2D map
-            </button>
-          )}
         </div>
       )}
       <svg className="ground" width="100%" height="100%" aria-hidden>
@@ -151,15 +152,4 @@ const WorldMap = forwardRef<MapControls, Props>(function WorldMap(props, ref) {
       {props.fix && <LocationMarker fix={props.fix} onGPS={props.onGPS} />}
     </div>
   )
-})
-
-export const ResortMap = forwardRef<MapControls, Props>(function ResortMap(props, ref) {
-  // Keep the map usable on phones that cannot create either GPU context.
-  if (props.fallback)
-    return (
-      <Suspense fallback={<div className="terrain model" />}>
-        <FlatMap {...props} ref={ref} />
-      </Suspense>
-    )
-  return <WorldMap {...props} ref={ref} />
 })

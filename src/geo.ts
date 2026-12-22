@@ -1,9 +1,7 @@
 // North-up working grid at zoom 19. NW pixel (369408*256, 225331*256).
-// Artwork registration uses the same landmarks in both layers.
+// GPS fixes, model geometry and outdoor paths use this grid directly.
 export type Point = [number, number]
 export const meterPerPixel = 0.271711
-export const width = 992,
-  height = 1586
 export function grid(lat: number, lon: number): Point {
   const r = (lat * Math.PI) / 180
   return [
@@ -13,90 +11,37 @@ export function grid(lat: number, lon: number): Point {
 }
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 export const landmarks = {
-  gate: [556, 235, 367, 274],
-  parking: [623, 361, 461, 194],
-  lobby: [741, 529, 587, 328],
-  checkin: [675, 487, 497, 312],
-  dining: [782, 483, 636, 284],
-  cafe: [696, 554, 532, 365],
-  roof: [756, 554, 607, 359],
-  hall: [854, 672, 702, 464],
-  lawn: [695, 767, 517, 550],
-  lawnNorth: [675, 604, 502, 417],
-  lawnSouth: [675, 930, 505, 716],
-  lawnWest: [598, 762, 437, 527],
-  lawnEast: [805, 780, 640, 560],
-  gardenEast: [806, 935, 687, 703],
-  cottages: [481, 1067, 275, 834],
-  villasWest: [392, 1094, 172, 846],
-  gardenWest: [469, 975, 293, 724],
-  spa: [607, 1047, 469, 775],
-  pool: [550, 1175, 396, 954],
-  poolDeck: [567, 1120, 402, 877],
-  fountain: [521, 1324, 338, 1117],
-  necklace: [460, 1166, 254, 963],
-  wing: [666, 1230, 559, 1019],
-  northWing: [708, 1048, 587, 806],
-  endWing: [665, 1418, 531, 1231],
-  entryWing: [638, 1094, 497, 861],
-  bend: [405, 1291, 198, 1100],
-  service: [867, 1009, 770, 785],
-} satisfies Record<string, [number, number, number, number]>
+  gate: [556, 235],
+  parking: [623, 361],
+  lobby: [741, 529],
+  checkin: [675, 487],
+  dining: [782, 483],
+  cafe: [696, 554],
+  roof: [756, 554],
+  hall: [854, 672],
+  lawn: [695, 767],
+  lawnNorth: [675, 604],
+  lawnSouth: [675, 930],
+  lawnWest: [598, 762],
+  lawnEast: [805, 780],
+  gardenEast: [806, 935],
+  cottages: [481, 1067],
+  villasWest: [392, 1094],
+  gardenWest: [469, 975],
+  spa: [620, 990],
+  pool: [550, 1175],
+  poolDeck: [567, 1120],
+  fountain: [521, 1324],
+  necklace: [458, 1231],
+  wing: [666, 1230],
+  northWing: [708, 1048],
+  endWing: [668, 1313],
+  entryWing: [624, 1094],
+  bend: [405, 1291],
+  service: [867, 1009],
+} satisfies Record<string, Point>
 export type Landmark = keyof typeof landmarks
-export const position = (id: Landmark): Point => [landmarks[id][0], landmarks[id][1]]
-// Corresponding bends on illustrated paths. Keep path lines on the illustrated
-// walks even where the artist enlarged buildings and flower beds.
-const walkTies = [
-  [615, 275, 432, 242],
-  [705, 316, 529, 181],
-  [716, 386, 561, 229],
-  [684, 460, 514, 272],
-  [631, 500, 469, 328],
-  [625, 565, 458, 391],
-  [700, 604, 550, 427],
-  [750, 665, 576, 474],
-  [776, 730, 579, 526],
-  [816, 780, 646, 570],
-  [807, 850, 658, 638],
-  [766, 891, 615, 692],
-  [696, 938, 539, 724],
-  [619, 905, 458, 686],
-  [609, 825, 454, 602],
-  [575, 726, 415, 490],
-  [593, 648, 425, 431],
-  [602, 944, 446, 704],
-  [577, 1044, 423, 797],
-  [549, 1086, 393, 852],
-  [481, 1131, 302, 905],
-  [413, 1142, 213, 907],
-  [382, 1154, 197, 918],
-  [398, 1186, 214, 964],
-  [395, 1267, 181, 1042],
-  [427, 1341, 231, 1146],
-  [528, 1393, 393, 1212],
-  [565, 1332, 434, 1113],
-  [594, 1251, 452, 1036],
-  [622, 1168, 479, 930],
-  [640, 1094, 502, 859],
-  [666, 1029, 532, 805],
-  [670, 966, 534, 743],
-]
-const ties = [...Object.values(landmarks), ...walkTies]
-const sx = width / 1280,
-  sy = height / 2048
-// Interpolate the local image displacement between ground control points.
-export function project([x, y]: Point): Point {
-  let sum = 0,
-    dx = 0,
-    dy = 0
-  for (const [u, v, a, b] of ties) {
-    const weight = 1 / Math.max(0.00001, ((x - u) ** 2 + (y - v) ** 2) ** 1.5)
-    sum += weight
-    dx += (a - u * sx) * weight
-    dy += (b - v * sy) * weight
-  }
-  return [x * sx + dx / sum, y * sy + dy / sum]
-}
+export const position = (id: Landmark): Point => landmarks[id]
 
 const perimeter: Point[] = [
   [490, 220],
@@ -138,7 +83,8 @@ export const nodes: Record<string, Point> = {
   lawnEntry: [650, 575],
   fork: [692, 599],
   hallTurn: [721, 630],
-  hall: [737, 666],
+  hallBend: [737, 666],
+  hall: [747, 710],
   east: [753, 723],
   eastTurn: [776, 756],
   bend: [805, 792],
@@ -157,33 +103,62 @@ export const nodes: Record<string, Point> = {
   westWalk: [578, 683],
   northWest: [588, 647],
   terraceTurn: [612, 612],
-  gardenWest: [602, 944],
+  cottageEntry: [602, 944],
   cottageBend: [599, 982],
   cottageTurn: [590, 1017],
   cottage: [577, 1044],
   terraceSteps: [589, 1052],
   terraceFoot: [615, 1060],
-  spa: [549, 1086],
+  spa: [620, 1044],
+  cottageSouth: [549, 1086],
   deck: [481, 1131],
   car: [413, 1142],
-  path: [382, 1154],
-  necklace: [398, 1186],
+  path: [379, 1155],
+  lowerLanding: [388, 1181],
+  // Amangiri Bagh is behind the cottages. The rear lane wraps around
+  // their western end, beyond the steps down from the cottage terrace.
+  laneFoot: [376, 1186],
+  laneStart: [365, 1158],
+  laneBend: [325, 1138],
+  laneWest: [296, 1106],
+  laneTurn: [306, 1083],
+  laneRear: [340, 1062],
+  laneEast: [373, 1046],
+  gardenWest: [425, 1036],
+  necklace: [397, 1221],
   westPool: [395, 1267],
-  southBend: [427, 1341],
-  end: [528, 1393],
-  fountain: [565, 1332],
+  // Take the outer path around the sand pit, amphitheatre and gazebo.
+  playArea: [402, 1318],
+  southBend: [413, 1341],
+  southTurn: [429, 1360],
+  southWalk: [452, 1376],
+  seating: [490, 1393],
+  outerWalk: [545, 1412],
+  end: [600, 1422],
+  gardenEntry: [598, 1401],
+  gardenWalk: [584, 1365],
+  fountain: [577, 1332],
+  blockB: [576, 1306],
   fountainTurn: [594, 1251],
   pool: [622, 1168],
-  rooms: [640, 1094],
+  // Stay on the pool side of the circular water features at both wings.
+  rooms: [624, 1094],
+  roomTurn: [627, 1077],
+  roomApproach: [649, 1061],
   arch: [666, 1029],
   steps: [670, 966],
 }
 const walks = [
   'gate drive turn parking reception west terrace lawnEntry',
-  'lawnEntry fork hallTurn hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
+  'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
   'lawn palmTurn palm palmWalk westTurn westBend westWalk northWest terraceTurn lawnEntry',
-  'lawn gardenWest cottageBend cottageTurn cottage spa deck car path necklace westPool southBend end fountain fountainTurn pool rooms arch steps south',
-  'cottage terraceSteps terraceFoot rooms',
+  'lawn cottageEntry cottageBend cottageTurn cottage cottageSouth deck car path lowerLanding',
+  'lowerLanding laneFoot laneStart laneBend laneWest laneTurn laneRear laneEast gardenWest',
+  'lowerLanding necklace westPool playArea southBend southTurn southWalk seating outerWalk end',
+  'end gardenEntry gardenWalk fountain blockB fountainTurn pool',
+  'pool rooms roomTurn roomApproach arch steps south',
+  'cottage terraceSteps terraceFoot roomTurn',
+  'terraceFoot spa',
 ]
 const edges = walks.flatMap((walk) => {
   const keys = walk.split(' ')

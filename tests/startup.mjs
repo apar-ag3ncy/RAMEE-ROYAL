@@ -115,7 +115,7 @@ try {
         paths.filter((path) => path.includes('/first-')),
         ['/flight/first-' + theme + '.webp'],
       )
-      assert.ok(!paths.some((path) => /FlatMap-|royal-(day|night)|places\//.test(path)))
+      assert.ok(!paths.some((path) => /overhead-(day|night)|places\//.test(path)))
       assert.ok(!paths.some((path) => /\/(Service|Admin)-|\/api\/service/.test(path)))
       for (const art of ['neem', 'scrub', 'aravalli-sky']) {
         assert.equal(paths.filter((path) => path === '/flight/' + art + '.webp').length, 1)

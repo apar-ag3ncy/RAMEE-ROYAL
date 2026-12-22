@@ -32,7 +32,8 @@ try {
     assert.ok(saved.includes('/' + icon), icon)
   assert.ok(saved.some((key) => /^\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(key)))
   assert.ok(saved.some((key) => /^\/assets\/inter-latin-[\w-]+\.woff2$/.test(key)))
-  assert.ok(saved.includes('/flight/royal-day.webp') && saved.includes('/flight/royal-night.webp'))
+  for (const theme of ['day', 'night']) assert.ok(saved.includes('/flight/first-' + theme + '.webp'))
+  assert.ok(!saved.some((key) => /^\/flight\/(royal|overhead)-/.test(key)))
   for (const name of ['aravalli-sky', 'scrub', 'neem']) {
     assert.ok(saved.includes('/flight/' + name + '-small.webp'))
     assert.ok(saved.includes('/flight/' + name + '.webp'))

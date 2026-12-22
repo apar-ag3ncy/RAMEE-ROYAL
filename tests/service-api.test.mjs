@@ -26,25 +26,25 @@ const tea = {
 }
 const staples = [
   ['kurkure', 'Kurkure', 'Snacks'],
-  ['dairymilk', 'Dairy Milk', 'Snacks'],
   ['bhujia', 'Bhujia', 'Snacks'],
-  ['aampanna', 'Aam Panna', 'Drinks'],
   ['goodday', 'Good Day', 'Snacks'],
-  ['coffee', 'Coffee', 'Drinks'],
   ['tictac', 'Tic Tac', 'Snacks'],
+  ['aampanna', 'Aam Panna', 'Drinks'],
+  ['coffee', 'Coffee', 'Drinks'],
+  ['water', 'Drinking Water', 'Drinks'],
+  ['dairymilk', 'Dairy Milk', 'Chocolates'],
   ['wipes', 'Wet Wipes', 'Essentials'],
   ['lipbalm', 'Lip Balm', 'Essentials'],
   ['bandaid', 'Band-Aid', 'Essentials'],
   ['crocin', 'Crocin', 'Essentials'],
   ['ors', 'ORS', 'Essentials'],
-  ['water', 'Drinking water', 'Drinks'],
-  ['dental', 'Dental kit', 'Essentials'],
-  ['pads', 'Sanitary pads', 'Essentials'],
-  ['hairties', 'Hair ties', 'Essentials'],
-  ['pins', 'Safety pins', 'Essentials'],
-  ['tape', 'Fashion tape', 'Essentials'],
-  ['sewing', 'Sewing kit', 'Essentials'],
-  ['cable', 'Charging cable', 'Essentials'],
+  ['dental', 'Dental Kit', 'Essentials'],
+  ['pads', 'Sanitary Pads', 'Essentials'],
+  ['hairties', 'Hair Ties', 'Essentials'],
+  ['pins', 'Safety Pins', 'Essentials'],
+  ['tape', 'Fashion Tape', 'Essentials'],
+  ['sewing', 'Sewing Kit', 'Essentials'],
+  ['cable', 'Charging Cable', 'Essentials'],
   ['powerbank', 'Powerbank', 'Essentials'],
 ]
 
@@ -689,13 +689,14 @@ test('rejects invalid quantities, unassigned rooms, unavailable items and stale 
 })
 
 test('each approved item is free, editable, and seeded just once across restarts', async (t) => {
-  const { db, adminSecret, guest, staff } = await setup(t)
+  const { db, adminSecret, guest, staff, product } = await setup(t)
   const products = (await guest.send()).products
+  const seeded = products.filter((p) => p.id !== product.id)
   assert.deepEqual(
-    products.slice(0, -1).map(({ id, name, category }) => [id, name, category]),
+    seeded.map(({ id, name, category }) => [id, name, category]),
     staples,
   )
-  for (const p of products.slice(0, -1)) {
+  for (const p of seeded) {
     assert.equal(p.id, p.photo)
     assert.equal(p.available, true)
     assert.equal(p.price, 0)
@@ -774,6 +775,58 @@ test('Mart updates only the old labels once and keeps stock, edits, and order hi
   assert.equal((await guest.send()).products.find((p) => p.id === 'powerbank').name, 'Power bank')
 })
 
+test('Mart cleans up old names and hides only the duplicate water listing once', async (t) => {
+  const { db, adminSecret, guest, staff, order } = await setup(t)
+  await db.batch([
+    "DELETE FROM serviceMigrations WHERE name='mart-v5'",
+    "UPDATE products SET name='Drinking water' WHERE id='water'",
+    "UPDATE products SET name='Travel Dental Kit' WHERE id='dental'",
+    "INSERT INTO products VALUES ('extra','water','bisleri','Drinks','water',0,1)",
+  ])
+  const items = [{ id: 'extra', name: 'water', quantity: 1, price: 0 }]
+  await guest.send({ ...order, items })
+  const restart = () => request(createService({ db, adminSecret }), undefined, { cookie: guest.cookie })
+  const { products } = (await restart()).body
+  assert.deepEqual(products.filter((p) => p.photo === 'water').map((p) => p.name), ['Drinking Water'])
+  assert.equal(products.find((p) => p.id === 'dental').name, 'Travel Dental Kit')
+  const admin = await staff.send()
+  assert.deepEqual(admin.orders[0].items, items)
+  const extra = admin.products.find((p) => p.id === 'extra')
+  assert.equal(extra.available, false)
+  await staff.send({ action: 'saveProduct', product: { ...extra, name: 'water', available: true } })
+  assert.ok((await restart()).body.products.some((p) => p.id === 'extra'))
+})
+
+test('the Mart upgrade retires Food and moves existing chocolate bars only once', async (t) => {
+  const { db, guest, staff, adminSecret, order } = await setup(t)
+  const items = [{ id: 'breakfast', name: 'South Indian Breakfast', price: 0, quantity: 1 }]
+  await db.batch([
+    "DELETE FROM serviceMigrations WHERE name='mart-v6'",
+    "UPDATE products SET category='Snacks' WHERE id='dairymilk'",
+    "INSERT INTO products VALUES ('bar','Snickers','1 bar','Snacks','none',0,1)",
+    "INSERT INTO products VALUES ('hidden','Kit Kat','1 bar','Snacks','none',0,0)",
+    "INSERT INTO products VALUES ('breakfast','South Indian Breakfast','','Food','breakfast',0,1)",
+    "INSERT INTO martCategories VALUES (5,'Food')",
+  ])
+  const placed = await guest.send({ ...order, items })
+  await db.execute('DROP TABLE martCategories')
+  const restart = () => request(createService({ db, adminSecret }), undefined, { cookie: guest.cookie })
+  const menu = (await restart()).body
+  assert.deepEqual([...new Set(menu.products.map((p) => p.category))],
+    ['Snacks', 'Drinks', 'Chocolates', 'Essentials'])
+  assert.deepEqual(menu.products.filter((p) => p.category === 'Chocolates').map((p) => p.name),
+    ['Dairy Milk', 'Snickers'])
+  const admin = await staff.send()
+  assert.ok(!admin.products.some((p) => p.id === 'breakfast'))
+  assert.equal(admin.products.find((p) => p.id === 'hidden').category, 'Chocolates')
+  assert.deepEqual(menu.orders[0].items, items)
+  assert.equal((await guest.send({ ...order, items })).orderId, placed.orderId)
+  await guest.send({ ...order, items, key: randomUUID() }, 409)
+  const bar = admin.products.find((p) => p.id === 'bar')
+  await staff.send({ action: 'saveProduct', product: { ...bar, category: 'Snacks' } })
+  assert.equal((await restart()).body.products.find((p) => p.id === 'bar').category, 'Snacks')
+})
+
 test('existing menus become free on startup without changing historical receipts', async (t) => {
   const { db, handler, adminSecret, guest, staff, order, id, product } = await setup(t)
   const { orderId } = await guest.send(order)
@@ -796,8 +849,8 @@ test('existing menus become free on startup without changing historical receipts
   assert.equal(migrated.status, 200)
   assert.notEqual(migrated.etag, before.etag)
   assert.deepEqual(
-    migrated.body.products.map((p) => p.id),
-    [...staples.map(([key]) => key).filter((key) => key !== 'coffee'), product.id],
+    migrated.body.products.filter((p) => p.id !== product.id).map((p) => p.id),
+    staples.map(([key]) => key).filter((key) => key !== 'coffee'),
   )
   assert.equal((await db.execute('SELECT MAX(price) AS price FROM products')).rows[0].price, 0)
   const admin = await staff.send()
@@ -1332,7 +1385,7 @@ test('public MJ Mart serves the live, orderable menu and hours without account d
   }
   const initial = await read()
   assert.deepEqual(initial, { products: (await guest.send()).products, settings: {} })
-  assert.deepEqual(initial.products.at(-1), product)
+  assert.deepEqual(initial.products.filter((p) => p.category === 'Drinks').at(-1), product)
   assert.equal((await request(catalog, order)).status, 405)
   assert.equal((await request(handler, order)).status, 401)
   assert.equal((await request(catalog, order, { cookie: guest.cookie })).status, 405)
