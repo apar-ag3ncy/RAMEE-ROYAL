@@ -106,7 +106,7 @@ add(
   'cottages',
   'cottage',
   'Hillside cottages',
-  'A curved row of private cottages above the pool. Follow the room number on your key for your individual entrance.',
+  'The curved row above the pool includes cottages 1101–1112 and 1114–1127. Suite 1111 is at the far end by the bend.',
   0,
 )
 add(
@@ -117,8 +117,30 @@ add(
   'wing',
   'rooms',
   'Guest wings',
-  'Room blocks A and B face the pool. The route leads to the first circular pond by Block A. Continue along the pool deck for Block B.',
+  'Both guest wings face the pool. This route reaches the pond nearest the spa. Search the resort by room number to find your entrance.',
   0,
+)
+add(
+  'blockA',
+  'Room Block A',
+  'Stay',
+  landmarkIcons.rooms,
+  'northWing',
+  'blockAEntry',
+  'First pond · Spa end',
+  'Enter by the pond nearest the spa. Rooms 101–112 are on the ground floor, 201–212 on the first and 301–312 on the second.',
+  1,
+)
+add(
+  'blockB',
+  'Room Block B',
+  'Stay',
+  landmarkIcons.rooms,
+  'endWing',
+  'blockBEntry',
+  'Second pond · Santorini Garden',
+  'Enter opposite Santorini Garden. Rooms 114–131 are on the first floor, 214–231 on the second and 314–331 on the third. Suites 2222 and 3333 are in this block.',
+  1,
 )
 add(
   'spa',
@@ -220,10 +242,10 @@ add(
   'Emerald Hall',
   'Halls',
   Confetti,
-  'endWing',
-  'blockB',
-  'Room Block B',
-  'Follow the pool deck towards Santorini Garden. Enter Room Block B by the second circular pond and follow signs for Emerald Hall.',
+  'emeraldHall',
+  'blockBEntry',
+  'Room Block B · Ground floor',
+  'Enter by the pond opposite Santorini Garden. Follow the ground floor towards the far end of Block B for Emerald Hall.',
 )
 add(
   'pearl',
@@ -278,24 +300,54 @@ add(
   'Follow the path below the cottage terrace. Necklace Garden wraps around the pool towards Santorini Garden.',
 )
 add(
+  'kids',
+  'Kids Play Area',
+  'Leisure',
+  GameController,
+  'kids',
+  'kids',
+  'Outside the lobby',
+  'Follow the drive around reception towards Aravali Lawn. The play area is on the grass beside the lobby terrace.',
+)
+add(
+  'amphitheatre',
+  'Amphitheatre',
+  'Leisure',
+  MusicNotes,
+  'amphitheatre',
+  'amphitheatre',
+  'Santorini Garden',
+  'The curved tiers face the fountain. Follow the outer garden path past the sand pit to reach the seating.',
+)
+add(
+  'sandPit',
+  'Sand Pit & Slides',
+  'Leisure',
+  landmarkIcons.garden,
+  'sandPit',
+  'sandPit',
+  'Necklace Garden',
+  'Look for the slides along the outer path between the Necklace Garden gazebo and the amphitheatre.',
+)
+add(
   'fitness',
   'Fitness Centre',
   'Leisure',
   Barbell,
-  'endWing',
-  'blockB',
-  'Room Block B',
-  'Enter Room Block B opposite Santorini Garden. The gym is near the games area.',
+  'recreation',
+  'blockBEntry',
+  'Room Block B · Ground floor',
+  'Enter opposite Santorini Garden. The gym is beside the games area on the ground floor, towards Block A.',
 )
 add(
   'games',
   'Fun Zone',
   'Leisure',
   GameController,
-  'endWing',
-  'blockB',
-  'Room Block B',
-  'Enter Room Block B opposite Santorini Garden. Look for the indoor play and games area near the gym.',
+  'recreation',
+  'blockBEntry',
+  'Room Block B · Ground floor',
+  'Enter opposite Santorini Garden. The indoor kids’ play and games area is beside the gym on the ground floor, towards Block A.',
 )
 add(
   'support',

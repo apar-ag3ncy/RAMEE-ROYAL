@@ -170,6 +170,42 @@ test('Mart category changes persist, including hidden products and empty categor
   assert.ok((await catalog()).products.every((p) => p.category === 'Snacks'))
 })
 
+test('category edits move and rename all items together and reject stale or invalid edits', async (t) => {
+  const { owner, guest, client, teamSecrets, catalog, restart } = await fixture(t)
+  const mart = client()
+  const initial = await mart({ action: 'login', staff: true, code: teamSecrets.mart })
+  const coffee = find(initial, 'coffee')
+  await owner({ action: 'saveProduct', product: { ...coffee, available: false } })
+  const update = {
+    action: 'updateCategory', name: 'Drinks', nextName: '  Cool   Drinks ',
+    position: 1, previous: initial.categories,
+  }
+  for (const nextName of ['', 'Food', 'All Items', 'x'.repeat(33)])
+    await mart({ ...update, nextName }, 400)
+  for (const position of [0, 1.2, 5, '2']) await mart({ ...update, position }, 400)
+  await mart({ ...update, nextName: ' snacks ' }, 409)
+  await mart({ ...update, previous: undefined }, 409)
+  const current = await mart(update)
+  assert.deepEqual(current.categories, ['Cool Drinks', 'Snacks', 'Chocolates', 'Essentials'])
+  assert.deepEqual(find(current, 'coffee'), { ...coffee, category: 'Cool Drinks', available: false })
+  assert.equal(find(current, 'water').category, 'Cool Drinks')
+  assert.equal(current.products.length, initial.products.length)
+  restart()
+  assert.deepEqual((await owner()).categories, current.categories)
+  assert.equal((await catalog()).products[0].category, 'Cool Drinks')
+  assert.equal(find(await guest(), 'coffee'), undefined)
+  await owner({ ...update, name: 'Snacks', nextName: 'Treats' }, 409)
+  // The restored default slot now belongs to Snacks.
+  const added = await owner({ action: 'addCategory', name: 'Drinks' })
+  assert.deepEqual(added.categories, [...current.categories, 'Drinks'])
+  await owner({ action: 'removeCategory', name: 'Chocolates', moveTo: 'Snacks' })
+  const moved = await owner({
+    ...update, name: 'Cool Drinks', position: 4, previous: (await owner()).categories,
+  })
+  assert.deepEqual(moved.categories, ['Snacks', 'Essentials', 'Drinks', 'Cool Drinks'])
+  assert.equal((await guest()).products.at(-1).category, 'Cool Drinks')
+})
+
 test('catalog changes require Mart access and valid JPEGs', async (t) => {
   const { owner, guest, client, teamSecrets, catalog } = await fixture(t)
   const planner = client()
@@ -179,6 +215,7 @@ test('catalog changes require Mart access and valid JPEGs', async (t) => {
   for (const command of [
     upload, remove(product),
     { action: 'addCategory', name: 'Gifts' },
+    { action: 'updateCategory', name: 'Drinks', nextName: 'Juices', position: 1 },
     { action: 'removeCategory', name: 'Drinks', moveTo: 'Snacks' },
   ]) {
     await client()(command, 401)

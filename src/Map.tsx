@@ -143,7 +143,7 @@ export const ResortMap = forwardRef<MapControls, MapProps>(function ResortMap(pr
         <button
           key={p.id}
           aria-label={mapButtonName(p)}
-          className={'pin' + (props.active === p ? ' focus-pin' : '')}
+          className={'pin' + (props.active?.id === p.id ? ' focus-pin' : '')}
           onClick={() => props.select(p)}
         >
           <MapLabel place={p} />

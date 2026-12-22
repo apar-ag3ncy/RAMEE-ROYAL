@@ -50,6 +50,8 @@ Vercel Queues invokes `api/deliver.mjs` in production. The worker checks the sch
 
 ## Personal reminders
 
+Tap the bell on an upcoming event card to set or remove a reminder. The bell above the schedule opens **My reminders**. Guests can also open a timed event or meal and choose **Remind me** or download a calendar entry.
+
 Six invitations give confirmed start times. On 15 February, Fiesta de Haldi starts at 10:30 AM and Aaina-e-Ishq at 7:00 PM. On 16 February, Mahima Ki Baraat starts at 9:00 AM, Jay Ki Baraat at 2:30 PM, The Ever After at 3:30 PM and Denim After Dark at 11:30 PM. Bas Ab So Jao follows the after-party without a fixed time.
 
 Reminders use Indian Standard Time, regardless of the guest’s phone time zone. Guests’ selections stay in their own browsers. If storage is unavailable, selections last for the current visit.

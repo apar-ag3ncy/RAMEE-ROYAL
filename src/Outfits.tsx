@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CaretRight, Hanger, line } from './icons'
-import type { ResortEvent } from './events'
+import { eventTime, type ResortEvent } from './events'
 import './outfits.css'
 
 const invitations = [
@@ -20,11 +20,15 @@ export type Look = Invitation | 'linen'
 export const palettes: Partial<Record<Look, Record<string, string>>> = {
   haldi: { Marigold: '#ffb522', Coral: '#ed6444', Fuchsia: '#ca2761' },
   sangeet: { Sapphire: '#183664', Silver: '#bdc8dc', Midnight: '#161c35' },
+  'mahima-baraat': { Saffron: '#ff962e', Fuchsia: '#e42c71', Marigold: '#ffcf47' },
+  'jay-baraat': { Sky: '#a4cceb', Peach: '#ffab83', Gold: '#f0bf56' },
   pheras: { Rose: '#cb707d', Champagne: '#e4c38d', Emerald: '#126358' },
+  'after-party': { Denim: '#486fc3', White: '#fff', Silver: '#becde6' },
+  'after-after-party': { Lavender: '#c3a6ec', Blush: '#ffd2dc', Blue: '#4582be' },
   linen: { Sky: '#96b4d6', Ivory: '#f6eddb', Sage: '#9aa992' },
 }
 
-type EventCard = { word?: string; look?: Look; procession?: string; cover?: string }
+type EventCard = { word?: string; look?: Look; cover?: string }
 const eventCards: Record<string, EventCard> = {
   haldi: { word: 'Haldi' },
   'mexican-lunch': { look: 'haldi' },
@@ -32,15 +36,15 @@ const eventCards: Record<string, EventCard> = {
   sangeet: { word: 'Sangeet' },
   dinner: { look: 'sangeet' },
   breakfast: { look: 'linen' },
-  'mahima-baraat': { word: 'Baraat', procession: 'Mahima' },
-  'jay-baraat': { word: 'Baraat', procession: 'Jay' },
+  'mahima-baraat': { word: 'Baraat' },
+  'jay-baraat': { word: 'Baraat' },
   lunch: { look: 'pheras' },
   welcome: { look: 'pheras' },
   varmala: { look: 'pheras' },
   pheras: { word: 'Pheras' },
   'wedding-dinner': { look: 'pheras' },
-  'after-party': { word: 'Bling' },
-  'after-after-party': { word: 'Pyjamas' },
+  'after-party': { word: 'After-party' },
+  'after-after-party': { word: 'Nightwear' },
   checkout: { word: 'Checkout', look: 'linen', cover: '/itinerary/checkout.webp' },
   'farewell-breakfast': { look: 'linen' },
 }
@@ -98,7 +102,7 @@ export function Outfits({
           {
             id,
             title: event.title,
-            when: event.date.slice(-2) + ' Feb · ' + event.timeLabel,
+            when: event.date.slice(-2) + ' Feb · ' + eventTime(event),
             tip: event.dressCode,
             thumb: '/wardrobe/' + id + '-thumb.webp',
             updated: event.invitationChanged,

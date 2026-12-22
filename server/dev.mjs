@@ -37,9 +37,9 @@ const fixtures = [
     args: [id, phone, JSON.stringify(profile)],
   })),
   ...[
-    ['chai', 'Masala Chai', 'Cardamom & ginger · 1 cup', 'Drinks'],
+    ['chai', 'Masala Chai', 'Chai before the dance floor.', 'Drinks'],
     ['water', 'Drinking Water', 'Sealed bottle · 1 litre', 'Drinks'],
-    ['towels', 'Fresh Towels', 'Set of 2 bath towels', 'Essentials'],
+    ['towels', 'Fresh Towels', 'A fresh start.', 'Essentials'],
     ['dental', 'Dental Kit', 'Toothbrush & toothpaste', 'Essentials'],
   ].map(([photo, name, description, category]) => ({
     sql: `INSERT OR IGNORE INTO products(id,name,description,category,photo,price,available)

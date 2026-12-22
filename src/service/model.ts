@@ -115,6 +115,7 @@ export type Command =
     }
   | { action: 'deleteProduct'; id: string; previous: Product }
   | { action: 'addCategory'; name: string }
+  | { action: 'updateCategory'; name: string; nextName: string; position: number; previous: string[] }
   | { action: 'removeCategory'; name: string; moveTo?: string }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }

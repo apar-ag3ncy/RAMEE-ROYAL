@@ -162,18 +162,25 @@ test('the first free order and later menu edits survive a cold start of the encr
   const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
   assert.equal(items.length, 21)
   assert.ok(items.some((item) => item.name === 'Crocin'))
-  const { orderId } = await guest(first, {
-    action: 'order',
-    key: randomUUID(),
-    room: '101',
-    destination: 'room',
-    note: '',
-    items,
-  })
+  const receipts = new Map()
+  for (let i = 0; i < items.length; i += 8) {
+    const batch = items.slice(i, i + 8)
+    const { orderId } = await guest(first, {
+      action: 'order',
+      key: randomUUID(),
+      room: '101',
+      destination: 'room',
+      note: '',
+      items: batch,
+    })
+    receipts.set(orderId, batch)
+  }
   const after = await staff(instance())
-  assert.equal(after.orders[0].id, orderId)
-  assert.deepEqual(after.orders[0].items, items)
-  assert.equal(after.orders[0].total, 0)
+  assert.equal(after.orders.length, 3)
+  for (const receipt of after.orders) {
+    assert.deepEqual(receipt.items, receipts.get(receipt.id))
+    assert.equal(receipt.total, 0)
+  }
   const hidden = { ...products[0], name: 'Alternate snack', available: false }
   await staff(first, { action: 'saveProduct', product: hidden })
   const { writes } = store

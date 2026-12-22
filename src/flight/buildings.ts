@@ -1078,13 +1078,16 @@ export function makeBuildings(night: boolean): T.Group {
     roofUnit(0.75, 5.49, -1.6)
     roofUnit(6.56, 5.49, -6.85)
   })
-  // Five bays flank each pool-facing stair. The stone fins kink at the middle balcony.
+  // The stone fins kink at the middle balcony.
   const fin = new T.BoxGeometry(1, 1, 1, 1, 2, 1)
   const profile = fin.attributes.position
   for (let i = 0; i < profile.count; i++) {
     if (profile.getY(i) === 0) profile.setX(i, profile.getX(i) - 0.7)
   }
   fin.computeVertexNormals()
+  // The rails hide both caps of each baluster. Share the corner vertices
+  // to keep the metal mesh within the 16-bit index budget at four floors.
+  const baluster = new T.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1, true, PI / 4)
   // Each pair of balconies shares a continuous wave, low at the stone fins.
   const wave = (x: number) => 0.11 * sin(PI * x)
   const handrails = [-1, 1].map((sign) => {
@@ -1099,83 +1102,107 @@ export function makeBuildings(night: boolean): T.Group {
     const heading = Math.atan2(z1 - z2, x2 - x1)
     site((x1 + x2) / 2, (z1 + z2) / 2, heading, () => {
       const stairEdge = 3.76
+      // Six rooms either side of each stair, on three guest floors. In B
+      // these start one floor up, above the recreation rooms and Emerald Hall.
+      const bays = 6
+      const storey = 3.64
+      const guestBase = north ? 0 : storey
+      const levels = north ? 3 : 4
+      const rooftop = 12.1 + guestBase
       // Each return ends against the flank of a turret. The shared centre turret
       // sits on the joint, while the outer two are inset from the end walls.
       const jointSide = north ? 1 : -1
       const bayWidth = (side: number) =>
-        (length / 2 - stairEdge - (side === jointSide ? 1.53 : 2.83)) / 5
-      box(0, 5.74, -0.77, length, 11.76, 11.74)
-      box(0, 5.74, 5.09, length, 11.76, 0.34, '#ded3bf')
-      box(0, 11.69, 0, length + 0.28, 0.31, 14.14)
-      box(0, 11.94, 0, length + 0.42, 0.21, 14.27)
-      rim(0, 12.02, 0, length, 13.9, 0.4)
-      box(0, 12.46, 6.95, length, 0.14, 0.26, '#21437a')
+        (length / 2 - stairEdge - (side === jointSide ? 1.53 : 2.83)) / bays
+      box(0, 5.74 + guestBase / 2, -0.77, length, 11.76 + guestBase, 11.74)
+      box(0, 5.74 + guestBase / 2, 5.09, length, 11.76 + guestBase, 0.34, '#ded3bf')
+      box(0, rooftop - 0.41, 0, length + 0.28, 0.31, 14.14)
+      box(0, rooftop - 0.16, 0, length + 0.42, 0.21, 14.27)
+      rim(0, rooftop - 0.08, 0, length, 13.9, 0.4)
+      box(0, rooftop + 0.36, 6.95, length, 0.14, 0.26, '#21437a')
       const teeth = Math.round(length / 0.58)
       for (let i = 0; i < teeth; i++) {
         const x = length * ((i + 0.5) / teeth - 0.5)
         if (Math.abs(x) > 3.85 && Math.abs(x) < length / 2 - 2.71)
-          box(x, 12.33, 7.065, 0.13, 0.22, 0.079, '#21437a', 'metal')
+          box(x, rooftop + 0.23, 7.065, 0.13, 0.22, 0.079, '#21437a', 'metal')
       }
-      box(0, 12.04, 0, length - 0.17, 0.08, 13.44, lime, 'roof')
-      parapetShadow(0, 12.1, 0, length - 0.19, 13.43)
+      box(0, rooftop - 0.06, 0, length - 0.17, 0.08, 13.44, lime, 'roof')
+      parapetShadow(0, rooftop, 0, length - 0.19, 13.43)
       // Separate transverse solar banks leave the dome and skylight clear.
       frame(0, 0, PI / 2, () => {
         for (const side of [-1, 1]) {
-          panels(-1.18, 12.1, side * 16.56, 10.2, 12.56, 2)
-          panels(-2.71, 12.1, side * 7.19, 7.21, 5.94, 1)
-          panels(-2.11, 12.1, side * 25.76, 8.4, 5.53, 1)
+          panels(-1.18, rooftop, side * 16.56, 10.2, 12.56, 2)
+          panels(-2.71, rooftop, side * 7.19, 7.21, 5.94, 1)
+          panels(-2.11, rooftop, side * 25.76, 8.4, 5.53, 1)
         }
-        box(3.13, 12.48, 0, 5.16, 0.82, 5.4, lime)
-        box(3.13, 12.94, 0, 4.79, 0.12, 4.98, '#89aabc', 'metal')
-        for (let i = -2; i <= 2; i++) box(3.13, 13.04, i, 4.83, 0.089, 0.067, skyTrim)
+        box(3.13, rooftop + 0.38, 0, 5.16, 0.82, 5.4, lime)
+        box(3.13, rooftop + 0.84, 0, 4.79, 0.12, 4.98, '#89aabc', 'metal')
+        for (let i = -2; i <= 2; i++) box(3.13, rooftop + 0.94, i, 4.83, 0.089, 0.067, skyTrim)
       })
       for (const side of [-1, 1]) {
         shadow((side * length) / 4, 0, length * 0.77, 25)
-        for (const bay of [1, 3])
+        for (let bay = 1; bay < bays; bay += 2)
           piece(
             fin,
             side * (stairEdge + bayWidth(side) * bay),
-            5.89,
+            5.89 + guestBase / 2,
             7.21,
             0.87,
-            11.23,
+            11.23 + guestBase,
             0.91,
             '#a48b70',
             'stone',
             0.3,
-            3,
+            levels,
           )
-        // One shared turret at the joint. The adjoining end walls are internal.
+        // The taller wing carries the shared turret where the wings meet.
         const joint = side === jointSide
-        if (joint && !north) continue
+        if (joint && north) continue
         const end = side * (length * 0.5 - (joint ? 0 : 1.3))
-        cyl(end, 6.25, 6.3, 1.66, 12.66, lime, 20)
-        dome(end, 12.58, 6.3, 1.43)
+        cyl(end, 6.25 + guestBase / 2, 6.3, 1.66, 12.66 + guestBase, lime, 20)
+        dome(end, rooftop + 0.48, 6.3, 1.43)
         if (joint) continue
         frame(side * length * 0.5, 0, (side * PI) / 2, () => {
           for (const i of [-3, 0, 3]) {
-            box(i, 5.99, 0.03, 0.24, 11.4, 0.28, cream)
-            for (let k = 0; k < 3; k++) {
-              box(i + 1.26, 2.19 + 3.64 * k, 0.12, 1.22, 2.04, 0.19, cream)
-              glass(i + 1.26, 2.21 + 3.64 * k, 0.25, 1.05, 1.86)
+            box(i, 5.99 + guestBase / 2, 0.03, 0.24, 11.4 + guestBase, 0.28, cream)
+            for (let k = 0; k < levels; k++) {
+              box(i + 1.26, 2.19 + storey * k, 0.12, 1.22, 2.04, 0.19, cream)
+              glass(i + 1.26, 2.21 + storey * k, 0.25, 1.05, 1.86)
             }
           }
         })
       }
-      for (let k = 0; k < 3; k++) {
-        const floor = 0.42 + 3.64 * k
+      for (let k = 0; k < levels; k++) {
+        const floor = 0.42 + storey * k
         for (const side of [-1, 1]) {
           const step = bayWidth(side)
-          const span = 5 * step + 0.32
+          const span = bays * step + 0.32
           const centre = side * (stairEdge - 0.16 + span / 2)
+          if (!north && k === 0) {
+            // A continuous shaded arcade below Block B. The gym and games
+            // zone face the pool, with arched hall windows at the garden end.
+            box(centre, 0.07, 6.62, span, 0.14, 2.8, cream, 'paving')
+            contact(centre, 0.15, 5.26, span, 1.62)
+            for (let j = 0; j < bays; j++)
+              frame(side * (stairEdge + step * (j + 0.5)), 0, 0, () => {
+                box(-side * step * 0.5, 1.94, 6.9, 0.46, 3.76, 0.58, lime)
+                if (side === jointSide) {
+                  glass(0, 1.71, 5.3, step - 0.44, 3.02)
+                  wall(0, 1.71, 5.34, 0.084, 3.02, skyTrim, 'metal')
+                  wall(0, 2.62, 5.34, step - 0.44, 0.075, skyTrim, 'metal')
+                } else archedGlass(0.17, 5.3, step - 1.06, 3.17)
+                lamp(0, 3.5, 5.4, 2.4)
+              })
+            continue
+          }
           contact(centre, floor + 0.24, 5.25, span, 0.93)
           if (k === 0) contact(centre, 0.043, 7.84, span, 1.59)
           box(centre, floor - 0.08, 6.06, span, 0.51, 2.24, cream)
           box(centre, floor - 0.12, 6.95, span, 0.76, 0.52, lime)
           box(centre, floor + 0.19, 6.18, span, 0.08, 1.33, '#e1d9cc', 'paving')
           // White lintels and the deep roof fascia follow the row above each balcony.
-          if (k === 2) box(centre, 11.38, 6.1, span, 0.77, 2.07, lime)
-          for (let j = 0; j < 5; j++)
+          if (k === levels - 1) box(centre, rooftop - 0.72, 6.1, span, 0.77, 2.07, lime)
+          for (let j = 0; j < bays; j++)
             frame(side * (stairEdge + step * (j + 0.5)), 0, 0, () => {
               box(-side * step * 0.5, floor + 1.85, 6.04, 0.34, 3.42, 2.16, lime)
               glass(0, floor + 1.57, 5.29, step - 1.19, 2.62, true)
@@ -1193,7 +1220,7 @@ export function makeBuildings(night: boolean): T.Group {
                 const open = 1.18
                 box(0, 0.32, 7.34, step, 0.65, 1.05, cream, 'paving')
                 box(-side * step * 0.5, 0.82, 7.47, 0.27, 1.67, 1.26, lime)
-                if (j === 4) box(side * step * 0.5, 0.82, 7.47, 0.27, 1.67, 1.26, lime)
+                if (j === bays - 1) box(side * step * 0.5, 0.82, 7.47, 0.27, 1.67, 1.26, lime)
                 for (const sign of [-1, 1]) {
                   const x = sign * (step + open) * 0.25
                   box(x, 0.73, 7.86, (step - open) / 2, 1.49, 0.26, lime)
@@ -1210,10 +1237,10 @@ export function makeBuildings(night: boolean): T.Group {
                 box(0, floor + 0.33, 7.03, step, 0.062, 0.08, skyTrim, 'metal')
                 for (const y of [1.05, 1.23])
                   piece(section, 0, floor + y, 7.03, step, 1, 1, skyTrim, 'metal')
-                for (let bar = -6; bar <= 6; bar++) {
-                  const x = bar / 14
+                for (let bar = -5; bar <= 5; bar++) {
+                  const x = bar / 12
                   const h = 1 + sign * wave(x)
-                  box(x * step, floor + 0.23 + h / 2, 7.03, 0.045, h, 0.06, skyTrim, 'metal')
+                  piece(baluster, x * step, floor + 0.23 + h / 2, 7.03, 0.045, h, 0.06, skyTrim, 'metal')
                 }
               }
               if ((j + k) % 3 !== 0) balconyFurniture(floor, side)
@@ -1232,45 +1259,54 @@ export function makeBuildings(night: boolean): T.Group {
                 }
               }
               frame(0, 0, PI, () => {
-                glass(0, floor + 1.82, 6.68, step * 0.65, 1.98, true)
+                // The last six rooms on each level of B are on the rear side.
+                const rearRoom = !north && side !== jointSide
+                glass(0, floor + 1.82, 6.68, step * (rearRoom ? 0.75 : 0.44), 1.98, rearRoom)
                 box(0, floor + 0.84, 6.79, step * 0.79, 0.23, 0.35)
               })
             })
         }
       }
-      if (night) wall(0, 11.78, 7.12, length, 0.085, cove, 'light')
+      if (night) wall(0, rooftop - 0.32, 7.12, length, 0.085, cove, 'light')
       // Faceted white stair bay with a double-height entrance and paired upper lights.
       const stairZ = 4.69
-      frame(0, stairZ, PI / 8, () => cyl(0, 6.72, 0, 4.08, 13.61, lime, 8))
+      frame(0, stairZ, PI / 8, () =>
+        cyl(0, 6.72 + guestBase / 2, 0, 4.08, 13.61 + guestBase, lime, 8),
+      )
+      function stairWindow(x: number, width: number) {
+        const height = 4.12 + guestBase
+        const centre = 9.87 + guestBase / 2
+        glass(x, centre, 3.81, width, height)
+        const divisions = north ? 4 : 8
+        for (let i = 1; i < divisions; i++)
+          wall(x, centre + height * (i / divisions - 0.5), 3.84, width, 0.07, skyTrim, 'metal')
+      }
       frame(0, stairZ, 0, () => {
         archedGlass(0.49, 3.81, 2.52, 5.88, true)
-        for (const s of [-1, 1]) {
-          glass(s * 0.71, 9.87, 3.81, 1.16, 4.12)
-          for (const dy of [-1, 0, 1]) wall(s * 0.71, 9.87 + dy, 3.84, 1.16, 0.07, skyTrim, 'metal')
-        }
+        for (const s of [-1, 1]) stairWindow(s * 0.71, 1.16)
       })
       for (const side of [-1, 1]) {
         frame(0, stairZ, (side * PI) / 4, () => {
           archedGlass(0.49, 3.81, 1.57, 3.02, true)
           archedGlass(4.58, 3.81, 1.02, 2.19)
-          glass(0, 9.87, 3.81, 1.42, 4.12)
-          for (const dy of [-1, 0, 1]) wall(0, 9.87 + dy, 3.84, 1.42, 0.07, skyTrim, 'metal')
+          stairWindow(0, 1.42)
           lamp(0, 3.92, 3.86, 1.56)
         })
       }
       const domeZ = north ? 2.52 : 4.04
-      cyl(0, 12.86, domeZ, 3.77, 1.59, lime, 32)
-      dome(0, 13.72, domeZ, 3.24)
+      cyl(0, rooftop + 0.76, domeZ, 3.77, 1.59, lime, 32)
+      dome(0, rooftop + 1.62, domeZ, 3.24)
       for (let i = 0; i < 4; i++) box(0, 0.36 - i * 0.1, 8.6 + i * 0.31, 4.88, 0.29, 0.43, cream)
     })
   }
   wing(722, 993, 686, 1205, true)
   wing(686, 1205, 653, 1421, false)
-  // Staggered service roofs follow the three different bearings behind the guest wing.
+  // The plant and panel rooms stand together across the rear drive. Keep
+  // the small outbuilding at the garden end clear of the Block B return.
   for (const [x, z, yaw, w, d, rows] of [
-    [779, 1203, -0.25, 14.6, 25.4, 4],
+    [794, 1165, -0.16, 14.6, 25.4, 4],
+    [778, 1262, -0.16, 14.6, 25.4, 4],
     [744, 1409, -0.055, 11.6, 20.3, 3],
-    [701, 1366, -0.146, 8.1, 29.8, 5],
   ]) {
     site(x, z, yaw, () => {
       box(0, 2.58, 0, w, 5.25, d, cream)
@@ -1293,15 +1329,44 @@ export function makeBuildings(night: boolean): T.Group {
 
   site(...origin, 0, () => {
     const walk = outline(terrace, origin)
-    surface(walk.strip(-0.12, base), 0, '#ebdfca', 'stone')
+    // Only the pool-facing arc is retained, from the west tip to the top
+    // landing. Stop the coping, stone and rail at the same survey station.
+    const wallEnd = 17 * walk.steps
+    function poolSide(geometry: T.BufferGeometry) {
+      geometry.setIndex(new T.BufferAttribute(geometry.index!.array.slice(0, wallEnd * 6), 1))
+      return geometry
+    }
+    surface(poolSide(walk.strip(-0.12, base)), 0, '#ebdfca', 'stone')
     surface(walk.slab(), base, '#dfd4c7', 'paving')
-    surface(walk.strip(base - 0.08, base + 0.09, 0.05), 0, cream)
-    // Follow the parapet continuously. Clip each rail segment where a landing
+    surface(poolSide(walk.strip(base - 0.08, base + 0.09, 0.05)), 0, cream)
+
+    // The Amangiri side rolls down to the lower lane. Vary the run in metres
+    // at each terrace station to clear the footpath and meet both wall ends.
+    const runs = [0, 6.5, 3.4, 4.7, 3.1, 1.1, 1.5, 0]
+    const spans = walk.count - wallEnd
+    const bank = new T.PlaneGeometry(1, 1, spans, 5)
+    for (let i = 0; i <= spans; i++) {
+      const { x, z, yaw } = walk.station((wallEnd + i) / walk.steps)
+      const t = i / walk.steps
+      const k = Math.min(Math.floor(t), runs.length - 2)
+      const run = T.MathUtils.lerp(runs[k], runs[k + 1], t - k)
+      for (let row = 0; row <= 5; row++) {
+        const j = row * (spans + 1) + i
+        const f = row / 5
+        const y = base - (base + 0.1) * T.MathUtils.smoothstep(f, 0, 1)
+        bank.attributes.position.setXYZ(j, x + sin(yaw) * run * f, y, z + cos(yaw) * run * f)
+        bank.attributes.uv.setXY(j, i / 3, f)
+      }
+    }
+    bank.computeVertexNormals()
+    surface(bank, 0, '#90a16c', 'turf')
+
+    // Clip each rail segment where a landing
     // meets it instead of dropping an entire panel beside a flight of stairs.
     const landings = stairs.map(
       ([u, v]) => [(u - origin[0]) * metre, (v - origin[1]) * metre] as Point,
     )
-    for (let i = 0; i < walk.count; i++) {
+    for (let i = 0; i < wallEnd; i++) {
       const a = walk.station(i / walk.steps),
         b = walk.station((i + 1) / walk.steps)
       const start: Point = [a.x, a.z],
@@ -1368,16 +1433,15 @@ export function makeBuildings(night: boolean): T.Group {
       })
     }
   })
-  // Paving squares laid on a diagonal through the grass at the foot of the round lawn.
-  site(422, 1178, 0, () => {
-    frame(0, 0, PI / 4, () => {
-      for (let j = -6; j <= 6; j++)
-        for (let k = -6; k <= 6; k++) {
-          if (Math.abs(j + k) > 6 || Math.abs(j - k) > 6) continue
-          const tile = ['#d4c5ae', '#e8d9bb', '#c6bfa7'][(j * j + 2 * k * k) % 3]
-          box(1.25 * k, 0.064, 1.25 * j, 1.028, 0.096, 1.028, tile)
-        }
-    })
+  // The small chequered terrace sits between the pool's rounded end and
+  // the path towards Block B. The opposite bank is the Necklace lawn.
+  site(576, 1252, -0.54, () => {
+    for (let j = -3; j <= 3; j++)
+      for (let k = -1; k <= 1; k++) {
+        if (Math.abs(j) === 3 && k === -1) continue
+        const tile = (j + k) % 2 ? '#d7bc88' : '#f7ecd9'
+        box(1.07 * k, 0.058, 1.07 * j, 1.062, 0.102, 1.062, tile)
+      }
   })
   site(471, 1169, 0, () => {
     cyl(0, base + 0.08, 0, 5.58, 0.19, cream, 40)
@@ -1757,6 +1821,15 @@ export function makeBuildings(night: boolean): T.Group {
 
   // Leaf-shaped pavilion and the curved terracotta canopy beside the cottages.
   site(620, 1002, 0, () => {
+    // Recessed water feature between the pavilion and the cottage stair.
+    const spaBasin = outline(
+      [[604, 1023], [600, 1027], [597, 1039], [603, 1044], [611, 1036], [614, 1026]],
+      [620, 1002],
+    )
+    surface(spaBasin.slab(), 0.18, '#ffffff', 'water')
+    surface(spaBasin.strip(-0.05, 0.26, 0.21), 0, cream)
+    surface(spaBasin.strip(0.26, 0.26, 0.21, 0), 0, lime)
+    surface(spaBasin.strip(0.26, 0.16), 0, cobalt)
     const pavilion = outline(
       [
         [596, 1018],

@@ -4,7 +4,7 @@ import { martHours } from '../guide'
 import { isRoomNumber } from './room.mjs'
 import { roomLabel, type Guest, type Product } from './model'
 import type { Settings } from './weddingModel'
-import { Sheet, Photo, Quantity, time, type CartActions } from './ShopControls'
+import { Sheet, Photo, ProductDescription, Quantity, time, type CartActions } from './ShopControls'
 
 function useExpired(when?: number) {
   const [, refresh] = useState(0)
@@ -183,7 +183,7 @@ export function Cart({
                   </span>
                   <div>
                     <strong>{line.name}</strong>
-                    <p>{item?.description}</p>
+                    <ProductDescription item={item} />
                   </div>
                   {!item || item.name !== line.name ? (
                     <div className="shop-change">
@@ -243,6 +243,7 @@ export function Cart({
           </div>
         )}
         {stale && <p role="status">An item changed. Review your cart.</p>}
+        {cart.limit && <p role="status">{cart.limit}. Remove extras to check out.</p>}
         {expired && !settings?.martPaused && (
           <button className="shop-warning" onClick={() => setSchedule(true)}>
             That time has passed. Choose another time.
@@ -255,6 +256,7 @@ export function Cart({
             (!!guest && (!assigned || missingName)) ||
             settings?.martPaused ||
             busy ||
+            !!cart.limit ||
             stale ||
             expired
           }

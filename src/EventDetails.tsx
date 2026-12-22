@@ -11,7 +11,7 @@ import {
 import { palettes, eventArt, type Look } from './Outfits'
 import { Sheet } from './Sheets'
 import { findPlace, type Place } from './places'
-import { downloadCalendar, type useEvents, type ResortEvent } from './events'
+import { downloadCalendar, eventTime, type useEvents, type ResortEvent } from './events'
 
 type Schedule = ReturnType<typeof useEvents>
 type Visit = (p: Place) => void
@@ -75,8 +75,7 @@ export function EventDetails({
           <b>{item.date.slice(-2)} February</b>
           <p>
             <Clock size={16} />
-            {item.timeLabel}
-            {item.endLabel && ' – ' + item.endLabel}
+            {eventTime(item)}
           </p>
         </div>
         {item.description && <p>{item.description}</p>}

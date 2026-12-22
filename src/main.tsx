@@ -29,6 +29,7 @@ import { gpsText, useGPS } from './gps'
 import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
 import { findPlace, desk, places, buggyPlaces, type Place } from './places'
+import { roomLocation, type RoomLocation } from './roomLocations'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import type { Bookmark } from './Wedding'
@@ -142,9 +143,22 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       if (idle !== undefined) window.cancelIdleCallback(idle)
     }
   }, [mapStarted, page])
-  const [roomFocus, setRoomFocus] = useState<{ id: string; number: string }>()
+  const [roomFocus, setRoomFocus] = useState<RoomLocation & { number: string; searched?: boolean }>()
   const [buggyStop, setBuggyStop] = useState<string>()
-  const [active, setActive] = useState<Place>()
+  const [selection, setSelection] = useState<Place>()
+  const activeKey = selection?.id
+  // A typed room number is public layout information. A number supplied by
+  // My Stay is only shown while the guest still has access to that record.
+  const focusedRoom =
+    roomFocus &&
+    roomFocus.id === activeKey &&
+    (roomFocus.searched ||
+      guest?.guest.room === roomFocus.number ||
+      guest?.directory.some((p) => p.room === roomFocus.number))
+      ? roomFocus
+      : undefined
+  const active =
+    selection && focusedRoom?.cottage ? { ...selection, ...focusedRoom.cottage } : selection
   const [origin, setOrigin] = useState('')
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
@@ -171,7 +185,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     session.dismiss()
     setOrigin('')
     setRoomFocus(undefined)
-    setActive(undefined)
+    setSelection(undefined)
     setBackPage(undefined)
     if (next === 'events' || next === 'meals')
       setBook(
@@ -240,7 +254,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       autoTracking.current = false
     }
   }, [isMap, mapFailed, setup.autoLocate, preview, start, stop])
-  const activeKey = active?.id
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
   const needsOrigin = origin === 'live' && !gps.fix
   const originKey = needsOrigin ? '' : origin
@@ -248,7 +261,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const directions = active && from ? route(from, active.stop) : null
   const reset = useCallback(() => {
     setRoomFocus(undefined)
-    setActive(undefined)
+    setSelection(undefined)
     setOrigin('')
     setPanel(null)
     if (backPage) {
@@ -320,12 +333,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
       else if (isMap && (!import.meta.env.DEV || !preview)) setPanel('gps')
     }
   }, [gps.status])
-  function select(p: Place) {
+  function select(p: Place, roomNumber?: string) {
     setToast('')
     setPanel(null)
     setOrigin('')
-    setRoomFocus(undefined)
-    setActive(p)
+    setRoomFocus(
+      roomNumber ? { ...roomLocation(roomNumber), number: roomNumber, searched: true } : undefined,
+    )
+    setSelection(p)
     setFitVersion((v) => v + 1)
   }
   function visit(place: Place) {
@@ -335,19 +350,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     select(place)
   }
   function openRoom(id: string, number: string) {
-    const area = findPlace(id)
-    const location = area?.category === 'Stay' ? area : findPlace('rooms')!
-    visit(location)
-    setRoomFocus({ id: location.id, number })
+    const location = roomLocation(number, id)
+    visit(findPlace(location.id)!)
+    setRoomFocus({ ...location, number })
   }
-  const sharedRoom =
-    guest &&
-    roomFocus &&
-    roomFocus.id === activeKey &&
-    (guest.guest.room === roomFocus.number ||
-      guest.directory.some((p) => p.room === roomFocus.number))
-      ? roomFocus.number
-      : undefined
   function toggle(place: Place) {
     const items = saved.includes(place.id)
       ? saved.filter((id) => id !== place.id)
@@ -363,8 +369,12 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const routeHint =
     active?.id === 'amritam'
       ? 'From reception, go to Amritam on the first floor.'
-      : sharedRoom
-        ? 'Room area only. Confirm your floor and door at reception.'
+      : focusedRoom
+        ? focusedRoom.cottage
+          ? focusedRoom.cottage.area + '. Follow the cottage signs from there.'
+          : focusedRoom.floor
+            ? focusedRoom.floor + '. Follow the room signs inside the building.'
+            : 'Room area only. Confirm your floor and door at reception.'
         : (scheduled?.venue ??
           (active?.stop === 'reception' && active.id !== 'reception' ? active.about : ''))
   const opened = activeKey && saved.includes(activeKey)
@@ -395,7 +405,10 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   onUnavailable={mapUnavailable}
                   night={night}
                   active={active}
-                  select={select}
+                  select={(p) => {
+                    if (p.id === activeKey) setFitVersion((v) => v + 1)
+                    else select(p)
+                  }}
                   onGPS={() => setPanel('gps')}
                   track={directions?.path}
                   origin={originKey}
@@ -467,12 +480,12 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                         ? 'Route preview'
                         : scheduled
                           ? scheduled.date.slice(-2) + ' February · ' + scheduled.timeLabel
-                          : sharedRoom
-                            ? roomLabel(sharedRoom)
+                          : focusedRoom
+                            ? roomLabel(focusedRoom.number)
                             : active.category}
                     </small>
                     <h2>{active.name}</h2>
-                    {!directions && !scheduled && <small>{active.area}</small>}
+                    {!directions && !scheduled && <small>{focusedRoom?.floor ?? active.area}</small>}
                   </div>
                   {!directions && (
                     <button
@@ -560,7 +573,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                         {scheduled.venue}
                       </p>
                     ) : (
-                      <p>{active.about}</p>
+                      <p>
+                        {focusedRoom?.cottage
+                          ? 'Follow the curved terrace above the pool. Look for your cottage number at the entrance.'
+                          : active.about}
+                      </p>
                     )}
                     <div className="row">
                       {mapFailed ? (
@@ -600,8 +617,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                         ? 'The 3D map couldn’t load.'
                         : scheduled
                           ? 'Map shows the venue area. Confirm the exact entrance with your hosts.'
-                        : sharedRoom
-                          ? 'Guest area only. Confirm your floor and door with reception.'
+                        : focusedRoom
+                          ? 'The route ends outside. Follow the room signs from there.'
                           : 'Approximate map location'}
                     </small>
                   </>

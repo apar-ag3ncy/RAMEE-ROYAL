@@ -24,6 +24,10 @@ interface Schedule {
 const minute = 60_000
 const lead = 10 * minute
 
+export function eventTime({ timeLabel, endLabel }: Pick<ResortEvent, 'timeLabel' | 'endLabel'>) {
+  return endLabel ? timeLabel.replace(/ onwards$/, '') + ' – ' + endLabel : timeLabel
+}
+
 // The hosts’ itinerary is the single source for times. Only exact clock
 // times can trigger reminders. Never assign an hour to a daypart or a TBC.
 export function startTime(date: string, label: string) {

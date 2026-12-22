@@ -70,7 +70,7 @@ try {
         shots[name] = output.toDataURL().split(',')[1]
       }
       await render('flight/first-' + light, view.w, view.h, pose, view.fov)
-      const home = { x: -9, z: 12, yaw: -106, pitch: 43, distance: 199 }
+      const home = { x: -9, z: 12, yaw: -114, pitch: 47, distance: 206 }
       await render('guide/map-' + light, 900, 452, home)
       await render('guide/map-' + light + '-640', 640, 322, home)
 
@@ -81,8 +81,11 @@ try {
             'reception-night': [741, 529, -137, 36, 89],
           }
         : {
-            aerial: [640, 830, -106, 48, 330],
-            balcony: [681, 1146, -99, 22, 27],
+            aerial: [640, 830, -114, 54, 365],
+            amphitheatre: [472, 1341, 137, 46, 48],
+            balcony: [652, 1251, -101, 22, 32],
+            blockAEntry: [682, 1099, -108, 34, 66],
+            blockBEntry: [647, 1311, -96, 37, 69],
             cottage: [480, 1069, 20, 32, 64],
             courtyard: [806, 935, 145, 65, 58],
             entrance: [703, 477, -148, 33, 44],
@@ -91,6 +94,7 @@ try {
             gate: [556, 235, -118, 32, 40],
             hall: [821, 681, -63, 33, 71],
             'hall-front': [773, 706, -70, 20, 48],
+            kids: [652, 544, -84, 42, 26],
             lawn: [695, 762, -110, 48, 123],
             necklace: [475, 1230, 5, 46, 58],
             parking: [613, 353, -114, 56, 84],
@@ -98,6 +102,7 @@ try {
             reception: [738, 529, -144, 37, 79],
             'reception-side': [741, 529, -95, 45, 91],
             rooms: [679, 1098, -99, 22, 49],
+            sandPit: [435, 1318, 36, 50, 31],
             spa: [621, 996, 38, 51, 44],
             wing: [683, 1220, -99, 32, 139],
           }

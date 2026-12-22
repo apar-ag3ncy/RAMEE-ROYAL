@@ -23,13 +23,13 @@ import {
   VenuePin,
 } from './icons'
 import type { Place } from './places'
-import { Outfits, eventArt, type Look } from './Outfits'
+import { Outfits, eventArt, palettes, type Look } from './Outfits'
 import { EventDetails } from './EventDetails'
 import type { Announcement } from './service/weddingModel'
 import { time } from './service/ShopControls'
 import { highlights } from './guide'
 import { Sheet } from './Sheets'
-import type { ResortEvent, useEvents } from './events'
+import { eventTime, type ResortEvent, type useEvents } from './events'
 import './planner.css'
 
 type Schedule = ReturnType<typeof useEvents>
@@ -113,6 +113,7 @@ function programmeColumns(entries: ResortEvent[]) {
 function EventCover({ src }: { src: string }) {
   const photo = useRef<HTMLImageElement>(null)
   const [nearby, setNearby] = useState(() => !('IntersectionObserver' in window))
+  const [loaded, setLoaded] = useState(false)
   useLayoutEffect(() => {
     if (nearby) return
     const img = photo.current!
@@ -125,14 +126,32 @@ function EventCover({ src }: { src: string }) {
     observer.observe(img)
     return () => observer.disconnect()
   }, [nearby])
+  useEffect(() => {
+    if (!loaded || !('IntersectionObserver' in window)) return
+    const card = photo.current!.closest('.event')!
+    const observer = new IntersectionObserver(
+      ([entry]) => card.classList.toggle('in-view', entry.isIntersecting),
+      { root: card.closest('.sheet-content'), rootMargin: '-65px 0px -72px' },
+    )
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [loaded])
   return (
-    <img
-      ref={photo}
-      className="event-cover"
-      src={nearby ? src : undefined}
-      alt=""
-      decoding="async"
-    />
+    <span className="event-scene" aria-hidden="true">
+      <img
+        ref={photo}
+        className="event-cover"
+        src={nearby ? src : undefined}
+        onLoad={() => setLoaded(true)}
+        alt=""
+        decoding="async"
+      />
+      <span className="event-glints">
+        <i />
+        <i />
+        <i />
+      </span>
+    </span>
   )
 }
 
@@ -140,21 +159,25 @@ function Entry({
   item,
   live,
   saved,
+  remind,
   details,
   openLook,
 }: {
   item: ResortEvent
   live: boolean
   saved: boolean
+  remind?: () => void
   details: () => void
   openLook: (look: Look) => void
 }) {
-  const { cover, word, procession, invitation } = eventArt(item.id)
+  const { cover, word, invitation } = eventArt(item.id)
+  const colors = invitation && palettes[invitation]
+  const outfit = item.dressCode?.split(' · ')[0]
   const Time = timeIcon(item.timeLabel)
   const id = useId()
   const venue = item.venue.includes('To be confirmed')
     ? 'Venue to be confirmed'
-    : item.venue.replace(' — Starting Point', '')
+    : item.venue.replace(/^(.+) — Starting Point$/, 'Starts at $1')
   return (
     <article
       className="event"
@@ -162,56 +185,74 @@ function Entry({
       data-invitation={invitation}
       data-compact={!cover || undefined}
     >
-      <h3>
-        <button
-          className="event-more"
-          aria-label={'Event details for ' + item.title}
-          aria-describedby={id + '-date ' + id + '-time ' + id + '-place'}
-          aria-haspopup="dialog"
-          onClick={details}
-        >
-          <span className="event-body">
-            {cover && <EventCover src={cover} />}
+      <div className="event-body">
+        {cover && <EventCover src={cover} />}
+        <h3>
+          <button
+            className="event-more"
+            aria-label={'Event details for ' + item.title}
+            aria-describedby={id + '-date ' + id + '-time ' + id + '-place'}
+            aria-haspopup="dialog"
+            onClick={details}
+          >
             <span className="event-bar">
               <span className="event-time" id={id + '-time'}>
-                {saved ? (
+                {saved && !(cover && remind) ? (
                   <BellRinging size={15} weight="fill" aria-hidden />
                 ) : (
-                  <Time size={15} aria-hidden />
+                  <Time size={17} aria-hidden />
                 )}
-                {procession && <strong>{procession} ·</strong>}
-                <span>{item.timeLabel}</span>
+                <span>{eventTime(item)}</span>
               </span>
-              <time className="event-date" id={id + '-date'} dateTime={item.date}>
-                {item.date.slice(-2)} Feb
-              </time>
+              {live && <b className="event-live">Happening now</b>}
             </span>
-            {live && <b className="event-live">Happening now</b>}
-            {word && (
-              <span className="event-word" data-letters={word.length}>
-                {word}
+            <span className="event-info">
+              <span className="event-kicker">
+                <time className="event-date" id={id + '-date'} dateTime={item.date}>
+                  {item.date.slice(-2)} Feb
+                </time>
+                {word && <span className="event-word">{word}</span>}
+              </span>
+              <strong>{item.title}</strong>
+              <span className="event-venue" id={id + '-place'}>
+                <VenuePin size={16} aria-hidden />
+                {venue}
+              </span>
+            </span>
+          </button>
+        </h3>
+        {cover && remind && (
+          <button
+            className="event-remind"
+            aria-label={'Remind me about ' + item.title}
+            aria-pressed={saved}
+            onClick={remind}
+          >
+            {saved ? <BellRinging size={21} weight="fill" /> : <BellSimple size={21} />}
+          </button>
+        )}
+        {invitation && (
+          <button
+            className="event-invite"
+            aria-label={'Dress code for ' + item.title}
+            aria-describedby={outfit ? id + '-outfit' : undefined}
+            aria-haspopup="dialog"
+            onClick={() => openLook(invitation)}
+          >
+            {colors && !item.invitationChanged && (
+              <span className="event-swatches" aria-hidden="true">
+                {Object.values(colors).map((color) => (
+                  <i key={color} style={{ background: color }} />
+                ))}
               </span>
             )}
-          </span>
-          <span className="event-info">
-            <strong>{item.title}</strong>
-            <span id={id + '-place'}>
-              {cover && !invitation ? ' · ' : <VenuePin size={15} aria-hidden />}
-              {venue}
+            {outfit && <span id={id + '-outfit'} className="event-look">{outfit}</span>}
+            <span className="event-hanger">
+              <Hanger size={18} aria-hidden /> Dress code
             </span>
-          </span>
-        </button>
-      </h3>
-      {invitation && (
-        <button
-          className="event-invite"
-          aria-label={'Dress code for ' + item.title}
-          aria-haspopup="dialog"
-          onClick={() => openLook(invitation)}
-        >
-          <Hanger size={18} aria-hidden /> Dress code
-        </button>
-      )}
+          </button>
+        )}
+      </div>
     </article>
   )
 }
@@ -326,8 +367,12 @@ function DateBar({
         <h3>
           February <span>2027</span>
         </h3>
-        <button className="looks-link" onClick={() => openLook(days[current].look)}>
-          <Hanger size={21} aria-hidden /> Outfit ideas
+        <button
+          className="looks-link"
+          aria-label="Outfit ideas"
+          onClick={() => openLook(days[current].look)}
+        >
+          <Hanger size={21} aria-hidden /> <span>Outfit ideas</span>
         </button>
       </div>
       <div className="date-options" role="group" aria-label="Jump to date">
@@ -531,16 +576,21 @@ export function Planner({
               >
                 <div className="day-heading">
                   <time dateTime={date}>{date.slice(-2)} Feb</time>
-                  <h3>{name}</h3>
+                  <h3>{reminders ? 'My reminders' : section === 'meal' ? 'Meals' : name}</h3>
                 </div>
                 {programmeColumns(entries).map((column) => (
-                  <div key={column[0].id}>
+                  <div className="programme-group" key={column[0].id}>
                     {column.map((item) => (
                       <Entry
                         key={item.id}
                         item={item}
                         live={live?.id === item.id}
                         saved={data.reminders.includes(item.id)}
+                        remind={
+                          item.start && item.start > data.now
+                            ? () => data.toggleReminder(item)
+                            : undefined
+                        }
                         details={() => open({ detail: item.id })}
                         openLook={openLook}
                       />

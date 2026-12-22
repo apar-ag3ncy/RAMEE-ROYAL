@@ -15,8 +15,18 @@ const focusViews: Partial<Record<Landmark, FocusView>> = {
   lobby: { yaw: 212 },
   hall: { yaw: -70, pitch: 27 },
   cottages: { yaw: 31, pitch: 27 },
+  villasEast: { yaw: 66, pitch: 39, distance: 78 },
+  villasWest: { yaw: 14, pitch: 40, distance: 79 },
   wing: { yaw: 296 },
-  endWing: { yaw: -100, pitch: 27 },
+  northWing: { yaw: -103, pitch: 34, distance: 77 },
+  endWing: { yaw: -100, pitch: 35, distance: 83 },
+  recreation: { yaw: -84, pitch: 32, distance: 74 },
+  emeraldHall: { yaw: -115, pitch: 32, distance: 72 },
+  kids: { yaw: -84, pitch: 52, distance: 43 },
+  sandPit: { yaw: 36, pitch: 54, distance: 41 },
+  amphitheatre: { yaw: 137, pitch: 46, distance: 58 },
+  spa: { yaw: 36, pitch: 53, distance: 56 },
+  gardenEast: { yaw: 148, pitch: 58, distance: 78 },
   necklace: { yaw: 5 },
   pool: { yaw: 284 },
   fountain: { yaw: 324 },
@@ -230,6 +240,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     const newFrame =
       first ||
       prev.active?.id !== next.active?.id ||
+      prev.active?.location !== next.active?.location ||
       next.origin !== prev.origin ||
       next.fitVersion !== prev.fitVersion
     const moved = state.fix?.point !== prev.fix?.point

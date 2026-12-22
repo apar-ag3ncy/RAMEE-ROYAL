@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { frameRoute, line, overview, perspective, rad } from '../src/flight/projection.ts'
-import { nodes, route } from '../src/geo.ts'
+import { landmarks, nodes, route } from '../src/geo.ts'
 import { world, groundHeight } from '../src/flight/registration.ts'
 
 const view = { w: 390, h: 844, fov: 57, top: 63, bottom: 210, offsetX: 0, offsetY: -73.5 }
@@ -27,6 +27,20 @@ test('portrait opening keeps the cottages and guest wing clear of the phone cont
       assert.ok(x > 8 && x < w - 8 && y > 72 && y < h - reserved, point + ' clipped at ' + w)
     }
     assert.equal(overview(phone, true).yaw, 0)
+  }
+})
+test('landscape follows the printed plan until the guest resets to north', () => {
+  for (const [w, h] of [[844, 390], [1024, 768], [1280, 800]]) {
+    const screen = { ...view, w, h, fov: 63, offsetY: 0 }
+    const project = perspective(screen, overview(screen))
+    const at = (id) => project(...world(landmarks[id]))
+    assert.ok(at('gate').x < at('lobby').x && at('lobby').x < at('fountain').x)
+    assert.ok(at('hall').y < at('lobby').y && at('endWing').y < at('villasWest').y)
+    for (const id of Object.keys(landmarks)) {
+      const { x, y } = at(id)
+      assert.ok(x > 0 && x < w && y > 0 && y < h, id + ' clipped at ' + w)
+    }
+    assert.equal(overview(screen, true).yaw, 0)
   }
 })
 test('pins, ground routes and live GPS agree with the Three.js camera through 360 degrees', () => {

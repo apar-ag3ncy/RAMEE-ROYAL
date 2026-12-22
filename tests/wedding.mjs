@@ -29,8 +29,7 @@ async function check(width, height) {
   const openDetails = async (title) => {
     const entry = row(title)
     await entry.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-    // Press the illustration or the time row of a text-only entry.
-    await press(entry.locator('.event-body'))
+    await press(entry.locator('.event-more'))
     const dialog = page.getByRole('dialog', { name: title, exact: true })
     await dialog.getByRole('heading', { name: title, exact: true }).waitFor()
     return dialog
@@ -76,15 +75,23 @@ async function check(width, height) {
       const kind = count === 12 ? 'event' : 'meal'
       assert.equal(await rows.locator('img').count(), kind === 'event' ? 8 : 0)
       assert.equal(await rows.locator('.event-invite').count(), kind === 'event' ? 7 : 0)
-      const names = events
-        .filter((item) => item.kind === kind)
-        .map((item) => 'Event details for ' + item.title)
+      const programme = events.filter((item) => item.kind === kind)
+      const names = programme.map((item) => 'Event details for ' + item.title)
       assert.deepEqual(
         await rows
           .getByRole('button', { name: /^Event details for / })
           .evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label'))),
         names,
         'Each card should announce its full itinerary title',
+      )
+      assert.deepEqual(
+        await rows.locator('.event-info strong').allTextContents(),
+        programme.map((item) => item.title),
+      )
+      assert.deepEqual(
+        await rows.locator('.event-look').allTextContents(),
+        programme.filter((item) => item.dressCode).map((item) => item.dressCode.split(' · ')[0]),
+        'Each invitation should show the dress code before opening the poster',
       )
       const perDay = count === 12 ? [4, 7, 1] : [2, 3, 1]
       for (const [index, total] of perDay.entries()) {
@@ -115,45 +122,64 @@ async function check(width, height) {
         inner.right <= outer.right + 1 &&
         inner.top >= outer.top - 1 &&
         inner.bottom <= outer.bottom + 1
+      const overlaps = (a, b) =>
+        Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
+        Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1
       for (const item of items) {
         const cover = item.querySelector('.event-body')
         const card = cover.getBoundingClientRect()
-        const title = item.querySelector('h3 .event-more .event-word')
-        const time = item.querySelector('.event-time')
+        const issue = (problem) => issues.push(item.dataset.event + ' — ' + problem)
+        const check = (selector) => {
+          const el = item.querySelector(selector)
+          const box = el.getBoundingClientRect()
+          if (
+            !contains(card, box) ||
+            !box.width ||
+            !box.height ||
+            el.scrollWidth > el.clientWidth + 1 ||
+            el.scrollHeight > el.clientHeight + 1
+          )
+            issue(selector + ' clipped')
+          return box
+        }
+        const title = check('.event-info strong')
+        const time = check('.event-time')
+        const venue = check('.event-venue')
+        if (overlaps(time, title) || overlaps(title, venue)) issue('overlapping event details')
         if (item.hasAttribute('data-compact')) {
-          if (item.querySelector('img') || title) issues.push(item.dataset.event + ' should be text-only')
-          if (!time.textContent.trim() || !item.querySelector('.event-info strong').textContent.trim())
-            issues.push(item.dataset.event + ' missing time or title')
+          if (item.querySelector('img, .event-word')) issue('should be text-only')
+          if (!item.querySelector('.event-time').textContent.trim()) issue('missing time')
           continue
         }
+        const date = check('.event-date')
+        const word = check('.event-word')
+        if (overlaps(date, word) || overlaps(word, title) || overlaps(time, word))
+          issue('overlapping date, type or event title')
+        const scene = item.querySelector('.event-scene').getBoundingClientRect()
         const photo = item.querySelector('img.event-cover').getBoundingClientRect()
-        const issue = (problem) => issues.push(title.textContent + ' — ' + problem)
         if (!parseFloat(getComputedStyle(cover).borderRadius)) issue('expected a rounded cover')
-        if (card.width < item.getBoundingClientRect().width - 3 || !contains(photo, card))
-          issue('photo does not fill card')
-        if (!/^\S+$/.test(title.textContent.trim())) issue('expected a single cover word')
-        const text = document.createRange()
-        text.selectNodeContents(title)
-        const word = text.getBoundingClientRect()
-        if (text.getClientRects().length !== 1) issue('word wrapped')
-        if (word.left < card.left - 1 || word.right > card.right + 1) issue('word clipped sideways')
-        // The lower edge of the photo deliberately crops the oversized text.
-        if (!word.width || word.bottom < card.bottom - 1 || word.top >= card.bottom)
-          issue('word should meet the lower edge')
-        const badge = time.getBoundingClientRect()
         if (
-          !contains(card, badge) ||
-          !badge.width ||
-          !badge.height ||
-          time.scrollWidth > time.clientWidth + 1
+          card.width < item.getBoundingClientRect().width - 3 ||
+          !scene.width ||
+          !scene.height ||
+          !photo.height ||
+          photo.left > scene.left + 1 ||
+          photo.right < scene.right - 1
         )
-          issue('time clipped')
-        if (badge.bottom > word.top + 1) issue('time overlaps word')
-        if (
-          badge.left - card.left >= card.right - badge.right ||
-          badge.top - card.top >= card.bottom - badge.bottom
-        )
-          issue('time not at top left')
+          issue('photo does not fill the scene')
+        if (item.querySelector('.event-remind')) {
+          const reminder = check('.event-remind')
+          if (reminder.width < 44 || reminder.height < 44 || overlaps(reminder, time))
+            issue('reminder needs its own touch target')
+        }
+        if (item.hasAttribute('data-invitation')) {
+          const invite = check('.event-invite')
+          if (invite.height < 44 || overlaps(invite, venue))
+            issue('dress code needs its own touch target')
+          const look = check('.event-look')
+          if (overlaps(look, check('.event-swatches')) || overlaps(look, check('.event-hanger')))
+            issue('dress code overlaps swatches or button')
+        }
       }
       return issues
     })
@@ -202,6 +228,15 @@ async function check(width, height) {
     )
     await capture('events')
     assert.equal(await haldi.locator('.event-word').innerText(), 'HALDI')
+    assert.equal(await rows.locator('.event-remind').count(), 6, 'Only confirmed upcoming starts')
+    const remind = button(haldi, 'Remind me about Fiesta de Haldi')
+    assert.equal(await remind.getAttribute('aria-pressed'), 'false')
+    await press(remind)
+    assert.equal(await remind.getAttribute('aria-pressed'), 'true')
+    assert.equal(await sheet.locator('.reminder-filter span').innerText(), '1')
+    await press(remind)
+    assert.equal(await remind.getAttribute('aria-pressed'), 'false')
+    assert.equal(await sheet.locator('.reminder-filter span').count(), 0)
     const cover = await haldi.locator('.event-cover').getAttribute('src')
     const details = await openDetails('Fiesta de Haldi')
     await details.getByText('Hola! Haldi Mexicana').waitFor()
@@ -249,8 +284,15 @@ async function check(width, height) {
     }
     assert.match(await haldi.innerText(), /10:30\s*AM\s*onwards/i)
     // Guests should still be able to tell the two Baraats apart at a glance.
-    assert.match(await row('Mahima Ki Baraat').innerText(), /Mahima[\s\S]*9:00\s*AM\s*onwards/i)
-    assert.match(await row('Jay Ki Baraat').innerText(), /Jay[\s\S]*2:30\s*PM\s*onwards/i)
+    for (const [title, time, start] of [
+      ['Mahima Ki Baraat', '9:00 AM onwards', 'Poolside'],
+      ['Jay Ki Baraat', '2:30 PM onwards', 'Upper Amangiri Garden'],
+    ]) {
+      const entry = row(title)
+      assert.equal(await entry.locator('.event-info strong').innerText(), title)
+      assert.equal(await entry.locator('.event-time').innerText(), time)
+      assert.equal(await entry.locator('.event-venue').innerText(), 'Starts at ' + start)
+    }
     await openDetails('Fiesta de Haldi')
     const [calendar] = await Promise.all([
       page.waitForEvent('download'),

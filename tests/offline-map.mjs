@@ -33,6 +33,8 @@ try {
   assert.ok(saved.some((key) => /^\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(key)))
   assert.ok(saved.some((key) => /^\/assets\/inter-latin-[\w-]+\.woff2$/.test(key)))
   for (const theme of ['day', 'night']) assert.ok(saved.includes('/flight/first-' + theme + '.webp'))
+  for (const name of ['blockAEntry', 'blockBEntry', 'kids', 'sandPit', 'amphitheatre'])
+    assert.ok(saved.includes('/guide/' + name + '.webp'), name)
   assert.ok(!saved.some((key) => /^\/flight\/(royal|overhead)-/.test(key)))
   for (const name of ['aravalli-sky', 'scrub', 'neem']) {
     assert.ok(saved.includes('/flight/' + name + '-small.webp'))
@@ -91,6 +93,21 @@ try {
         ),
       )
     }
+  }
+  for (const [room, name, hint] of [
+    ['101', 'Room Block A', 'Ground floor'],
+    ['314', 'Room Block B', 'Third floor'],
+    ['1111', 'Cottages', 'Far bend'],
+  ]) {
+    await button('Search the resort').tap()
+    await page.locator('[data-search-focus]').fill(room)
+    await page.locator('.item').filter({ hasText: name }).tap()
+    await page.locator('.detail').filter({ hasText: hint }).waitFor()
+    await button('View route').tap()
+    await page.locator('.route-hint').filter({ hasText: hint }).waitFor()
+    await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
+    await button('End route').tap()
+    await button('Close place').tap()
   }
   await button('Search the resort').tap()
   await page.locator('[data-search-focus]').fill('toilet')

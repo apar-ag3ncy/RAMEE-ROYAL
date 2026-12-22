@@ -160,6 +160,17 @@ async function cartCount(page, count) {
   const area = await bar.boundingBox()
   assert.ok(area.y >= list.y + list.height - 1 && area.y + area.height <= dock.y + 1)
 }
+async function expectLimit(page, action, message) {
+  const plus = button(page, action)
+  assert.ok(await plus.isEnabled())
+  await plus.tap()
+  const toast = page.locator('.shop-limit-toast')
+  await toast.waitFor({ timeout: 1500 })
+  assert.equal(await toast.innerText(), message)
+  const box = await toast.boundingBox()
+  assert.ok(box && box.x >= 0 && box.x + box.width <= page.viewportSize().width)
+  await toast.waitFor({ state: 'hidden', timeout: 5000 })
+}
 async function noPricing(root) {
   assert.doesNotMatch(
     await root.innerText(),
@@ -251,6 +262,12 @@ async function weddingShop(page) {
   assert.ok(Math.abs(add.x - increase.x) < 1 && Math.abs(add.y - increase.y) < 1)
   await tap(page, 'Increase Kurkure')
   await cartCount(page, 2)
+  await expectLimit(page, 'Increase Kurkure', '2 max per item')
+  await cartCount(page, 2)
+  await tap(page, 'Decrease Kurkure')
+  await cartCount(page, 1)
+  await tap(page, 'Increase Kurkure')
+  await cartCount(page, 2)
   await tap(page, 'Decrease Kurkure')
   await tap(page, 'Decrease Kurkure')
   await cartCount(page, 0)
@@ -278,7 +295,7 @@ async function weddingShop(page) {
   const crocin = page.locator('.rs-item').filter({ has: button(page, 'View Crocin') })
   await tap(crocin, 'View Crocin')
   const detailSheet = page.getByRole('dialog', { name: 'Crocin', exact: true })
-  await visible(detailSheet, 'Paracetamol')
+  await visible(detailSheet, captions.Crocin)
   assert.equal(await button(detailSheet, 'Medical help').count(), 0)
   assert.equal(await detailSheet.locator('a[href^="tel:"]').count(), 0)
   await shot(page, 'crocin')
@@ -290,6 +307,8 @@ async function weddingShop(page) {
   assert.equal(await crocin.locator('.rs-quantity strong').innerText(), '2')
   await tap(page, /View cart/)
   await visible(page, '2 items')
+  await expectLimit(page, 'Increase Crocin', '2 max per item')
+  assert.equal(await page.locator('.shop-cart .rs-quantity strong').innerText(), '2')
   await tap(page, 'Decrease Crocin')
   await tap(page, 'Decrease Crocin')
   await visible(page, 'Your cart is empty')
@@ -849,14 +868,27 @@ async function run() {
       if (payload.action === 'order') submitted.push(payload)
     }
   })
-  // Order the 21 standard items, excluding the two extra local demo products.
+  // Order all 21 standard items across three checkouts, skipping the two demo products.
   const names = Object.values(categories)
     .flat()
     .filter((n) => n !== 'Masala Chai' && n !== 'Fresh Towels')
-  for (const name of names) await tap(phone, 'Add ' + name)
-  await cartCount(phone, names.length)
+  const batches = [names.slice(0, 8), names.slice(8, 16), names.slice(16)]
+  // Seven distinct products plus a repeat already fill the cart.
+  for (const name of names.slice(0, 7)) await tap(phone, 'Add ' + name)
+  await tap(phone, 'Increase Kurkure')
+  await cartCount(phone, 8)
+  await expectLimit(phone, 'Add Dairy Milk', 'Cart full · 8 items max')
+  await cartCount(phone, 8)
+  await tap(phone, /View cart/)
+  await expectLimit(phone, 'Increase Bhujia', 'Cart full · 8 items max')
+  await visible(phone, '8 items')
+  await tap(phone, 'Decrease Kurkure')
+  await visible(phone, '7 items')
+  await tap(phone, 'Add More Items')
+  await tap(phone, 'Add Dairy Milk')
+  await cartCount(phone, 8)
   const cartTop = await cartScrollRecovery(phone)
-  await visible(phone, names.length + ' items')
+  await visible(phone, '8 items')
   await tap(phone, 'Sign in to order')
   await codeField(phone).fill('307')
   assert.equal(await field(phone, 'Guest name').count(), 0)
@@ -865,28 +897,37 @@ async function run() {
   await tap(phone, 'Sign in')
   await button(phone, 'Place order').waitFor()
   assert.equal(await phone.locator('.shop-cart').evaluate((node) => node.scrollTop), cartTop)
-  await visible(phone, names.length + ' items')
+  await visible(phone, '8 items')
   await checkRoom(phone, 'Room delivery', 'Suite 307')
   assert.equal(await phone.getByText('Kabir Rao').count(), 0)
   assert.equal(submitted.length, 0)
-  const full = await placeFreeOrder(phone)
-  assert.equal(submitted.length, 1)
-  assert.deepEqual(
-    full.items.map((i) => i.name),
-    names,
-  )
-  assert.equal(full.destination, 'Suite 307')
+  const orders = []
+  for (const batch of batches) {
+    if (orders.length) {
+      await tap(phone, 'Back to menu')
+      for (const name of batch) await tap(phone, 'Add ' + name)
+      await cartCount(phone, batch.length)
+      await tap(phone, /View cart/)
+    }
+    const order = await placeFreeOrder(phone)
+    orders.push(order)
+    assert.equal(submitted.length, orders.length)
+    assert.deepEqual(order.items.map((i) => i.name), batch)
+    assert.equal(order.destination, 'Suite 307')
+  }
   await login(staff, 'ROYAL-DESK')
-  const receipt = staff.getByRole('article', {
-    name: 'Order #' + full.id.slice(0, 6).toUpperCase(),
-  })
-  await visible(receipt, 'Suite 307')
-  await visible(receipt, 'Kabir Rao')
-  assert.deepEqual(
-    await receipt.locator('li').allTextContents(),
-    names.map((n) => '1 × ' + n),
-  )
-  await noPricing(receipt)
+  for (const [index, order] of orders.entries()) {
+    const receipt = staff.getByRole('article', {
+      name: 'Order #' + order.id.slice(0, 6).toUpperCase(),
+    })
+    await visible(receipt, 'Suite 307')
+    await visible(receipt, 'Kabir Rao')
+    assert.deepEqual(
+      await receipt.locator('li').allTextContents(),
+      batches[index].map((n) => '1 × ' + n),
+    )
+    await noPricing(receipt)
+  }
   await shot(staff, 'wedding-queue')
   await tap(phone, 'Back to menu')
   await tap(phone, 'Buy Again')
@@ -930,10 +971,10 @@ async function run() {
   await field(phone, 'Guest name').fill('second guest')
   await tap(phone, 'Sign in')
   await checkRoom(phone, 'Second Guest', 'Suite 307')
-  assert.equal(submitted.length, 1)
+  assert.equal(submitted.length, batches.length)
   console.log('Room number checkout and shared-room name confirmation passed.')
   console.log(
-    'All 21 wedding essentials reached the staff queue together for ₹0 from 320px WebKit.',
+    'MJ Mart limits passed. All 21 items reached the staff queue in three ₹0 orders from 320px WebKit.',
   )
   assert.deepEqual(errors, [])
   console.log(

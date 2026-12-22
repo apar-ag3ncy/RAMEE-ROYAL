@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
+import { orderLimit } from '../src/service/orderLimit.mjs'
 
 import { flag, requireValue, row, ServiceError, text } from './validation.mjs'
 import { decodePhoto, validPhotoId } from './product-photos.mjs'
@@ -51,6 +52,39 @@ const mart = [
   ['cable', 'Charging Cable', 'Specify your connector in the order notes', 'Essentials'],
   ['powerbank', 'Powerbank', 'On loan · Please return to hospitality', 'Essentials'],
 ]
+// Promote the original blue captions once. Subsequent edits (including clearing
+// a description or changing the photo) belong entirely to the team.
+const guestDescriptions = {
+  kurkure: 'For your midnight cravings.',
+  dairymilk: 'Kuch meetha ho jaaye!',
+  bhujia: 'A little taste of Rajasthan.',
+  aampanna: 'Sip, sip, baraat!',
+  goodday: 'Good day, better wedding.',
+  coffee: 'Because the baraat is at 9 AM!',
+  tictac: 'For those close-up conversations.',
+  wipes: 'Haldi happens.',
+  lipbalm: 'Udaipur winters are no joke.',
+  bandaid: 'For when your juttis betray you.',
+  crocin: 'Takes care of them all, paracetamol.',
+  ors: 'Thank us later.',
+  chai: 'Chai before the dance floor.',
+  water: 'Hydrate between dances.',
+  towels: 'A fresh start.',
+  dental: 'Ready for the close-up.',
+  pads: 'A little backup.',
+  hairties: 'For the dance floor.',
+  pins: 'Keep the pleats in place.',
+  tape: 'For a secure fit.',
+  sewing: 'A stitch in time.',
+  cable: 'Stay connected.',
+  powerbank: 'On loan for the celebrations.',
+}
+const originalDescriptions = [
+  ...staples, ...additions, ...mart,
+  ['chai', 'Masala Chai', 'Cardamom & ginger · 1 cup'],
+  ['towels', 'Fresh Towels', 'Set of 2 bath towels'],
+].map(([id, name, previous]) => [id, name, previous, guestDescriptions[id]])
+
 const menuOrder = new Map([...staples, ...additions, ...mart].map(([id], index) => [id, index]))
 const rank = ({ id }) => menuOrder.get(id) ?? menuOrder.size
 const orderable = (name) =>
@@ -205,6 +239,27 @@ const schema = [
         AND lower(replace(replace(trim(name),' ',''),'-','')) IN
           ('dairymilk','cadburydairymilk','snickers','kitkat','5star','fivestar',
            'milkybar','ferrerorocher','chocolate','chocolates','chocolatebar')`,
+    },
+  ),
+  ...menuMigration(
+    'mart-v7-descriptions',
+    {
+      sql: `WITH defaults(id,name,previous,caption) AS (
+          VALUES ${originalDescriptions.map(() => '(?,?,?,?)').join(',')}
+        )
+        UPDATE products SET description=defaults.caption FROM defaults
+        WHERE products.id=defaults.id AND products.name=defaults.name
+          AND products.description=defaults.previous`,
+      args: originalDescriptions.flat(),
+    },
+    {
+      // Restored products have generated IDs and used the preset's caption.
+      sql: `WITH restored(photo,name,caption) AS (VALUES ('chai','Tea',?),
+          ('towels','Towels',?), ('dental','Dental Kit',?))
+        UPDATE products SET description=restored.caption FROM restored
+        WHERE products.name=restored.name AND products.photo=restored.photo
+          AND products.description=''`,
+      args: [guestDescriptions.chai, guestDescriptions.towels, guestDescriptions.dental],
     },
   ),
   ...weddingSchema,
@@ -688,7 +743,7 @@ export class RoomService {
         return
       }
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
-      if (data.action === 'addCategory' || data.action === 'removeCategory') {
+      if (['addCategory', 'updateCategory', 'removeCategory'].includes(data.action)) {
         assertAccess(me, 'mart')
         return editCategory(tx, data)
       }
@@ -759,23 +814,64 @@ async function editCategory(tx, data) {
   const name = text(data.name, 32).normalize('NFC')
   const { rows } = await tx.execute('SELECT name,position FROM martCategories ORDER BY position')
   const categories = rows.map((c) => c.name)
-  if (data.action === 'addCategory') {
-    const key = normalizeName(name)
+  function checkName(candidate, original) {
+    const key = normalizeName(candidate)
     requireValue(!reservedCategories.includes(key), 'Choose another category name.')
     requireValue(
-      !categories.some((c) => normalizeName(c) === key),
+      !categories.some((c) => c !== original && normalizeName(c) === key),
       'This category already exists.', 409,
     )
-    // Restored sections keep their original place. Custom sections follow in creation order.
+    return key
+  }
+  if (data.action === 'addCategory') {
+    const key = checkName(name)
+    // Restore the default position only if staff haven't put something else there.
     const index = defaultCategories.findIndex((c) => normalizeName(c) === key)
     const next = Math.max(rows.at(-1)?.position ?? 0, defaultCategories.length) + 1
+    const occupied = rows.some((row) => row.position === index + 1)
     await tx.execute({
       sql: 'INSERT INTO martCategories(position,name) VALUES (?,?)',
-      args: [index < 0 ? next : index + 1, defaultCategories[index] ?? name],
+      args: [index < 0 || occupied ? next : index + 1, defaultCategories[index] ?? name],
     })
     return
   }
   requireValue(categories.includes(name), 'This category has already been removed.', 409)
+  if (data.action === 'updateCategory') {
+    requireValue(
+      Array.isArray(data.previous) && data.previous.length === categories.length &&
+        categories.every((category, index) => category === data.previous[index]),
+      'Categories changed. Reopen the category to edit it.', 409,
+    )
+    const nextName = text(data.nextName, 32).normalize('NFC')
+    checkName(nextName, name)
+    requireValue(
+      Number.isInteger(data.position) && data.position >= 1 && data.position <= rows.length,
+      'Choose a valid display position.',
+    )
+    const from = categories.indexOf(name)
+    const to = data.position - 1
+    const edits = []
+    if (from !== to) {
+      // Free one slot inside the transaction, then shift just the rows between
+      // the old and new positions. Preserve any gaps left by removed categories.
+      edits.push({ sql: 'UPDATE martCategories SET position=0 WHERE name=?', args: [name] })
+      const step = Math.sign(to - from)
+      for (let i = from; i !== to; i += step) {
+        edits.push({
+          sql: 'UPDATE martCategories SET position=? WHERE name=?',
+          args: [rows[i].position, categories[i + step]],
+        })
+      }
+    }
+    edits.push({
+      sql: 'UPDATE martCategories SET position=?,name=? WHERE name=?',
+      args: [rows[to].position, nextName, name],
+    })
+    if (nextName !== name)
+      edits.push({ sql: 'UPDATE products SET category=? WHERE category=?', args: [nextName, name] })
+    await tx.batch(edits)
+    return
+  }
   requireValue(categories.length > 1, 'Keep at least one category.', 409)
   const occupied = await row(tx, 'SELECT 1 FROM products WHERE category=? LIMIT 1', name)
   if (occupied) {
@@ -908,6 +1004,7 @@ async function placeOrder(tx, me, data) {
   requireValue(typeof priority === 'boolean')
   requireValue(scheduledFor === undefined || Number.isSafeInteger(scheduledFor))
   requireValue(typeof key === 'string' && /^[\w-]{8,80}$/.test(key))
+  // Allow the old payload size for retries of orders already in the ledger.
   requireValue(Array.isArray(items) && items.length > 0 && items.length <= 25)
   requireValue(
     me.name?.trim() && isRoomNumber(me.room),
@@ -919,9 +1016,7 @@ async function placeOrder(tx, me, data) {
   const room = text(data.room, 32)
   const note = text(data.note, 180, false)
   const cart = items.map((item) => {
-    requireValue(
-      item && Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 10,
-    )
+    requireValue(item && Number.isSafeInteger(item.quantity) && item.quantity > 0)
     requireValue(Number.isInteger(item.price))
     return {
       id: text(item.id, 64),
@@ -931,9 +1026,7 @@ async function placeOrder(tx, me, data) {
     }
   })
   const ids = cart.map((line) => line.id)
-  requireValue(
-    new Set(ids).size === ids.length && cart.reduce((n, line) => n + line.quantity, 0) <= 25,
-  )
+  requireValue(new Set(ids).size === ids.length)
   // Preserve retry keys for ordinary orders placed before scheduling was available.
   const requestHash = digest(
     JSON.stringify({
@@ -966,6 +1059,8 @@ async function placeOrder(tx, me, data) {
     )
     return { orderId: previous.id }
   }
+  const limit = orderLimit(cart)
+  requireValue(!limit, limit)
   const now = Date.now()
   // A retry of a committed request must still succeed after the selected time passes.
   if (scheduledFor !== undefined)

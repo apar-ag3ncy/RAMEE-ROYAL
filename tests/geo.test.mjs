@@ -15,9 +15,9 @@ test('supplied pin and landmarks stay on the same north-up grid', () => {
 test('coverage excludes other locations', () => {
   assert.equal(inside(grid(19.08, 72.88)), false)
   assert.equal(inside(grid(24.4941136, 73.6528)), false)
-  for (const k of ['gate', 'lobby', 'hall', 'pool', 'lawn', 'fountain', 'wing']) {
-    assert.ok(inside(landmarks[k]))
-  }
+  for (const [name, point] of Object.entries(landmarks)) assert.ok(inside(point), name)
+  assert.ok(inside([902, 520]), 'Gate 2')
+  assert.ok(inside([963, 663]), 'Gate 3')
 })
 test('all outdoor paths are connected, symmetrical and end at the selected stop', () => {
   for (const a of Object.keys(nodes))
@@ -76,10 +76,19 @@ test('Amangiri access wraps behind the cottages on the lower lane', () => {
 test('the spa and room-block approaches clear the two circular ponds', () => {
   assert.ok(distance(nodes.spa, landmarks.spa) < 60)
   assert.ok(route('pool', 'fountain').path.includes(nodes.blockB))
-  checkWalk('spa', 'fountain', (point) => {
-    assert.equal(groundHeight(...world(point)), 0)
-    for (const [x, y, r] of roomPonds) assert.ok(distance(point, [x, y]) > r + 5)
-  })
+  for (const stop of ['fountain', 'blockAEntry', 'blockBEntry']) {
+    checkWalk('spa', stop, (point) => {
+      assert.equal(groundHeight(...world(point)), 0)
+      for (const [x, y, r] of roomPonds) assert.ok(distance(point, [x, y]) > r + 5)
+    })
+  }
+  for (const [stop, entrance] of [
+    ['blockAEntry', landmarks.northWing],
+    ['blockBEntry', landmarks.endWing],
+  ]) {
+    const { path } = route('reception', stop)
+    assert.ok(distance(path.at(-1), entrance) < 30)
+  }
 })
 
 test('the outer garden route avoids the seating, sand pit and gazebo', () => {

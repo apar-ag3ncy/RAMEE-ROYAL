@@ -14,7 +14,8 @@ export const landmarks = {
   gate: [556, 235],
   parking: [623, 361],
   lobby: [741, 529],
-  checkin: [675, 487],
+  checkin: [701, 450],
+  kids: [652, 544],
   dining: [782, 483],
   cafe: [696, 554],
   roof: [756, 554],
@@ -24,18 +25,23 @@ export const landmarks = {
   lawnSouth: [675, 930],
   lawnWest: [598, 762],
   lawnEast: [805, 780],
-  gardenEast: [806, 935],
+  gardenEast: [811, 921],
   cottages: [481, 1067],
+  villasEast: [566, 995],
   villasWest: [392, 1094],
   gardenWest: [469, 975],
   spa: [620, 990],
   pool: [550, 1175],
   poolDeck: [567, 1120],
-  fountain: [521, 1324],
-  necklace: [458, 1231],
+  fountain: [512, 1331],
+  amphitheatre: [472, 1341],
+  sandPit: [436, 1325],
+  necklace: [451, 1253],
   wing: [666, 1230],
-  northWing: [708, 1048],
-  endWing: [668, 1313],
+  northWing: [695, 1097],
+  endWing: [655, 1311],
+  recreation: [673, 1251],
+  emeraldHall: [652, 1384],
   entryWing: [624, 1094],
   bend: [405, 1291],
   service: [867, 1009],
@@ -47,7 +53,12 @@ const perimeter: Point[] = [
   [490, 220],
   [583, 172],
   [745, 265],
-  [957, 632],
+  // Include the lobby and banquet gate returns, with a small GPS margin.
+  [887, 453],
+  [968, 616],
+  [978, 733],
+  [930, 854],
+  [922, 969],
   [876, 1056],
   [822, 1442],
   [619, 1479],
@@ -75,8 +86,11 @@ export const nodes: Record<string, Point> = {
   drive: [615, 275],
   turn: [705, 316],
   parking: [716, 386],
-  reception: [684, 460],
-  west: [631, 500],
+  arrival: [717, 421],
+  reception: landmarks.checkin,
+  forecourt: [669, 470],
+  west: [644, 509],
+  kids: [633, 536],
   terrace: [625, 561],
   // Follow the curved perimeter walk painted in flight/grounds.ts. Long
   // chords between entrances can cut across the lawn or flower beds.
@@ -103,13 +117,14 @@ export const nodes: Record<string, Point> = {
   westWalk: [578, 683],
   northWest: [588, 647],
   terraceTurn: [612, 612],
-  cottageEntry: [602, 944],
-  cottageBend: [599, 982],
-  cottageTurn: [590, 1017],
+  stairFoot: [620, 914],
+  cottageEntry: [606, 938],
+  cottageBend: [599, 978],
+  cottageTurn: [591, 1016],
   cottage: [577, 1044],
   terraceSteps: [589, 1052],
   terraceFoot: [615, 1060],
-  spa: [620, 1044],
+  spa: [626, 1042],
   cottageSouth: [549, 1086],
   deck: [481, 1131],
   car: [413, 1142],
@@ -129,48 +144,60 @@ export const nodes: Record<string, Point> = {
   westPool: [395, 1267],
   // Take the outer path around the sand pit, amphitheatre and gazebo.
   playArea: [402, 1318],
+  sandPit: [416, 1312],
   southBend: [413, 1341],
   southTurn: [429, 1360],
   southWalk: [452, 1376],
   seating: [490, 1393],
+  amphitheatre: [478, 1374],
   outerWalk: [545, 1412],
   end: [600, 1422],
   gardenEntry: [598, 1401],
   gardenWalk: [584, 1365],
   fountain: [577, 1332],
   blockB: [576, 1306],
+  blockBWalk: [589, 1325],
+  blockBSteps: [611, 1327],
+  blockBEntry: [634, 1308],
   fountainTurn: [594, 1251],
+  deckBend: [617, 1205],
   pool: [622, 1168],
   // Stay on the pool side of the circular water features at both wings.
   rooms: [624, 1094],
   roomTurn: [627, 1077],
+  blockAWalk: [649, 1078],
+  blockAEntry: [668, 1093],
   roomApproach: [649, 1061],
   arch: [666, 1029],
   steps: [670, 966],
 }
 const walks = [
-  'gate drive turn parking reception west terrace lawnEntry',
+  'gate drive turn parking arrival reception forecourt west kids terrace lawnEntry',
   'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
   'lawn palmTurn palm palmWalk westTurn westBend westWalk northWest terraceTurn lawnEntry',
-  'lawn cottageEntry cottageBend cottageTurn cottage cottageSouth deck car path lowerLanding',
+  'lawn stairFoot cottageEntry cottageBend cottageTurn cottage cottageSouth deck car path lowerLanding',
   'lowerLanding laneFoot laneStart laneBend laneWest laneTurn laneRear laneEast gardenWest',
   'lowerLanding necklace westPool playArea southBend southTurn southWalk seating outerWalk end',
-  'end gardenEntry gardenWalk fountain blockB fountainTurn pool',
+  'playArea sandPit',
+  'seating amphitheatre',
+  'end gardenEntry gardenWalk fountain blockB fountainTurn deckBend pool',
+  'blockB blockBWalk blockBSteps blockBEntry',
+  'roomTurn blockAWalk blockAEntry',
   'pool rooms roomTurn roomApproach arch steps south',
   'cottage terraceSteps terraceFoot roomTurn',
   'terraceFoot spa',
 ]
-const edges = walks.flatMap((walk) => {
+export const walkingEdges = walks.flatMap((walk) => {
   const keys = walk.split(' ')
   return keys.slice(1).map((key, i) => [keys[i], key])
 })
 export function route(start: string | Point, stop: string) {
   const coords = { ...nodes }
-  const links = [...edges]
+  const links = [...walkingEdges]
   if (typeof start !== 'string') {
     let nearest = Infinity
-    let pair = edges[0]
-    for (const edge of edges) {
+    let pair = walkingEdges[0]
+    for (const edge of walkingEdges) {
       const p = coords[edge[0]],
         q = coords[edge[1]]
       const dx = q[0] - p[0],

@@ -78,9 +78,17 @@ async function check(engine, width, height) {
     await selected('17', 'checkout')
     await tap('15 February')
     await selected('15', 'haldi')
+    const card = page.locator('.event[data-event="haldi"].in-view')
+    await card.waitFor()
+    const cover = card.locator('.event-cover')
+    assert.equal(await cover.evaluate((img) => getComputedStyle(img).animationName), 'none')
     // With motion enabled, redirect an in-flight jump without stopping on
     // the first destination or letting the bar drift away from the content.
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.waitForFunction(() =>
+      document.querySelector('.event[data-event="haldi"] .event-cover')
+        ?.getAnimations().some((animation) => animation.playState === 'running'),
+    )
     const aligned = (day) =>
       page.waitForFunction((day) => {
         const bar = document.querySelector('.dates')

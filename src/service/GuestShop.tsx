@@ -1,8 +1,10 @@
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { CaretRight, MagnifyingGlass, X, Clock } from '../icons'
 import { martHours } from '../guide'
 import { roomLabel, type GuestSnapshot, type Send } from './model'
-import { CartBar, Heart, type Line } from './ShopControls'
+import { CartBar, Heart, LimitToast, type Line } from './ShopControls'
+import { orderLimit } from './orderLimit.mjs'
 import ShopMenu, { type ShopScroll } from './ShopMenu'
 import { OrderCard } from './GuestExtras'
 import { Cart, defaults } from './Cart'
@@ -34,6 +36,9 @@ function readBasket(key: string): Basket | undefined {
       typeof saved?.key === 'string' &&
       Array.isArray(saved.lines) &&
       saved.lines.length > 0 &&
+      // Older drafts can be over the new limits. Let guests reduce them in the cart.
+      saved.lines.length <= 25 &&
+      new Set(saved.lines.map((l: Line) => l?.id)).size === saved.lines.length &&
       saved.lines.every(
         (l: Line) =>
           typeof l?.name === 'string' &&
@@ -253,6 +258,14 @@ function Storefront({
   const browsing = tab === 'Menu' || favourites || tab === 'Buy Again'
   const { lines } = basket
   const count = lines.reduce((n, l) => n + l.quantity, 0)
+  const limit = orderLimit(lines)
+  const [notice, setNotice] = useState<{ message: string; target: Element }>()
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(undefined), 2200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   useEffect(() => {
     try {
@@ -340,15 +353,24 @@ function Storefront({
     return () => window.removeEventListener('popstate', navigate)
   }, [signingIn, count, guest, setDraft, dismiss])
   function update(line: Line) {
-    if (line.quantity < 0 || line.quantity > 10 || busy) return
-    const next = lines.some((l) => l.id === line.id)
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 0 || busy) return false
+    const current = lines.find((l) => l.id === line.id)
+    const next = current
       ? lines.map((l) => (l.id === line.id ? line : l))
       : [...lines, line]
     const items = next.filter((l) => l.quantity > 0)
-    if (items.reduce((n, l) => n + l.quantity, 0) > 25) return
+    const message = orderLimit(items)
+    if (message && line.quantity > (current?.quantity ?? 0)) {
+      // A product sheet is a native modal, above the main shop's stacking context.
+      const shop = head.current?.parentElement
+      if (shop) setNotice({ message, target: shop.querySelector('.shop-sheet[open]') ?? shop })
+      return false
+    }
+    setNotice(undefined)
     setBasket(newBasket(items, items.length ? options : defaults))
+    return true
   }
-  const cart = { lines, count, update }
+  const cart = { lines, count, limit, update }
   async function place() {
     if (
       !guest ||
@@ -356,6 +378,7 @@ function Storefront({
       !isRoomNumber(guest.room) ||
       deliveryClosed ||
       !count ||
+      limit ||
       busy ||
       lines.some((l) => !products.some((p) => l.id === p.id && l.name === p.name))
     )
@@ -410,6 +433,7 @@ function Storefront({
   const title = tab === 'Menu' ? 'MJ Mart' : tab
   return (
     <div className="rs-shop">
+      {notice && createPortal(<LimitToast message={notice.message} />, notice.target)}
       <header ref={head} className="shop-head">
         <button
           className="shop-back"
@@ -491,7 +515,7 @@ function Storefront({
         )}
       </header>
       {(browsing || tab === 'Cart') &&
-        (hours.closed || count >= 25 || (tab === 'Cart' && deliveryClosed)) && (
+        (hours.closed || (tab === 'Cart' && deliveryClosed)) && (
           <div className="mart-hours" role="status">
             {tab === 'Cart' && options.scheduledFor && deliveryClosed && !menu.settings?.martPaused
               ? 'Outside delivery hours · ' +
@@ -499,9 +523,7 @@ function Storefront({
                 '–' +
                 menu.settings?.martClose +
                 ' IST'
-              : hours.closed
-                ? hours.label
-                : 'Cart limit reached · 25 items'}
+              : hours.label}
           </div>
         )}
       {browsing && (

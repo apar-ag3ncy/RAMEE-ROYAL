@@ -10,6 +10,7 @@ import {
   X,
 } from './icons'
 import { categories, desk, places, type Place, type Category } from './places'
+import { roomLocation } from './roomLocations'
 import type { ResortEvent } from './events'
 import { VenueIcon } from './Wayfinding'
 import './discover.css'
@@ -115,12 +116,19 @@ const aliases: Record<string, string> = {
   fitness: 'Fitness Center',
   tanatan: 'restaurant',
   reception: 'lobby front desk hotel reception',
-  rooms: 'room block a room block b',
+  blockA: 'wing a first pond',
+  blockB: 'wing b second pond',
+  oyster: 'oyester board room',
   imperial: 'banquet wedding hall',
   games: 'kids play zone games zone',
   lawn: 'aravalli lawns entrance aravali lawns entrance aravali garden',
-  garden: 'santorini gardens amphitheater',
-  amangiri: 'upper amangiri garden cottage upper garden',
+  garden: 'santorini gardens gazebo',
+  amphitheatre: 'amphitheater outdoor seating',
+  kids: 'playground',
+  sandPit: 'slide for kids sandpit',
+  amangiri: 'upper amangiri garden cottage upper garden amangiri bagh',
+  butterfly: 'butterfly gardens',
+  necklace: 'necklace gardens gazebo',
   radda: 'aradda club',
   pool: 'poolside',
   amritam: 'amritam restaurant first floor',
@@ -164,7 +172,7 @@ export function Directory({
   toggle,
   events,
 }: {
-  select: (place: Place) => void
+  select: (place: Place, roomNumber?: string) => void
   saved: string[]
   toggle: (place: Place) => void
   events: ResortEvent[]
@@ -177,6 +185,7 @@ export function Directory({
     filters.current?.closest('.sheet-content')?.scrollTo({ top: 0, behavior: 'instant' })
   }, [category, q])
   const text = normalize(q)
+  const room = roomLocation(q)
   // Search the current itinerary so an announced venue change moves its result too.
   const occasions = new Map<string, string>()
   if (text) {
@@ -191,6 +200,9 @@ export function Directory({
     const matches =
       category === 'Saved' ? saved.includes(p.id) : category === 'All' || category === p.category
     if (!matches || !text) return matches
+    if (room.id !== 'rooms') return p.id === room.id
+    // Removing the dash from a range like 314–331 would also match "143".
+    if (p.category === 'Stay' && /\d{3}/.test(text)) return false
     return (
       occasions.has(p.id) ||
       [p.name, p.area, p.category, p.about, p.id, aliases[p.id] ?? ''].some((field) =>
@@ -198,6 +210,16 @@ export function Directory({
       )
     )
   })
+  // Put the actual destination ahead of venues mentioning it in directions.
+  if (text) {
+    const rank = (p: Place) => {
+      const name = normalize(p.name)
+      if (name === text) return 0
+      if (name.includes(text) || normalize(aliases[p.id] ?? '').includes(text)) return 1
+      return 2
+    }
+    list.sort((a, b) => rank(a) - rank(b))
+  }
   const emptySaved = category === 'Saved' && saved.length === 0
   return (
     <div className="directory">
@@ -207,7 +229,7 @@ export function Directory({
           <input
             data-search-focus
             aria-label="Search places"
-            placeholder="Search places and events"
+            placeholder="Places, events or room number"
             enterKeyHint="search"
             value={q}
             onChange={(e) => query(e.target.value)}
@@ -247,7 +269,10 @@ export function Directory({
       </div>
       {list.map((p) => (
         <div className="result" key={p.id}>
-          <button className="item" onClick={() => select(p)}>
+          <button
+            className="item"
+            onClick={() => select(p, room.id !== 'rooms' ? q.trim() : undefined)}
+          >
             <img
               src={'/guide/' + (nearbyView[p.id] ?? p.stop) + '.webp'}
               width="50"
@@ -259,7 +284,7 @@ export function Directory({
               {p.name}
               <small>
                 <VenueIcon place={p} size={15} />
-                {occasions.get(p.id) ?? p.area}
+                {room.floor ?? room.cottage?.area ?? occasions.get(p.id) ?? p.area}
               </small>
             </span>
           </button>

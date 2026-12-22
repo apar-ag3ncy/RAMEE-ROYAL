@@ -1,11 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { occurrences, calendarText, reminderTitle } from '../src/events.ts'
+import { occurrences, calendarText, eventTime, reminderTitle } from '../src/events.ts'
 
 const feed = JSON.parse(readFileSync(new URL('../public/events.json', import.meta.url), 'utf8'))
 const entries = occurrences(feed)
 const base = feed.events[0]
+
+test('cards, details and outfit pages only show an end time when supplied', () => {
+  assert.equal(eventTime(base), '10:30 AM onwards')
+  assert.equal(eventTime({ ...base, endLabel: '12:30 PM' }), '10:30 AM – 12:30 PM')
+  assert.equal(eventTime({ timeLabel: 'Post Dinner' }), 'Post Dinner')
+})
 
 test('all event and meal reminders fit the compact notification title', () => {
   for (const event of entries) {

@@ -1,47 +1,7 @@
 import { useRef, useState, useEffect, useLayoutEffect, type RefObject } from 'react'
 import { UsersThree, Rotate, Profile } from '../icons'
 import type { Product, Order } from './model'
-import { Photo, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
-
-const stickers: Record<string, string> = {
-  kurkure: 'For your midnight cravings.',
-  dairymilk: 'Kuch meetha ho jaaye!',
-  bhujia: 'A little taste of Rajasthan.',
-  aampanna: 'Sip, sip, baraat!',
-  goodday: 'Good day, better wedding.',
-  coffee: 'Because the baraat is at 9 AM!',
-  tictac: 'For those close-up conversations.',
-  wipes: 'Haldi happens.',
-  lipbalm: 'Udaipur winters are no joke.',
-  bandaid: 'For when your juttis betray you.',
-  crocin: 'Takes care of them all, paracetamol.',
-  ors: 'Thank us later.',
-  chai: 'Chai before the dance floor.',
-  water: 'Hydrate between dances.',
-  towels: 'A fresh start.',
-  dental: 'Ready for the close-up.',
-  pads: 'A little backup.',
-  hairties: 'For the dance floor.',
-  pins: 'Keep the pleats in place.',
-  tape: 'For a secure fit.',
-  sewing: 'A stitch in time.',
-  cable: 'Stay connected.',
-  powerbank: 'On loan for the celebrations.',
-  none: 'A little wedding treat.',
-}
-
-function Sticker({ item }: { item: Product }) {
-  const label =
-    item.photo === 'none' && /menu/i.test(item.name)
-      ? 'What’s cooking?'
-      : stickers[item.photo] ?? stickers[item.id]
-  if (!label) return null
-  return (
-    <span className="shop-sticker" data-photo={item.photo}>
-      {label}
-    </span>
-  )
-}
+import { Photo, ProductDescription, Quantity, SaveItem, Sheet, type CartActions } from './ShopControls'
 
 function Categories() {
   return (
@@ -245,8 +205,7 @@ export default function ShopMenu({
                   <h4>
                     <button onClick={() => setSelected(item.id)}>{item.name}</button>
                   </h4>
-                  <p>{item.description}</p>
-                  <Sticker item={item} />
+                  <ProductDescription item={item} />
                 </div>
               </article>
             ))}
@@ -266,8 +225,10 @@ export default function ShopMenu({
         </div>
       </div>
       {product && (
-        <Sheet title={product.name} close={() => setSelected(undefined)}>
-          <div className="shop-detail">
+        <Sheet
+          title={product.name}
+          close={() => setSelected(undefined)}
+          hero={
             <div className="shop-detail-photo">
               <Photo product={product} />
               <SaveItem
@@ -277,9 +238,9 @@ export default function ShopMenu({
               />
               <Quantity item={product} cart={cart} onAdd={() => setSelected(undefined)} />
             </div>
-            <p>{product.description}</p>
-            <Sticker item={product} />
-          </div>
+          }
+        >
+          <ProductDescription item={product} />
         </Sheet>
       )}
     </>

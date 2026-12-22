@@ -3,7 +3,7 @@ import { W, H, atlasScale, paintSoil, radial, type Soil } from './soil'
 import { canopyGeometry } from './valley'
 import { poolFloor, type WaterFactory } from './pool'
 import { roomPonds, terrace as cottageTerrace } from './registration'
-import { meterPerPixel as m, nodes } from '../geo'
+import { landmarks, meterPerPixel as m, nodes, walkingEdges } from '../geo'
 import * as THREE from 'three'
 
 // Survey grid shared with the guide. Distances on the canvas use pixels from
@@ -175,7 +175,8 @@ function gardenFountain() {
   base.computeVertexNormals()
   const fountain = new THREE.Mesh(base, new THREE.MeshLambertMaterial({ map: texture(face) }))
   fountain.rotation.x = -pi / 2
-  fountain.position.set(X(512), 0, Z(1331))
+  const [x, y] = landmarks.fountain
+  fountain.position.set(X(x), 0, Z(y))
   fountain.receiveShadow = true
   return fountain
 }
@@ -342,7 +343,7 @@ export function makeGrounds(
   // Outer road and the two carriageways of NH 8.
   const highway = new Path2D('M588 -30L-50 1388')
   const service = new Path2D(
-    'M712 0Q699 175 732 318C743 457 818 428 897 501Q960 576 970 730Q1018 1054 1160 1172L1300 1220M334 1372Q505 1439 685 1448Q767 1466 941 1628L1285 1598M1017 920L919 1001Q826 935 737 1006L708 1307L712 1427',
+    'M712 0Q699 175 754 318C780 427 840 397 919 484Q990 559 993 730Q1018 1054 1160 1172L1300 1220M334 1372Q505 1469 685 1478Q767 1487 941 1628L1285 1598M1017 920L919 1001Q826 981 767 1010',
   )
   // Dust collects in the verge and softens the edges of the service lanes.
   line(c, service, 25, '#302e245b')
@@ -402,7 +403,7 @@ export function makeGrounds(
   const tile = c.createPattern(pavers.canvas, 'repeat')!
   tile.setTransform(new DOMMatrix().rotate(-23.6).scale(0.49))
   const forecourt = new Path2D(
-    'M606 567L622 442L495 390L551 232L609 263Q709 245 731 333L754 418L857 489L873 558L709 624Z',
+    'M580 567L612 442L506 397L537 328L520 319L551 232L609 263Q709 245 731 333L754 405L857 473L894 540L709 624Z',
   )
   paint(c, forecourt, tile)
   mottle(forecourt, 0.42, 1.3)
@@ -450,24 +451,83 @@ export function makeGrounds(
     [857, 560],
   ])
     glow(x, y, 28)
-  const bays: XY[] = []
-  for (let i = 0; i < 3; i++) {
-    const ax = 518 + i * 14,
-      ay = 354 + i * 31,
-      bx = 646 + i * 14,
-      by = ay - 56
-    const hedge = edge([ax, ay], [bx, by])
-    line(c, hedge, 10, '#56573c')
-    line(c, hedge, 7, '#91a052')
-    for (let j = 0; j <= 12; j++) {
-      const x = ax + j * 10.5,
-        y = ay - j * 4.6
-      line(c, edge([x + 2, y + 5], [x + 9, y + 21]), 0.78, '#efead4')
-      if (rand() < 0.66 && j !== 4 && j !== 12 && j >= (i === 2 ? 3 : i))
-        bays.push([x + 10.4, y + 10.2])
+  // Three angled islands. Keep the painted spaces, parked cars and planted
+  // dividers on the same axes and leave a clear aisle between rows.
+  const bays: [number, number, number][] = []
+  const parking = new Path2D()
+  function bayRow(x: number, y: number, yaw: number) {
+    const dx = Math.cos(yaw),
+      dy = Math.sin(yaw)
+    return (along: number, depth: number): XY => [
+      x + along * dx + depth * dy,
+      y - along * dy + depth * dx,
+    ]
+  }
+  const parkingAngle = 0.56
+  const rows = [
+    { at: bayRow(548, 327, parkingAngle), count: 6 },
+    { at: bayRow(557, 388, parkingAngle), count: 13 },
+    { at: bayRow(615, 423, parkingAngle), count: 8 },
+  ]
+  for (const { at, count } of rows) {
+    const length = count * 9.5
+    const hedge = edge(at(0, 0), at(length, 0))
+    line(c, hedge, 5, '#56573c')
+    line(c, hedge, 4, '#91a052')
+    for (const side of [-1, 1]) {
+      for (let j = 0; j <= count; j++) {
+        const d = j * 9.5
+        line(c, edge(at(d, side * 2.5), at(d, side * 21)), 0.75, '#efead4')
+        if (j < count && rand() < 0.46) bays.push([...at(d + 4.75, side * 12), parkingAngle])
+      }
+    }
+    parking.moveTo(...at(0, -21))
+    parking.lineTo(...at(length, -21))
+    parking.lineTo(...at(length, 21))
+    parking.lineTo(...at(0, 21))
+    parking.closePath()
+  }
+  // Outside Gate 1 the highway frontage has six short bays and four
+  // long coach bays. Even the open end of each bay clears moving traffic.
+  const roadAngle = pi / 2 - Math.atan(0.45)
+  const frontage = bayRow(508, 281, roadAngle)
+  for (let j = 0; j < 10; j++) {
+    const start = j < 6 ? j * 9.5 : 57 + (j - 6) * 12.5
+    const end = start + (j < 6 ? 9.5 : 12.5)
+    const depth = j < 6 ? 19 : 39
+    const bay = edge(frontage(-start, 0), frontage(-start, depth))
+    bay.lineTo(...frontage(-end, depth))
+    bay.lineTo(...frontage(-end, 0))
+    paint(c, bay, '#99958a')
+    line(c, bay, 0.75, '#f5edda')
+    if (j === 1 || j === 4) bays.push([...frontage(-start - 4.75, 9.5), roadAngle])
+  }
+  // A dedicated, smaller strip for golf carts runs along the lobby drive.
+  const cartAngle = pi / 2 - Math.atan(46 / 180)
+  const cartRow = bayRow(605, 470, cartAngle)
+  parking.moveTo(...cartRow(0, 0))
+  parking.lineTo(...cartRow(-84, 0))
+  parking.lineTo(...cartRow(-84, 14))
+  parking.lineTo(...cartRow(0, 14))
+  parking.closePath()
+  for (let j = 0; j <= 14; j++)
+    line(c, edge(cartRow(-j * 6, 1), cartRow(-j * 6, 14)), 0.7, '#fff1c9')
+  for (const slot of [1, 2, 8, 11]) {
+    const middle = -slot * 6 - 3
+    const center = cartRow(middle, 7.5)
+    contact(...center, 1.3, 3.1, cartAngle)
+    boxes.build(...center, 0.4, 1.12, 0.34, 2.82, '#245277', cartAngle)
+    boxes.build(...center, 1.86, 1.28, 0.12, 2.94, '#faf2df', cartAngle)
+    for (const d of [3.6, 11.4]) {
+      boxes.build(...cartRow(middle, d), 0.81, 1.06, 0.49, 0.19, '#bea583', cartAngle)
+      for (const side of [-1.85, 1.85]) {
+        const point = cartRow(middle + side, d)
+        boxes.build(...point, 1.17, 0.055, 1.28, 0.055, '#36444f', cartAngle)
+        boxes.build(...point, 0.2, 0.22, 0.4, 0.43, '#373b3d', cartAngle)
+      }
     }
   }
-  paint(c, new Path2D('M713 625L873 528L953 681L900 846L812 845L787 811L722 719Z'), tile)
+  paint(c, new Path2D('M713 625L875 508L954 681L938 746L900 846L812 845L787 811L722 719Z'), tile)
   for (const [x, y, r] of [
     [742, 525, 84],
     [850, 676, 87],
@@ -504,16 +564,31 @@ export function makeGrounds(
   lane.quadraticCurveTo(279, 1112, ...nodes.laneTurn)
   lane.bezierCurveTo(357, 1049, 370, 1042, ...nodes.gardenWest)
   lane.bezierCurveTo(484, 1028, 492, 1011, 504, 968)
-  lane.quadraticCurveTo(510, 943, 532, 913)
-  const turning = circle(532, 913, 20)
+  const island: XY = [524, 909]
+  lane.quadraticCurveTo(510, 943, ...island)
+  const turning = circle(...island, 28)
+  // The outer drive runs behind both blocks, between the rooms and the
+  // plant buildings. Guests follow the shorter, separate poolside walk.
   const south = new Path2D(
-    'M388 1181C416 1224 360 1326 452 1376Q549 1424 629 1424L694 971Q830 997 901 974L891 847L811 844M620 908L601 970L660 996Q694 979 709 942',
+    'M388 1181C416 1224 360 1326 452 1376Q540 1419 600 1422' +
+      'Q630 1444 667 1441Q687 1440 692 1415L760 1012Q764 988 781 983' +
+      'Q838 976 891 954L891 847L811 844M781 983Q743 985 713 975L682 936',
   )
   const poolWalk = new Path2D(
-    'M682 977Q680 1043 627 1077C611 1122 650 1175 594 1251Q555 1313 598 1401Q629 1425 602 1423L649 1434',
+    'M620 914Q636 936 670 958Q681 1029 627 1077C611 1122 650 1175 594 1251Q555 1313 598 1401L600 1422',
+  )
+  // The plaza behind the round lobby links to the perimeter road around
+  // Imperial. Gates 2 and 3 open to the service lane, off the guest walk.
+  const banquetRoad = new Path2D(
+    'M717 410C766 400 839 467 857 534L876 533L934 502' +
+      'M876 533C924 570 944 637 946 703Q949 725 939 741L891 847' +
+      'M944 665L990 659',
+  )
+  const playLawn = new Path2D(
+    'M661 514Q649 522 641 549Q639 555 658 560L671 566Q661 545 661 514Z',
   )
   // Curb lines are painted beneath all joined central paths.
-  const drives = [loop, villas, south, poolWalk, lane]
+  const drives = [loop, villas, south, poolWalk, banquetRoad]
   // Keep ground-level plants outside the raised walk and away from the
   // footpaths. Do these tests once during construction, in reference pixels.
   const clearance = canvas(1, 1)
@@ -525,15 +600,18 @@ export function makeGrounds(
       'M848 735L932 721L874 828L857 828Z' + // banquet service wing
       'M596 1018L614 1021L635 1051L646 1043L643 1022L657 987L640 954L616 955Z' + // pavilion
       'M694 986L748 997L679 1429L625 1418Z' + // pool-facing guest rooms
-      'M747 1147L817 1165L800 1266L729 1244Z' + // rear service roofs
-      'M684 1305L735 1309L729 1366L773 1370L768 1452L691 1444Z',
+      'M764 1110L825 1126L792 1316L735 1307Z' + // plant and panel rooms
+      'M724 1367L769 1369L766 1450L720 1447Z',
   )
+  occupied.addPath(parking)
+  occupied.addPath(playLawn)
   const terraceEdge = new Path2D()
   terraceEdge.moveTo(...cottageTerrace[0])
   for (const [x, y] of cottageTerrace) terraceEdge.lineTo(x, y)
   terraceEdge.closePath()
   occupied.addPath(terraceEdge)
   occupied.addPath(turning)
+  occupied.rect(662, 900, 44, 24)
   for (const [x, y, r] of roomPonds) occupied.addPath(circle(x, y, r + 3))
   const gazebos: XY[] = [
     [475, 1243],
@@ -541,33 +619,22 @@ export function makeGrounds(
   ]
   for (const [x, y] of gazebos) occupied.addPath(circle(x, y, 11))
   const pathPlan = new Path2D()
-  for (const p of [...drives, entry]) pathPlan.addPath(p)
-  // Keep the route clear across paving, including the spa landing and the
-  // little bends around the water features at both room blocks.
-  for (const [start, ...stops] of [
-    [
-      'end',
-      'gardenEntry',
-      'gardenWalk',
-      'fountain',
-      'blockB',
-      'fountainTurn',
-      'pool',
-      'rooms',
-      'roomTurn',
-      'roomApproach',
-      'arch',
-      'steps',
-      'south',
-    ],
-    ['terraceSteps', 'terraceFoot', 'roomTurn'],
-    ['terraceFoot', 'spa'],
-    ['hallTurn', 'hallBend', 'hall', 'east', 'eastTurn'],
-  ]) {
+  for (const p of [...drives, lane, entry]) pathPlan.addPath(p)
+  // Also clear the walking graph, including paths through paved forecourts.
+  for (const [start, stop] of walkingEdges) {
     pathPlan.moveTo(...nodes[start])
-    for (const key of stops) pathPlan.lineTo(...nodes[key])
+    pathPlan.lineTo(...nodes[stop])
   }
   function clearOfWalk(x: number, y: number, radius: number) {
+    // Keep the full width of both arrival lanes and the gate returns clear.
+    if (y < 860) {
+      clearance.lineWidth = 2 * (radius + 9)
+      if (
+        clearance.isPointInStroke(banquetRoad, x, y) ||
+        clearance.isPointInStroke(entry, x, y) ||
+        clearance.isPointInStroke(service, x, y)
+      ) return false
+    }
     clearance.lineWidth = 2 * radius
     return (
       !clearance.isPointInPath(occupied, x, y) &&
@@ -575,8 +642,15 @@ export function makeGrounds(
       !clearance.isPointInStroke(pathPlan, x, y)
     )
   }
-  paint(c, circle(532, 913, 22), '#aea99b')
-  paint(c, turning, tile)
+  // The back lane follows the open hillside. Blend its dusty shoulders
+  // into the grass instead of continuing the resort's kerbs and paving.
+  line(c, lane, 33, '#a59c684a')
+  line(c, lane, 24, '#b8a57f70')
+  line(c, lane, 16, '#aa9c7edb')
+  line(c, lane, 10, '#c1b69d6b')
+  paint(c, turning, '#aca284')
+  mottle(turning, 0.8, 0.77)
+  radial(c, ...island, 16, '#6b804c')
   for (const drive of drives) line(c, drive, 28, '#1a231b36')
   for (const drive of drives) line(c, drive, 22, '#1b1c1e8d')
   for (const drive of drives) line(c, drive, 20, '#c4beb2')
@@ -591,17 +665,34 @@ export function makeGrounds(
     line(c, drive, 13, tile)
   }
   line(c, edge(nodes.terraceFoot, nodes.spa), 12, tile)
-  paint(c, circle(532, 913, 18.5), tile)
-  mottle(turning, 0.45, 0.7)
-  // Amangiri Bagh occupies the pocket between the boundary and the cottage
-  // drive. Keep the centre uninterrupted, including in the night light map.
+  // The small play lawn next to reception is separate from the sand
+  // pit at the other end of the property. A two-seat swing marks this one.
+  line(c, playLawn, 2.1, '#d7cdb3')
+  paint(c, playLawn, '#72a054')
+  mottle(playLawn, 0.68, 0.49)
+  contact(652, 544, 1.8, 4.5, 0)
+  boxes.build(652, 544, 2.15, 0.15, 0.15, 4.42, '#cf7c45')
+  for (const side of [-1, 1]) {
+    const y = 544 + side * 7.4
+    for (const foot of [-1, 1])
+      boxes.build(652 + foot * 1.6, y, 1.07, 0.14, 2.31, 0.14, '#376293', pi / 2, -foot * 0.386)
+    const seat = 544 + side * 3.6
+    boxes.build(652, seat, 0.5, 0.4, 0.09, 0.67, '#e5b552')
+    for (const d of [-1, 1])
+      boxes.build(652, seat + d, 1.32, 0.04, 1.66, 0.04, '#495556')
+  }
+  glow(652, 544, 22)
+  // The treeline is the edge of Amangiri Bagh. Keep the centre clear
+  // and the lower end open where the lane rounds the cottages.
   const amangiri = new Path2D(
-    'M416 1019C416 982 456 922 481 905Q497 894 508 907C514 932 487 990 459 1010Q418 1037 416 1019Z',
+    'M408 1010C410 984 433 947 459 914Q480 888 495 907' +
+      'C504 931 484 993 451 1016Q418 1031 408 1010Z',
   )
-  paint(c, amangiri, '#46763f')
+  line(c, amangiri, 12, '#49703c70')
+  paint(c, amangiri, '#397039')
   c.save()
   c.clip(amangiri)
-  radial(c, 466, 962, 76, '#73a94d')
+  radial(c, 462, 962, 76, '#64a549')
   for (let x = 398; x < 550; x += 17) line(c, edge([x, 927], [x + 76, 994]), 8.5, '#ecffca0d')
   mottle(amangiri, 0.61, 0.6)
   line(c, amangiri, 15, '#15332326')
@@ -631,12 +722,31 @@ export function makeGrounds(
   line(c, lawn, 28, '#1226041c')
   line(c, lawn, 12, '#182c0421')
   c.restore()
+  // At the spa end of Aravali, twin flights flank a landing with a narrow
+  // water feature facing the lawn. The perimeter walk passes behind it.
+  boxes.build(684, 915, 0.45, 4.4, 0.9, 4.3, '#e1d5bc')
+  for (const side of [-1, 1]) {
+    for (let step = 0; step < 6; step++) {
+      const height = (6 - step) * 0.15
+      const x = 684 + (side * (2.2 + (step + 0.5) * 0.38)) / m
+      boxes.build(x, 915, height / 2, 0.38, height, 4.3, '#eee3ce')
+    }
+  }
+  boxes.build(684, 904, 0.25, 9.2, 0.5, 1.6, '#e3d9c4')
+  boxes.build(684, 904, 0.51, 8.9, 0.08, 1.3, '#264776')
+  boxes.build(684, 904, 0.56, 8.6, 0.03, 1.05, '#4fa9c6')
+  // Butterfly Garden has two planted lobes tapering down towards Block A.
   const eastLawn = new Path2D(
-    'M727 963C730 945 758 941 778 924C802 908 821 873 849 881Q877 892 853 928C836 952 810 958 782 963Q729 979 727 963Z',
+    'M769 945C778 917 820 866 850 878Q867 886 851 913C838 940 816 949 791 949Q766 960 769 945Z',
   )
-  paint(c, eastLawn, '#61894a')
-  mottle(eastLawn, 0.86, 0.8)
-  line(c, eastLawn, 2, '#aca795')
+  const lowerLawn = new Path2D(
+    'M721 955Q725 943 753 938Q763 934 764 944Q767 956 789 955Q779 967 752 966Q716 968 721 955Z',
+  )
+  for (const shape of [eastLawn, lowerLawn]) {
+    paint(c, shape, shape === eastLawn ? '#719e48' : '#537d3b')
+    mottle(shape, 0.86, 0.8)
+    line(c, shape, 1.6, '#c8be9d')
+  }
   const shadows: [number, number, number][] = [
     [744, 528, 119],
     [841, 681, 125],
@@ -654,42 +764,62 @@ export function makeGrounds(
   // Guest-wing forecourt and blue mosaic medallion at Santorini Garden.
   line(c, edge([718, 1014], [649, 1403]), 79, tile)
   line(c, edge([729, 1007], [660, 1416]), 65, '#443a2b9e')
-  shadow(512, 1331, 22)
-  const seating = new Path2D()
-  seating.arc(512, 1331, 52, pi / 2 - 0.4, pi / 2 + 1.16)
-  line(c, seating, 24, '#18202738')
-  line(c, seating, 17, '#19212255')
+  // The open ground in front of the crescent belongs to Santorini. The
+  // narrower Necklace lawn runs behind it along the inside of the road.
+  const santorini = new Path2D(
+    'M464 1324Q478 1298 498 1297C520 1296 515 1267 536 1267C561 1271 552 1317 574 1369' +
+      'Q590 1405 560 1404Q507 1399 467 1365Q453 1348 464 1324Z',
+  )
+  const necklace = new Path2D(
+    'M403 1205C433 1191 456 1214 480 1214Q502 1214 493 1257' +
+      'C488 1282 448 1288 445 1310L408 1300Z',
+  )
+  for (const area of [santorini, necklace]) {
+    paint(c, area, area === santorini ? '#799949' : '#628d48')
+    mottle(area, 0.78, 0.69)
+    c.save()
+    c.clip(area)
+    line(c, area, 20, '#26422225')
+    c.restore()
+  }
+  const [fx, fy] = landmarks.fountain
+  shadow(fx, fy, 22)
   group.add(gardenFountain())
-  // The grass rises into five curved white tiers with two blue stair aisles.
-  const arc = 0.12
-  for (let row = 0; row < 5; row++) {
-    const r = 46 + row * 2.65
-    const h = (row + 1) * 0.25
-    for (let section = -6; section <= 6; section++) {
-      const a = -0.38 + section * arc
-      const dx = Math.sin(a),
-        dy = Math.cos(a)
-      const x = 512 + dx * r,
-        y = 1331 + dy * r
-      const width = 2 * (r + 1.36) * m * Math.tan(arc / 2)
-      boxes.build(x, y, h / 2, width, h, 2.7 * m, '#eeeade', a)
-      if (Math.abs(section) === 3) {
-        boxes.build(x - dx * 1.36, y - dy * 1.36, h - 0.11, 1.18, 0.19, 0.04, '#19539a', a)
-      } else if (section % 2 === 0) {
-        lights.build(
-          x - dx * 1.38,
-          y - dy * 1.38,
-          h - 0.12,
-          0.105,
-          0.083,
-          0.049,
-          night ? '#ffda9e' : '#314962',
-          a,
-        )
+  glow(fx, fy, 31, '#e9d7be')
+
+  // The five tiers turn back at either end, following the hillside rather
+  // than a circle centred on the fountain. Offset each row along the normal.
+  const seating = new THREE.CatmullRomCurve3(
+    [[485, 1307], [481, 1320], [472, 1335], [471, 1349], [481, 1364], [507, 1376]]
+      .map(([x, y]) => new THREE.Vector3(x, y, 0)),
+  ).getSpacedPoints(24)
+  const shadowLine = new Path2D()
+  for (const p of seating) shadowLine.lineTo(p.x, p.y)
+  line(c, shadowLine, 23, '#18202738')
+  line(c, shadowLine, 17, '#19212255')
+  const depth = 3.2
+  for (let row = -2; row <= 2; row++) {
+    const h = (row + 3) * 0.25
+    const tier = seating.map((point, i) => {
+      const prev = seating[Math.max(0, i - 1)]
+      const next = seating[Math.min(seating.length - 1, i + 1)]
+      const tangent = next.clone().sub(prev).normalize()
+      return new THREE.Vector2(point.x - row * depth * tangent.y, point.y + row * depth * tangent.x)
+    })
+    for (let i = 1; i < tier.length; i++) {
+      const p = tier[i - 1], q = tier[i]
+      const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2
+      const a = -Math.atan2(q.y - p.y, q.x - p.x)
+      const width = p.distanceTo(q) * m + 0.16
+      boxes.build(x, y, h / 2, width, h, depth * m + 0.02, '#eeeade', a)
+      const u = x - Math.sin(a) * depth / 2, v = y - Math.cos(a) * depth / 2
+      if (i === 5 || i === 19) {
+        boxes.build(u, v, h - 0.15, width, 0.18, 0.4, '#41679a', a)
+      } else if (i % 3 === 0) {
+        lights.build(u, v, h - 0.12, 0.105, 0.083, 0.049, night ? '#ffda9e' : '#314962', a)
       }
     }
   }
-  glow(512, 1331, 31, '#e9d7be')
 
   // Octagonal shelters on the Necklace and Santorini garden slopes.
   const roofs = batches(group, new THREE.ConeGeometry(0.5, 1, 8), solid)
@@ -720,19 +850,19 @@ export function makeGrounds(
     glow(x, y, 21, '#ffd081')
   }
   roofs.flush()
-  // The play area runs along the inside edge of the lower garden road.
-  const sand = new Path2D('M420 1316Q429 1310 438 1311L453 1342Q445 1350 433 1347Z')
+  // The slides face into the sand pit from the Necklace Garden side.
+  const sand = new Path2D('M419 1299Q437 1292 446 1306L443 1341L429 1345Q418 1321 419 1299Z')
   line(c, sand, 2, '#ac966f')
-  paint(c, sand, '#cfb389')
+  paint(c, sand, '#dfbf8c')
   mottle(sand, 0.82, 0.37)
-  for (const x of [426, 432]) {
-    const yaw = 0.42
+  for (const x of [422, 429]) {
+    const yaw = 0.28
     const slide = (d: number, offset: number) =>
       [
         x + (d * Math.sin(yaw) + offset * Math.cos(yaw)) / m,
-        1311 + (d * Math.cos(yaw) - offset * Math.sin(yaw)) / m,
+        1292 + (d * Math.cos(yaw) - offset * Math.sin(yaw)) / m,
       ] as XY
-    boxes.build(x, 1311, 1.15, 1, 0.12, 0.85, '#f5e5bd', yaw)
+    boxes.build(x, 1292, 1.15, 1, 0.12, 0.85, '#f5e5bd', yaw)
     boxes.build(...slide(1.46, 0), 0.69, 0.85, 0.08, 2.47, '#4886bb', yaw, 0.45)
     for (const side of [-0.43, 0.43]) {
       columns.build(...slide(0, side), 0.85, 0.09, 1.7, 0.09, '#e7dfcc')
@@ -788,33 +918,52 @@ export function makeGrounds(
     [810, 958],
     [764, 966],
   ]
+  // The two breaks in the wall are the gate openings. The piers mark
+  // the actual ends of the masonry, so the verge also stops at each gate.
+  const plazaGate: [XY, XY] = [[895, 506], [910, 534]]
+  const hallGate: [XY, XY] = [[961, 649], [965, 677]]
   const approach: XY[] = [
     [579, 204],
     [605, 250],
     [674, 262],
     [735, 298],
     [740, 386],
-    [792, 429],
+    [799, 416],
     [873, 466],
+    plazaGate[0],
+  ]
+  const plazaWall: XY[] = [
+    plazaGate[1],
     [925, 561],
-    [951, 651],
-    [929, 747],
+    [953, 621],
+    hallGate[0],
+  ]
+  const serviceWall: XY[] = [
+    hallGate[1],
+    [965, 728],
+    [937, 789],
+    [916, 849],
     [909, 967],
   ]
-  const perimeter: XY[] = [
+  const eastWalls = [approach, plazaWall, serviceWall]
+  // The satellite view shows an open bank all the way round the cottage
+  // bend. Stop both the masonry and its formal planting at each end.
+  const entranceWall: XY[] = [
     [544, 258],
-    [492, 387],
+    [520, 319],
+    [537, 328],
+    [506, 397],
     [612, 442],
     [566, 622],
-    [532, 874],
-    [433, 920],
-    [267, 1080],
-    [277, 1131],
+    [537, 836],
+  ]
+  const gardenWall: XY[] = [
     [365, 1179],
     [383, 1323],
     [418, 1380],
     [570, 1435],
-    [690, 1445],
+    [636, 1461],
+    [701, 1459],
   ]
   // Offset the planting strip inwards along each wall. Trunks and lamps
   // planted on the wall's centre line would be encased in the masonry.
@@ -826,7 +975,14 @@ export function makeGrounds(
       return [x + (y1 - y0) * f, y - (x1 - x0) * f]
     })
   }
-  const borders = [inner, west, east, plantedEdge(approach, -4.8), plantedEdge(perimeter, 4.8)]
+  const borders = [
+    inner,
+    west,
+    east,
+    ...eastWalls.map((wall) => plantedEdge(wall, -4.8)),
+    plantedEdge(entranceWall, 4.8),
+    plantedEdge(gardenWall, 4.8),
+  ]
   for (const path of borders) {
     along(path, 33, (x, y) => {
       if (clearOfWalk(x, y, 6)) lamp(x, y)
@@ -838,7 +994,19 @@ export function makeGrounds(
       shadow(x, y, 7)
     })
   }
-  for (const path of [perimeter, approach]) {
+  for (const gate of [plazaGate, hallGate]) {
+    const angle = Math.atan2(gate[1][0] - gate[0][0], gate[1][1] - gate[0][1])
+    for (const [x, y] of gate) {
+      contact(x, y, 1.65, 1.65, angle)
+      boxes.build(x, y, 1.29, 1.26, 2.58, 1.26, '#ede6d6', angle)
+      boxes.build(x, y, 0.33, 1.47, 0.66, 1.47, '#a89782', angle)
+      boxes.build(x, y, 2.62, 1.52, 0.21, 1.52, '#fff5e5', angle)
+      lights.build(x, y, 2.94, 0.53, 0.46, 0.53, night ? '#ffdfac' : '#d4c9ad', angle)
+      boxes.build(x, y, 3.2, 0.64, 0.11, 0.64, '#344e68', angle)
+      glow(x, y, 25)
+    }
+  }
+  for (const path of [entranceWall, gardenWall, ...eastWalls]) {
     // Each span ends exactly on a bend. A fixed stride overshot the lodge
     // drive at one end and left gaps where the boundary changed direction.
     for (let i = 1; i < path.length; i++) {
@@ -924,6 +1092,15 @@ export function makeGrounds(
   line(c, wingLawns, 1.4, '#c9c6b1')
   paint(c, wingLawns, '#587941')
   mottle(wingLawns, 0.68, 0.42)
+  // Keep both approaches level and clear of the curved steps around the water.
+  for (const approach of [
+    [nodes.roomTurn, nodes.blockAWalk, nodes.blockAEntry],
+    [nodes.blockB, nodes.blockBWalk, nodes.blockBSteps, nodes.blockBEntry],
+  ]) {
+    const walk = new Path2D()
+    for (const point of approach) walk.lineTo(...point)
+    line(c, walk, 10, tile)
+  }
   // Two small circular water bodies flank the guest walk, each with
   // curved steps and a low limestone lip around the blue tiles.
   const blue = canvas(192, 192)
@@ -1025,8 +1202,10 @@ export function makeGrounds(
     line(ctx, path, width + 7, '#10182038')
     line(ctx, path, width + 3, '#0c121950')
   }
-  footing(terraceEdge)
-  footing(terraceEdge, 0, paving)
+  const poolWall = new Path2D()
+  for (const [x, y] of cottageTerrace.slice(0, 18)) poolWall.lineTo(x, y)
+  footing(poolWall)
+  footing(poolWall, 0, paving)
   footing(circle(745, 529, 15 / m))
   footing(circle(839, 678, 21.13 / m))
   c.lineCap = 'butt'
@@ -1469,8 +1648,8 @@ export function makeGrounds(
     [598, 1240],
     [630, 1204],
     [618, 1112],
-    [580, 1256],
-    [564, 1291],
+    [552, 1253],
+    [565, 1291],
     [621, 1289],
     [390, 1188],
     [439, 1207],
@@ -1488,14 +1667,11 @@ export function makeGrounds(
   ])
     if (clearOfWalk(x, y, 6)) palm(x, y, between(4.8, 7.2))
   // Parking rows, bougainvillea beds and date palms around the banquet forecourt.
-  for (let i = 0; i < 3; i++) {
-    const ax = 518 + i * 14,
-      ay = 354 + i * 31
-    for (let j = 0; j < 31; j++) {
-      const x = ax + j * 4.17,
-        y = ay - j * 1.82
-      bush(x, y, 1.85, 0.6, j % 6 === 0 ? bracts[0] : pick(green))
-      if (j === 2 || j === 28) palm(x, y, 5.1)
+  for (const { at, count } of rows) {
+    for (let j = 0; j <= count * 2; j++) {
+      const [x, y] = at(j * 4.75, 0)
+      bush(x, y, 1.38, 0.6, j % 6 === 0 ? bracts[0] : pick(green))
+      if (j === 1 || j === count * 2 - 1) palm(x, y, 5.1)
     }
   }
   const beds: XY[][] = [
@@ -1558,15 +1734,20 @@ export function makeGrounds(
       [529, 1234],
     ],
     [
-      [377, 1031],
-      [393, 1026],
-      [410, 1022],
+      [423, 1233],
+      [443, 1213],
+      [465, 1208],
+      [478, 1213],
     ],
     [
-      [442, 1248],
-      [454, 1280],
-      [478, 1291],
-      [510, 1289],
+      [490, 1247],
+      [488, 1262],
+      [468, 1279],
+      [452, 1294],
+    ],
+    [
+      [508, 1294],
+      [521, 1276],
     ],
     [
       [619, 1128],
@@ -1583,7 +1764,7 @@ export function makeGrounds(
       [602, 304],
     ],
   ]
-  for (const [index, bed] of beds.entries()) {
+  for (const bed of beds) {
     along(bed, 6, (x, y, a, i) => {
       if (!clearOfWalk(x, y, 7.8)) return
       contact(x, y, 2.2, 1.75, a)
@@ -1591,8 +1772,7 @@ export function makeGrounds(
       boxes.build(x, y, 0.386, 1.89, 0.052, 1.59, '#503422', a)
       bush(x, y, 2.38, 0.96, i % 4 < 2 ? pick([bracts[2], bracts[3], '#c4ad77']) : pick(green))
       if (i % 7 === 0) lamp(x, y, 1.16)
-      if (i % 6 === 1 && index !== 10 && index !== 12 && index !== 13)
-        palm(x, y, between(3.8, 5.65))
+      if (i % 6 === 1 && y < 1150) palm(x, y, between(3.8, 5.65))
       if (night && i % 3 === 0) glow(x, y, 16, '#cf9d68', a + pi / 2, 0.62)
     })
   }
@@ -1622,26 +1802,32 @@ export function makeGrounds(
   // A denser line on the hillside and spaced, smaller trees by the drive.
   // The path to the lawn stays open from the southern bend.
   const grove: XY[] = [
-    [409, 1011],
-    [413, 993],
-    [424, 976],
-    [435, 954],
-    [449, 934],
-    [462, 919],
-    [476, 906],
-    [491, 897],
-    [505, 897],
+    [398, 1012],
+    [402, 998],
+    [408, 985],
+    [413, 971],
+    [423, 961],
+    [429, 947],
+    [438, 934],
+    [447, 921],
+    [456, 911],
+    [467, 899],
+    [477, 888],
+    [492, 879],
   ]
   const verge: XY[] = [
-    [504, 918],
-    [498, 936],
+    [490, 916],
+    [495, 935],
     [492, 952],
     [485, 970],
     [478, 986],
     [465, 1000],
     [447, 1013],
   ]
-  for (const [x, y] of grove) tree(x, y, between(4.1, 5.6))
+  for (const [x, y] of grove) {
+    tree(x, y, between(4.6, 6.3))
+    bush(x - between(6, 11), y - between(4, 9), between(2.6, 4.1), 1.3, pick(green))
+  }
   for (const [i, [x, y]] of verge.entries()) {
     tree(x, y, between(3.2, 4.3))
     if (i % 2 === 0) lamp(x - 3, y + 4, 0.76)
@@ -1698,7 +1884,7 @@ export function makeGrounds(
   for (let i = 0; i < 18; i++)
     glow(741 + 85 * Math.cos((i * pi) / 9), 529 + 85 * Math.sin((i * pi) / 9), 22)
 
-  for (const [x, y] of bays) contact(x, y, 1.88, 4.5, 0.412)
+  for (const [x, y, yaw] of bays) contact(x, y, 1.88, 4.5, yaw)
   // Vary individual texels as well as the large colour patches. Anisotropic
   // mip filtering keeps the stonework quiet during a fly-by.
   const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
@@ -1871,7 +2057,7 @@ export function makeGrounds(
     car(640, 830, angle)
     contacts.build(640, 830, 0.034, 3.5, 7, 1, '#ffffff', angle, -pi / 2)
   }
-  for (const [x, y] of bays) car(x, y, 0.412)
+  for (const [x, y, yaw] of bays) car(x, y, yaw)
   const traffic = [vehicle, cabins, tyres, lenses, contacts].map((batch) => {
     const mesh = batch.flush()!
     mesh.frustumCulled = false

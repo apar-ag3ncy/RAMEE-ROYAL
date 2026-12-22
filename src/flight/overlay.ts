@@ -93,14 +93,18 @@ export function overlay(frame: HTMLElement) {
       if (
         active
           ? track || place.id !== active.id
-          : (place.rank === 1 && p.distance > 225) ||
+          : (place.id === 'rooms' && p.distance <= 225) ||
+            (place.rank === 1 && p.distance > 225) ||
             (place.rank === 3 && p.distance > 111) ||
             (place.rank === 2 && p.distance > 202)
       ) {
         show(el, false)
         continue
       }
-      const pt = screen(x, z, y)
+      const pt =
+        active && active.location !== place.location
+          ? screen(...world(position(active.location)), markerHeight(active.location))
+          : screen(x, z, y)
       const { x: px, y: py } = pt
       const edge = active ? 3 : 19
       const underControls = py < v.top + 40 || py > h - v.bottom - (fix && px > w - 150 ? 50 : 4)

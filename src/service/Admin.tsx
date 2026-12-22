@@ -383,6 +383,7 @@ function ProductForm({
   close: (message?: string) => void
 }) {
   const [category, setCategory] = useState(product?.category ?? categories[0])
+  const [description, setDescription] = useState(product?.description ?? '')
   const validCategory = categories.includes(category)
   const [photo, setPhoto] = useState<Product['photo']>(product?.photo ?? 'none')
   const [image, setImage] = useState<string>()
@@ -430,7 +431,7 @@ function ProductForm({
           photo,
           available,
           price: 0,
-          description: String(fields.get('description')).trim(),
+          description: description.trim(),
         },
       })
     )
@@ -484,8 +485,10 @@ function ProductForm({
               onChange={(e) => selectPhoto(e.target.value as Product['photo'])}
             >
               {image && <option value="preview">New upload</option>}
-              {product?.photo.startsWith('upload-') && (
-                <option value={product.photo}>Saved upload</option>
+              {product && !photos.some((preset) => preset === product.photo) && (
+                <option value={product.photo}>
+                  {product.photo.startsWith('upload-') ? 'Saved upload' : 'Current photo'}
+                </option>
               )}
               {photos.map((p) => (
                 <option key={p} value={p}>
@@ -500,6 +503,29 @@ function ProductForm({
           Product name
           <input name="name" required pattern=".*\S.*" maxLength={70} defaultValue={product?.name} />
         </label>
+        <div className="desk-description">
+          <div>
+            <label htmlFor="product-description">Description</label>
+            <span>{description.length}/140</span>
+            <button
+              type="button"
+              aria-label="Clear description"
+              disabled={!description}
+              onClick={() => setDescription('')}
+            >
+              Clear
+            </button>
+          </div>
+          <textarea
+            id="product-description"
+            name="description"
+            rows={2}
+            maxLength={140}
+            placeholder="Optional blue note below the name"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </div>
         <label>
           Category
           <select
@@ -519,15 +545,6 @@ function ProductForm({
             ))}
           </select>
           {!validCategory && <small role="alert">This category was removed. Choose another.</small>}
-        </label>
-        <label>
-          Description
-          <textarea
-            name="description"
-            rows={2}
-            maxLength={140}
-            defaultValue={product?.description}
-          />
         </label>
         <div className="desk-row">
           Guest menu
@@ -570,6 +587,7 @@ function ProductForm({
 
 function ProductCategories({ data, send, busy, notify }: Props & { notify: (s: string) => void }) {
   const { categories, products } = data
+  const [editing, setEditing] = useState<{ name: string; previous: string[] }>()
   const [removing, setRemoving] = useState('')
   const confirmation = useRef<HTMLDialogElement>(null)
   const counts = new Map<string, number>()
@@ -577,18 +595,29 @@ function ProductCategories({ data, send, busy, notify }: Props & { notify: (s: s
   const count = counts.get(removing) ?? 0
   const canRemove = categories.length > 1
   const confirming = canRemove && categories.includes(removing)
+  const stale = editing && (
+    editing.previous.length !== categories.length ||
+    editing.previous.some((name, i) => categories[i] !== name)
+  )
 
   useEffect(() => {
     if (confirming) confirmation.current?.showModal()
     else confirmation.current?.close()
   }, [confirming])
 
-  async function add(e: FormEvent<HTMLFormElement>) {
+  async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (busy) return
+    if (busy || stale) return
     const form = e.currentTarget
-    const name = textField(new FormData(form), 'name')
-    if (await send({ action: 'addCategory', name })) {
+    const fields = new FormData(form)
+    const name = textField(fields, 'name')
+    if (editing) {
+      const position = Number(fields.get('position'))
+      if (await send({ action: 'updateCategory', ...editing, nextName: name, position })) {
+        setEditing(undefined)
+        notify('Category updated')
+      }
+    } else if (await send({ action: 'addCategory', name })) {
       form.reset()
       notify('Category added')
     }
@@ -606,29 +635,70 @@ function ProductCategories({ data, send, busy, notify }: Props & { notify: (s: s
       <summary>
         <Bag size={18} aria-hidden /> Manage categories
       </summary>
-      <form className="desk-row" onSubmit={add} autoComplete="off">
+      <form
+        key={editing?.name ?? ''}
+        className={editing ? 'desk-category-editor' : 'desk-row'}
+        onSubmit={save}
+        autoComplete="off"
+      >
+        {editing && <strong>Edit {editing.name}</strong>}
         <input
           name="name"
           aria-label="Category name"
           placeholder="Category name"
+          defaultValue={editing?.name}
+          autoFocus={!!editing}
           maxLength={32}
           pattern=".*\S.*"
           disabled={busy}
           required
         />
-        <button className="desk-primary" disabled={busy}>
-          Add category
-        </button>
+        {editing ? (
+          <>
+            <label>
+              Display position
+              <select
+                name="position"
+                aria-label="Display position"
+                defaultValue={editing.previous.indexOf(editing.name) + 1}
+                disabled={busy || stale}
+              >
+                <option value="1">1 · First</option>
+                {editing.previous.filter((c) => c !== editing.name).map((c, i) => (
+                  <option key={c} value={i + 2}>{i + 2} · After {c}</option>
+                ))}
+              </select>
+            </label>
+            {stale && <small role="alert">Categories changed. Cancel and reopen to edit.</small>}
+            <div className="desk-actions">
+              <button type="button" onClick={() => setEditing(undefined)} disabled={busy}>
+                Cancel
+              </button>
+              <button className="desk-primary" disabled={busy || stale}>Save category</button>
+            </div>
+          </>
+        ) : (
+          <button className="desk-primary" disabled={busy}>
+            Add category
+          </button>
+        )}
       </form>
       {categories.map((name) => (
         <div key={name} className="desk-row">
           <span>
             {name} · {counts.get(name) ?? 0}
           </span>
+          <button
+            aria-label={'Edit category ' + name}
+            disabled={busy || !!editing}
+            onClick={() => setEditing({ name, previous: categories })}
+          >
+            Edit
+          </button>
           {canRemove && (
             <button
               aria-label={'Remove ' + name}
-              disabled={busy}
+              disabled={busy || !!editing}
               onClick={() => setRemoving(name)}
             >
               <Trash size={16} aria-hidden /> Remove

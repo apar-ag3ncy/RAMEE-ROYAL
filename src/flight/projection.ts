@@ -24,6 +24,17 @@ export function overview(view: Viewport, northUp = false): MapPose {
       distance: Math.max(300, (view.h / view.w) * 143),
     }
   }
+  if (!northUp) {
+    // Match the printed plan on wider screens, with the highway along
+    // the bottom, the entrance at left and the guest wings at right.
+    return {
+      x: view.h < 520 ? -12 : 0,
+      z: 0,
+      yaw: -114,
+      pitch: 54,
+      distance: Math.max(235, (view.h / view.w) * 312 + 48),
+    }
+  }
   return {
     x: 0,
     z: portrait ? 52 : 31,

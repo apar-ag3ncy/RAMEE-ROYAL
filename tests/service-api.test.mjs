@@ -688,6 +688,27 @@ test('rejects invalid quantities, unassigned rooms, unavailable items and stale 
   assert.equal((await staff.send()).orders.length, 0)
 })
 
+test('MJ Mart caps each product at two and counts every unit towards eight per order', async (t) => {
+  const { guest, staff, order } = await setup(t)
+  const singles = (await guest.send()).products.slice(0, 9)
+    .map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
+  const pairs = singles.slice(0, 4).map((item) => ({ ...item, quantity: 2 }))
+  const submit = (items, status) => guest.send({ ...order, key: randomUUID(), items }, status)
+  const third = await submit([{ ...singles[0], quantity: 3 }], 400)
+  assert.equal(third.error, '2 max per item')
+  await submit([pairs[0], singles[0]], 400)
+  for (const items of [singles, [...pairs, singles[4]]]) {
+    const ninth = await submit(items, 400)
+    assert.equal(ninth.error, 'Cart full · 8 items max')
+  }
+  assert.equal((await staff.send()).orders.length, 0)
+  for (const items of [pairs, singles.slice(0, 8)]) {
+    const { orderId } = await submit(items)
+    const receipt = (await staff.send()).orders.find((o) => o.id === orderId)
+    assert.deepEqual(receipt.items, items)
+  }
+})
+
 test('each approved item is free, editable, and seeded just once across restarts', async (t) => {
   const { db, adminSecret, guest, staff, product } = await setup(t)
   const products = (await guest.send()).products
@@ -744,6 +765,30 @@ test('the ten-item menu upgrades once and both Crocin and ORS can be ordered', a
   const refreshed = await request(restarted, undefined, headers)
   assert.ok(!refreshed.body.products.some((p) => p.id === 'crocin'))
   assert.equal(refreshed.body.products.filter((p) => p.id === 'ors').length, 1)
+})
+
+test('blue notes replace old default copy only once and respect edits and clearing', async (t) => {
+  const { db, adminSecret, guest, staff } = await setup(t)
+  await db.batch([
+    "DELETE FROM serviceMigrations WHERE name='mart-v7-descriptions'",
+    "UPDATE products SET description='1 bar' WHERE id='dairymilk'",
+    "UPDATE products SET description='Custom note' WHERE id='kurkure'",
+    "INSERT INTO products VALUES ('restored','Tea','','Drinks','chai',0,1)",
+  ])
+  async function restart() {
+    const cold = createService({ db, adminSecret })
+    const { body } = await request(cold, undefined, { cookie: guest.cookie })
+    return Object.fromEntries(body.products.map((p) => [p.id, p]))
+  }
+  const { dairymilk, kurkure, restored } = await restart()
+  assert.equal(dairymilk.description, 'Kuch meetha ho jaaye!')
+  assert.equal(kurkure.description, 'Custom note')
+  assert.equal(restored.description, 'Chai before the dance floor.')
+  await staff.send({ action: 'saveProduct', product: { ...dairymilk, description: '', photo: 'coffee' } })
+  await staff.send({ action: 'saveProduct', product: { ...restored, description: '' } })
+  const updated = await restart()
+  assert.equal(updated.dairymilk.description, '')
+  assert.equal(updated.restored.description, '')
 })
 
 test('Mart updates only the old labels once and keeps stock, edits, and order history', async (t) => {

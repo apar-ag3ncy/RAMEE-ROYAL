@@ -400,6 +400,31 @@
 .desk-photo-tools p {
   grid-column: 1 / -1;
 }
+.desk-description > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: -8px;
+}
+.desk-description span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--rs-hint);
+}
+.desk-description button {
+  min-height: 44px;
+  padding-inline: 6px;
+  color: var(--royal);
+  font-size: 14px;
+  font-weight: 600;
+}
+.desk .desk-description textarea {
+  display: block;
+  background: #eff4fc;
+  border-inline-start: 3px solid #5486ca;
+  border-radius: 4px 12px 12px 4px;
+  color: #24456d;
+}
 .desk-product-form .desk-delete-product {
   justify-self: center;
   color: var(--muted);
@@ -417,8 +442,26 @@
 .desk-categories div.desk-row {
   border-bottom: 1px solid var(--line);
 }
+.desk-categories .desk-row > span {
+  flex: 1;
+  min-width: 0;
+}
 .desk-categories div.desk-row button {
   color: var(--muted);
+  min-width: 44px;
+}
+.desk-category-editor,
+.desk-category-editor label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.desk-category-editor {
+  margin-bottom: 10px;
+  gap: 12px;
+}
+.desk-category-editor .desk-actions {
+  margin-top: 0;
 }
 .desk-confirm-delete {
   color: var(--ink);
