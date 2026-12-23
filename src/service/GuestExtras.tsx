@@ -169,7 +169,6 @@ function GuestList({ data, send, busy }: Props) {
   )
   const prefs = {
     listed: guest.listed,
-    shareContact: !!guest.stay?.shareContact,
     shareRoom: !!guest.stay?.shareRoom,
   }
   const toggle = (key: keyof typeof prefs, label: string) => (
@@ -192,7 +191,6 @@ function GuestList({ data, send, busy }: Props) {
         {guest.listed && (
           <>
             {guest.room && toggle('shareRoom', 'Show my room')}
-            {guest.stay?.mobile && toggle('shareContact', 'Share my phone number')}
             <p>Other verified guests can see your name, family and introduction.</p>
           </>
         )}
@@ -234,11 +232,6 @@ function GuestList({ data, send, busy }: Props) {
               {p.intro && <p>{p.intro}</p>}
               {p.room && <small>{roomLabel(p.room)}</small>}
             </div>
-            {p.mobile && (
-              <a aria-label={'Call ' + p.name} href={'tel:' + p.mobile}>
-                <Phone size={21} />
-              </a>
-            )}
           </li>
         ))}
         {!people.length && (

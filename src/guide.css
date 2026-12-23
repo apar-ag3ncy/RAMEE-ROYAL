@@ -22,8 +22,7 @@
   border: 0;
   border-radius: 0;
 }
-/* Only the floating navigation and image controls need backdrop diffusion. */
-.wedding-dock,
+/* Image controls and the map switch float over changing scenery. */
 .preview-action,
 .explore-tabs {
   -webkit-backdrop-filter: blur(18px) saturate(130%);
@@ -31,68 +30,107 @@
 }
 .wedding-dock {
   --edge: clamp(10px, 3.6cqw, 19px);
-  --inset: 4px;
-  --dock-text: #3c5678;
-  --dock-active: white;
-  --dock-tint: var(--action-gradient);
   position: absolute;
   bottom: var(--dock-edge);
   left: max(var(--edge), env(safe-area-inset-left));
   right: max(var(--edge), env(safe-area-inset-right));
-  max-width: 560px;
+  max-width: 520px;
   margin-inline: auto;
   z-index: 4;
-  height: min(var(--dock), 68px);
+  height: var(--dock);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: var(--inset);
-  border-radius: 40px;
-  background: linear-gradient(114deg, #ffffffee, #f2f6fdde 46%, #ffffffeb);
-  border: 1px solid #15325819;
-  box-shadow: 0 3px 14px #1532580d;
+  color: white;
+}
+.dock-bar,
+.dock-flight {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+.dock-bar {
+  bottom: 0;
+  width: 100%;
+  height: 80%;
+  color: var(--navy);
+  border-radius: min(22px, 5.5cqw);
+  overflow: hidden;
+  filter: drop-shadow(0 4px 9px #0d254425);
+}
+.dock-notch {
+  transform: scaleY(0);
+  transition: transform 190ms ease-out;
+}
+.dock-notch[data-open='true'] {
+  transform: scaleY(1);
+  transition: transform 205ms 244ms cubic-bezier(.32,0,.22,1);
+}
+.dock-flight {
+  top: 0;
+  width: 100%;
+  height: 62%;
+  display: flex;
+  justify-content: center;
+  transition: transform 475ms cubic-bezier(.42,0,.35,1);
+}
+.dock-disc {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--navy);
+  background: white;
+  box-shadow: 0 2px 9px #0d254429, inset 0 0 0 1px #15325812;
+}
+.dock-disc svg,
+.wedding-dock button svg {
+  width: min(6.2cqw, calc(var(--dock) * .35));
+  height: min(6.2cqw, calc(var(--dock) * .35));
+}
+.dock-disc svg {
+  stroke-width: 1.8;
+  fill: currentColor;
+  fill-opacity: .1;
 }
 .wedding-dock button {
-  z-index: 1;
+  position: relative;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--dock-text);
-  border-radius: inherit;
+  border-radius: 16px;
+  color: white;
   font-size: clamp(10.5px, 2.9cqw, 12px);
   font-weight: 480;
   line-height: 1.14;
   white-space: nowrap;
-  outline-offset: -2px;
-  transition:
-    color 0.18s,
-    transform 0.2s var(--ease);
+}
+.wedding-dock button svg {
+  position: absolute;
+  top: 48%;
+  transform: translateY(-50%);
+  transition: opacity 140ms 98ms, transform 210ms 90ms var(--ease);
+}
+.wedding-dock button[aria-current] svg {
+  opacity: 0;
+  transform: translateY(-90%) scale(.65);
+  transition: opacity 135ms 245ms, transform 165ms 245ms ease-in;
+}
+.wedding-dock button span {
+  position: absolute;
+  top: 82%;
+  transform: translateY(-50%);
 }
 .wedding-dock button[aria-current] {
-  font-weight: 640;
-  color: var(--dock-active);
-}
-.wedding-dock svg {
-  width: clamp(21px, 6.2cqw, 26px);
-  height: clamp(21px, 6.2cqw, 26px);
-}
-.wedding-dock [aria-current] svg {
-  stroke-width: 1.75;
-  fill: currentColor;
-  fill-opacity: 0.12;
+  font-weight: 680;
 }
 .wedding-dock button:focus-visible {
-  outline-color: currentColor;
+  outline-color: white;
+  outline-offset: -3px;
+  box-shadow: 0 0 0 2px var(--navy);
 }
-.dock-highlight {
-  position: absolute;
-  left: var(--inset);
-  top: var(--inset);
-  bottom: var(--inset);
-  width: calc((100% - 2 * var(--inset)) / 5);
-  border-radius: inherit;
-  background: var(--dock-tint);
-  pointer-events: none;
-  transition: transform 270ms var(--ease);
+@media (prefers-reduced-motion: reduce) {
+  .wedding-dock :is(.dock-flight, .dock-notch, button, button svg) {
+    transition: none !important;
+  }
 }
 
 .guide-page {
@@ -1299,12 +1337,6 @@
   padding: 10px 14px;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .wedding-dock {
-    background: white;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .app:has(.planner[open]) .wedding-dock,
   .home-masthead .guide-head button,
   .preview-action,
   .explore-tabs {
@@ -1468,18 +1500,19 @@
     padding: 0;
   }
 }
-.wedding-dock button {
-  position: relative;
-}
 .dock-alert {
   position: absolute;
   left: calc(50% + 7px);
-  top: 5px;
+  top: 25%;
   width: 11px;
   height: 11px;
   background: var(--royal);
   border: 2px solid white;
   border-radius: 100%;
+}
+.wedding-dock [aria-current] .dock-alert {
+  top: 0;
+  left: calc(50% + 11px);
 }
 .stop-choice,
 .help-form a.guide-action {

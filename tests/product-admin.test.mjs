@@ -76,9 +76,9 @@ async function fixture(t) {
   const owner = client()
   await owner({ action: 'login', staff: true, code: adminSecret })
   const guest = client()
-  const mobile = '+919000000204', password = 'blue lake garden 7'
-  await owner({ action: 'saveGuest', room: '204', name: 'Test Guest', stay: { mobile }, password })
-  await guest({ action: 'login', mobile, password })
+  const mobile = '+919000000204'
+  await owner({ action: 'saveGuest', room: '204', name: 'Test Guest', stay: { mobile } })
+  await guest({ action: 'login', room: '204', mobile })
   const anonymous = client()
   return {
     owner, guest, client, teamSecrets, photos,

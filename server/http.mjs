@@ -21,8 +21,8 @@ export function unavailable(res) {
 }
 
 // Vite passes through the Node request stream. Vercel can also supply a parsed body.
-async function jsonBody(req, upload) {
-  const limit = upload ? MAX_BODY + MAX_PHOTO_URL_LENGTH : MAX_BODY
+async function jsonBody(req, upload, importing) {
+  const limit = upload ? MAX_BODY + MAX_PHOTO_URL_LENGTH : importing ? 320 * 1024 : MAX_BODY
   if (Number(req.headers['content-length']) > limit)
     throw new ServiceError(413, 'Request too large.')
   let body
@@ -40,6 +40,7 @@ async function jsonBody(req, upload) {
     }
     if (Buffer.isBuffer(body) || typeof body === 'string') body = JSON.parse(body.toString())
     if (body && typeof body === 'object' && !Array.isArray(body)) {
+      if (importing && body.action !== 'importGuests') throw new ServiceError(400, 'Choose a guest list.')
       if (upload && (body.action !== 'saveProduct' || typeof body.image !== 'string'))
         throw new ServiceError(400, 'Choose a product photo.')
       if (!upload && body.image !== undefined)
@@ -109,15 +110,15 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
         return /^[a-zA-Z0-9_-]{43}$/.test(value || '') ? value : ''
       }
       const token = readCookie(cookie)
-      const data = req.method === 'POST' ? await jsonBody(req, upload) : null
+      const data = req.method === 'POST' ? await jsonBody(req, upload, !push && !upload && url.searchParams.get('guests') === '1') : null
       if (push) {
         const config = await store.manageAlerts(token, data, req.headers['x-service-actor'], enqueue)
         return send(res, 200, config)
       }
       let result
-      if (data?.action === 'requestOtp' || data?.action === 'verifyOtp')
-        return send(res, 400, { error: 'Sign in with your mobile number and password.' })
-      if (data?.action === 'login' || data?.action === 'signup') {
+      if (['requestOtp', 'verifyOtp', 'signup', 'approveSignup', 'rejectSignup'].includes(data?.action))
+        return send(res, 400, { error: 'Sign in with your room number and registered mobile number.' })
+      if (data?.action === 'login') {
         const ip = demo
           ? req.socket.remoteAddress
           : req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress

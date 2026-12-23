@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Bag, CaretRight, landmarkIcons, line } from '../icons'
-import { roomLocation } from '../roomLocations'
+import { Bag, CalendarDays, Car, CaretRight, ServiceBell, UsersThree, landmarkIcons, line } from '../icons'
+import { GuestExcel } from './GuestExcel'
+import { guestIdentity as identity } from './guestImport.mjs'
 import { prepareProductPhoto } from './productPhoto'
-import { validGuestPassword, guestMobile } from './guestPassword.mjs'
-import { isRoomNumber, roomNumber } from './room.mjs'
+import { guestMobile } from './guestPassword.mjs'
+import { isRoomNumber } from './room.mjs'
 import {
   photos,
   photoUrl,
@@ -34,6 +35,14 @@ import './admin.css'
 
 const tools = { Orders, Products, Guests, Requests, Transfers, Events: Planner }
 type Tab = keyof typeof tools
+const tabIcons = {
+  Orders: Bag,
+  Products: line('M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5'),
+  Guests: UsersThree,
+  Requests: ServiceBell,
+  Transfers: Car,
+  Events: CalendarDays,
+}
 const permissions: Record<Team | 'owner', Tab[]> = {
   owner: ['Orders', 'Products', 'Guests', 'Requests', 'Transfers', 'Events'],
   hospitality: ['Requests', 'Guests'],
@@ -55,41 +64,45 @@ export default function Admin(props: Props) {
   const urgent = props.data.requests?.filter((r) => r.kind === 'medical' && requestActive(r)).length
   const counts: Partial<Record<Tab, number>> = {
     Orders: props.data.orders.filter(active).length,
-    Guests:
-      props.data.guests.filter((g) => g.accessRequests?.length).length +
-      (props.data.signups?.length ?? 0),
+    Guests: props.data.guests.filter((g) => g.accessRequests?.length).length,
     Requests: props.data.requests?.filter(requestActive).length,
   }
   return (
     <div className="desk">
-      {team !== 'owner' && <div className="desk-team">{teamLabels[team]}</div>}
-      {tabs.length > 1 && (
-        <nav className="desk-tabs" aria-label="Staff tools">
-          {tabs.map((t) => {
-            const pending = counts[t] ?? 0
-            return (
-              <button
-                key={t}
-                aria-pressed={tab === t}
-                disabled={props.busy}
-                onClick={() => (tab === t ? pane.current?.scrollTo({ top: 0 }) : setTab(t))}
-              >
-                {t}
-                {pending > 0 && <span aria-hidden>{pending > 99 ? '99+' : pending}</span>}
-              </button>
-            )
-          })}
-        </nav>
-      )}
-      {!!urgent && tab !== 'Requests' && (
-        <button className="desk-priority" disabled={props.busy} onClick={() => setTab('Requests')}>
-          Medical help · {urgent} open
-          <CaretRight size={15} aria-hidden />
-        </button>
-      )}
-      <section key={team + tab} className="desk-scroll" aria-label={tab} ref={pane}>
-        <Tool {...props} />
-      </section>
+      <div className="desk-rail">
+        {team !== 'owner' && <div className="desk-team">{teamLabels[team]}</div>}
+        {tabs.length > 1 && (
+          <nav className="desk-tabs" aria-label="Staff tools">
+            {tabs.map((t) => {
+              const Icon = tabIcons[t]
+              const pending = counts[t] ?? 0
+              return (
+                <button
+                  key={t}
+                  aria-pressed={tab === t}
+                  disabled={props.busy}
+                  onClick={() => (tab === t ? pane.current?.scrollTo({ top: 0 }) : setTab(t))}
+                >
+                  {t}
+                  <Icon size={20} aria-hidden />
+                  {pending > 0 && <span aria-hidden>{pending > 99 ? '99+' : pending}</span>}
+                </button>
+              )
+            })}
+          </nav>
+        )}
+      </div>
+      <div className="desk-stage">
+        {!!urgent && tab !== 'Requests' && (
+          <button className="desk-priority" disabled={props.busy} onClick={() => setTab('Requests')}>
+            Medical help · {urgent} open
+            <CaretRight size={15} aria-hidden />
+          </button>
+        )}
+        <section key={team + tab} className="desk-scroll" aria-label={tab} ref={pane}>
+          <Tool {...props} />
+        </section>
+      </div>
     </div>
   )
 }
@@ -136,7 +149,9 @@ function Assignment({ order, send, busy }: TicketProps) {
 }
 
 const correctionWindow = 15 * 60_000
-function Ticket({ order, send, busy, now }: TicketProps & { now: number }) {
+function Ticket({
+  order, send, busy, now, expanded, toggle,
+}: TicketProps & { now: number; expanded: boolean; toggle: () => void }) {
   const [confirm, setConfirm] = useState<'cancel' | 'early' | 'undo'>()
   const [reason, setReason] = useState('')
   const { id, status } = order
@@ -147,106 +162,107 @@ function Ticket({ order, send, busy, now }: TicketProps & { now: number }) {
   const canUndo = status === 'Delivered' && (order.updatedAt ?? 0) + correctionWindow > now
   const undo = confirm === 'undo'
   return (
-    <article className="desk-ticket" aria-label={'Order ' + code}>
-      <div className="desk-row">
-        <small>
-          {code} · {time.format(order.createdAt)}
-        </small>
-        <strong className="desk-state" data-state={status}>
-          {stageLabel[status]}
-        </strong>
-      </div>
-      <h3>{order.destination}</h3>
-      <p>
-        {order.name}
-        {order.destination !== roomLabel(order.room) && ' · ' + roomLabel(order.room)}
-      </p>
-      {order.scheduledFor && (
-        <div className="desk-request">
-          <time dateTime={new Date(order.scheduledFor).toISOString()}>
-            Requested for {time.format(order.scheduledFor)} IST
-          </time>
-        </div>
-      )}
-      <ul>
-        {order.items.map((item) => (
-          <li className="desk-row" key={item.id}>
-            {item.quantity} × {item.name}
-          </li>
-        ))}
-      </ul>
-      {order.note && <p className="desk-message">{order.note}</p>}
-      {order.cancelReason && <p className="desk-message">{order.cancelReason}</p>}
-      {next ? (
-        <Assignment key={order.assignee} order={order} send={send} busy={busy} />
-      ) : (
-        <>
-          {order.assignee && <small>Assigned to {order.assignee}</small>}
-          {order.updatedAt && <small>Closed · {time.format(order.updatedAt)}</small>}
-        </>
-      )}
-      {(next || canUndo) && (
-        <div className="desk-actions">
-          {confirm === 'early' && next ? (
-            <>
-              <p>Requested for {time.format(order.scheduledFor)} IST. {next[1]} early?</p>
-              <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
-                Go back
-              </button>
-              <button
-                className="desk-danger"
-                disabled={busy || needsAssignee}
-                onClick={() => send({ action: 'status', id, status: next[0], confirmEarly: true })}
-              >
-                Confirm early
-              </button>
-            </>
-          ) : confirm ? (
-            <>
-              <label>
-                {undo ? 'Why reopen this delivery? · Staff only' : 'Cancellation reason for the guest'}
-                <textarea
-                  rows={2}
-                  maxLength={180}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  required
-                />
-              </label>
-              {undo && <p>The order will return to Out for delivery.</p>}
-              <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
-                Go back
-              </button>
-              <button
-                className="desk-danger"
-                disabled={busy || !reason.trim()}
-                onClick={() => send(undo
-                  ? { action: 'status', id, status: 'On the way', correction: true, correctionReason: reason }
-                  : { action: 'status', id, status: 'Cancelled', cancelReason: reason })}
-              >
-                {undo ? 'Reopen delivery' : 'Yes, cancel'}
-              </button>
-            </>
-          ) : next ? (
-            <>
-              {needsAssignee && <p>Assign delivery before sending this scheduled order early.</p>}
-              <button disabled={busy} onClick={() => setConfirm('cancel')}>
-                Cancel order
-              </button>
-              <button
-                className="desk-primary"
-                disabled={busy || needsAssignee}
-                onClick={() => early
-                  ? setConfirm('early')
-                  : send({ action: 'status', id, status: next[0] })}
-              >
-                {next[1]}
-              </button>
-            </>
+    <article className="desk-ticket desk-order" aria-label={'Order ' + code}>
+      <button className="desk-summary" aria-expanded={expanded} onClick={toggle} disabled={busy}>
+        <span className="desk-id">{code}</span>
+        <span className="desk-customer">{order.name}</span>
+        <strong>{order.destination}</strong>
+        <span className="desk-date">{time.format(order.createdAt)}</span>
+        <span className="desk-quantity">{order.items.reduce((sum, item) => sum + item.quantity, 0)}</span>
+        <span className="desk-state" data-state={status}>{stageLabel[status]}</span>
+        <CaretRight size={16} aria-hidden />
+      </button>
+      {expanded && (
+        <div className="desk-detail">
+          {order.destination !== roomLabel(order.room) && <p>{roomLabel(order.room)}</p>}
+          {order.scheduledFor && (
+            <div className="desk-request">
+              <time dateTime={new Date(order.scheduledFor).toISOString()}>
+                Requested for {time.format(order.scheduledFor)} IST
+              </time>
+            </div>
+          )}
+          <ul>
+            {order.items.map((item) => (
+              <li className="desk-row" key={item.id}>
+                {item.quantity} × {item.name}
+              </li>
+            ))}
+          </ul>
+          {order.note && <p className="desk-message">{order.note}</p>}
+          {order.cancelReason && <p className="desk-message">{order.cancelReason}</p>}
+          {next ? (
+            <Assignment key={order.assignee} order={order} send={send} busy={busy} />
           ) : (
-            <button className="desk-light" disabled={busy} onClick={() => setConfirm('undo')}>
-              Undo delivery
-            </button>
+            <>
+              {order.assignee && <small>Assigned to {order.assignee}</small>}
+              {order.updatedAt && <small>Closed · {time.format(order.updatedAt)}</small>}
+            </>
+          )}
+          {(next || canUndo) && (
+            <div className="desk-actions">
+              {confirm === 'early' && next ? (
+                <>
+                  <p>Requested for {time.format(order.scheduledFor)} IST. {next[1]} early?</p>
+                  <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
+                    Go back
+                  </button>
+                  <button
+                    className="desk-danger"
+                    disabled={busy || needsAssignee}
+                    onClick={() => send({ action: 'status', id, status: next[0], confirmEarly: true })}
+                  >
+                    Confirm early
+                  </button>
+                </>
+              ) : confirm ? (
+                <>
+                  <label>
+                    {undo ? 'Why reopen this delivery? · Staff only' : 'Cancellation reason for the guest'}
+                    <textarea
+                      rows={2}
+                      maxLength={180}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      required
+                    />
+                  </label>
+                  {undo && <p>The order will return to Out for delivery.</p>}
+                  <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
+                    Go back
+                  </button>
+                  <button
+                    className="desk-danger"
+                    disabled={busy || !reason.trim()}
+                    onClick={() => send(undo
+                      ? { action: 'status', id, status: 'On the way', correction: true, correctionReason: reason }
+                      : { action: 'status', id, status: 'Cancelled', cancelReason: reason })}
+                  >
+                    {undo ? 'Reopen delivery' : 'Yes, cancel'}
+                  </button>
+                </>
+              ) : next ? (
+                <>
+                  {needsAssignee && <p>Assign delivery before sending this scheduled order early.</p>}
+                  <button disabled={busy} onClick={() => setConfirm('cancel')}>
+                    Cancel order
+                  </button>
+                  <button
+                    className="desk-primary"
+                    disabled={busy || needsAssignee}
+                    onClick={() => early
+                      ? setConfirm('early')
+                      : send({ action: 'status', id, status: next[0] })}
+                  >
+                    {next[1]}
+                  </button>
+                </>
+              ) : (
+                <button className="desk-light" disabled={busy} onClick={() => setConfirm('undo')}>
+                  Undo delivery
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -255,14 +271,18 @@ function Ticket({ order, send, busy, now }: TicketProps & { now: number }) {
 }
 
 function Orders({ data, send, busy }: Props) {
-  const [history, setHistory] = useState(false)
+  const filters = ['Active', 'Scheduled', 'History'] as const
+  const [filter, setFilter] = useState<typeof filters[number]>('Active')
+  const [selected, select] = useState<string | null>()
+  const history = filter === 'History'
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000)
     return () => window.clearInterval(timer)
   }, [])
-  const show = data.orders.filter((o) => active(o) !== history)
+  const show = data.orders.filter((o) => active(o) !== history &&
+    (filter !== 'Scheduled' || (o.scheduledFor ?? 0) > now))
   const tickets = show
     .filter((o) =>
       matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination, o.assignee ?? ''),
@@ -272,36 +292,55 @@ function Orders({ data, send, busy }: Props) {
         ? (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)
         : (a.scheduledFor ?? a.createdAt) - (b.scheduledFor ?? b.createdAt),
     )
-  const scheduledFrom = history ? -1 : tickets.findIndex((o) => (o.scheduledFor ?? 0) > now)
+  const expanded = selected === null ? null : tickets.find(o => o.id === selected) ?? tickets[0]
+  const scheduledFrom = filter !== 'Active' ? -1 : tickets.findIndex((o) => (o.scheduledFor ?? 0) > now)
   return (
     <>
-      <div className="desk-bar">
-        <h3>
-          {history ? 'History' : 'Active'} · {show.length}
-        </h3>
-        <button
-          className="desk-light"
-          onClick={() => {
-            setHistory(!history)
-            setQuery('')
-          }}
-        >
-          {history ? 'View active' : 'History'} <CaretRight size={14} aria-hidden />
-        </button>
+      <div className="desk-bar desk-order-header">
+        <div>
+          <h3>Orders</h3>
+          <small role="status">{tickets.length} {tickets.length === 1 ? 'order' : 'orders'} found</small>
+        </div>
+        <Search label="Search orders" value={query} change={setQuery} />
       </div>
-      {(show.length > 0 || query) && (
-        <Search label="Order, name or room" value={query} change={setQuery} />
-      )}
+      <div className="desk-filters" role="group" aria-label="Order filters">
+        {filters.map(label => (
+          <button
+            key={label}
+            aria-label={label === 'Active' && history ? 'View active' : label}
+            aria-pressed={label === filter}
+            onClick={() => {
+              setFilter(label)
+              select(undefined)
+              setQuery('')
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="desk-columns" aria-hidden>
+        <span>Order ID</span>
+        <span>Guest</span>
+        <span>Destination</span>
+        <span>Placed · IST</span>
+        <span>Items</span>
+        <span>Status</span>
+      </div>
       {tickets.length === 0 && (
         <Empty
           query={query}
-          message={history ? 'No completed or cancelled orders.' : 'New orders will appear here.'}
+          message={filter === 'Scheduled' ? 'No upcoming scheduled orders.' : history ? 'No completed or cancelled orders.' : 'New orders will appear here.'}
         />
       )}
       {tickets.map((o, index) => (
         <div key={o.id + o.status}>
           {index === scheduledFrom && <h3 className="desk-day">Scheduled · {tickets.length - index}</h3>}
-          <Ticket order={o} busy={busy} send={send} now={now} />
+          <Ticket
+            order={o} busy={busy} send={send} now={now}
+            expanded={expanded?.id === o.id}
+            toggle={() => select(expanded?.id === o.id ? null : o.id)}
+          />
         </div>
       ))}
     </>
@@ -833,14 +872,9 @@ const accessActions = {
 
 // Only edits to fields this form can overwrite need a conflict warning.
 // A device approval, RSVP or transfer can arrive while the desk is typing.
-function editableGuest({ name, room, active, hasPassword, stay = {} }: Guest) {
+function editableGuest({ name, room, active, stay = {} }: Guest) {
   const { mobile, family, side, intro, wing, roomPlaceId, checkout, wifi } = stay
-  return JSON.stringify({ name, room, active, hasPassword, mobile, family, side, intro, wing, roomPlaceId, checkout, wifi })
-}
-
-function identity(name: string, room: string) {
-  const number = roomNumber(room).replace(/[ -]/g, '')
-  return number + ':' + name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  return JSON.stringify({ name, room, active, mobile, family, side, intro, wing, roomPlaceId, checkout, wifi })
 }
 
 function GuestForm({
@@ -867,23 +901,19 @@ function GuestForm({
   const [confirm, setConfirm] = useState<keyof typeof accessActions | null>(null)
   const [device, setDevice] = useState<string>()
   const [mobile, setMobile] = useState(guest?.stay?.mobile ?? '')
-  const [password, setPassword] = useState('')
   const phone = guestMobile(mobile)
   const invalidPhone = !!mobile.trim() && !phone
-  const hasPassword = guest?.hasPassword && phone === guestMobile(guest.stay?.mobile ?? '')
-  const invalidPassword = !!password && (!phone || !validGuestPassword(password))
   const [stayEdited, setStayEdited] = useState(false)
   const modified = stayEdited || name !== guest?.name || room !== guest?.room
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (invalidRoom || !name.trim() || duplicate || conflict || invalidPhone || invalidPassword) return
+    if (invalidRoom || !name.trim() || duplicate || conflict || invalidPhone) return
     const result = await send({
       action: 'saveGuest',
       id: guest?.id,
       name: name.trim(),
       room: assigned,
       stay: guestStay(new FormData(e.currentTarget)),
-      ...(password && { password }),
     })
     if (result) close()
   }
@@ -954,41 +984,14 @@ function GuestForm({
           <small className={invalidPhone ? 'desk-error' : undefined}>
             {invalidPhone
               ? 'Enter 10 digits for India or include a country code.'
-              : 'Each guest signs in with their own mobile, even in a shared room.'}
-          </small>
-          <label>
-            {hasPassword ? 'Reset password' : 'Set password'}
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder={hasPassword ? 'Leave blank to keep current password' : '3 words and a number'}
-              value={password}
-              maxLength={128}
-              aria-invalid={invalidPassword}
-              aria-describedby="password-guidance"
-              onChange={(e) => {
-                setPassword(e.target.value)
-                setStayEdited(true)
-              }}
-            />
-          </label>
-          <small id="password-guidance" className={invalidPassword ? 'desk-error' : undefined}>
-            {password && !phone
-              ? 'Enter a mobile number to set a password.'
-              : invalidPassword
-                ? 'Use at least three words and one digit.'
-                : password
-                  ? 'Share this password privately. The guest can sign in directly once assigned a room. Saving signs out existing devices.'
-                  : hasPassword
-                    ? 'Password set. A new password needs at least three words and one digit.'
-                    : 'For direct room access, save a mobile, room and password. Share the password privately with the guest.'}
+              : 'Guests sign in with the room number as their ID and this mobile number as their password.'}
           </small>
           <GuestDetails guest={guest} room={assigned} onEdit={() => setStayEdited(true)} />
           {latest?.listed && guest && (name !== guest.name || room !== guest.room) && (
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}
           {modified && (
-            <button className="desk-primary" type="submit" disabled={invalidRoom || invalidPhone || invalidPassword || duplicate || !!conflict || !name.trim()}>
+            <button className="desk-primary" type="submit" disabled={invalidRoom || invalidPhone || duplicate || !!conflict || !name.trim()}>
               Save guest
             </button>
           )}
@@ -1079,120 +1082,6 @@ function GuestForm({
   )
 }
 
-type Signup = NonNullable<Props['data']['signups']>[number]
-
-function SignupRequest({
-  signup, guest, duplicates, busy, send, edit,
-}: Pick<Props, 'busy' | 'send'> & {
-  signup: Signup
-  guest?: Guest
-  edit: (guest: Guest) => void
-  duplicates: Map<string, string[]>
-}) {
-  const [input, setInput] = useState('')
-  const [verified, setVerified] = useState(false)
-  const [dismissing, setDismissing] = useState(false)
-  const room = guest?.room || input.trim().replace(/\s+/g, ' ')
-  const valid = isRoomNumber(room)
-  const duplicate = duplicates
-    .get(identity(guest?.name ?? signup.name, room))
-    ?.some((id) => id !== guest?.id)
-  const blocked = guest && (!guest.active || guest.hasPassword || !!guest.room)
-  const reference = signup.id.slice(0, 8).toUpperCase()
-  return (
-    <article className="desk-ticket desk-signup" aria-label={'Sign-up ' + reference}>
-      <div className="desk-row">
-        <small>{time.format(signup.createdAt)} IST</small>
-        <strong className="desk-state">Ref {reference}</strong>
-      </div>
-      <h3>{signup.name}</h3>
-      <p>{signup.mobile}</p>
-      <p className="desk-request">
-        {guest
-          ? 'On file · ' + guest.name + ' · ' + roomLabel(guest.room)
-          : 'New guest · No record for this number'}
-      </p>
-      {dismissing ? (
-        <div className="desk-actions">
-          <p>Dismiss this request? Existing guest details will stay unchanged.</p>
-          <button className="desk-light" disabled={busy} onClick={() => setDismissing(false)}>
-            Cancel
-          </button>
-          <button
-            className="desk-danger"
-            disabled={busy}
-            onClick={() => send({ action: 'rejectSignup', id: signup.id })}
-          >
-            Confirm dismissal
-          </button>
-        </div>
-      ) : (
-        <fieldset disabled={busy}>
-          {blocked ? (
-            <p>{!guest.active ? 'Guest access is revoked.'
-              : !guest.room ? 'Assign a room in Guest details. The guest already has a password.'
-              : guest.hasPassword ? 'This guest can sign in with the saved password. No approval is needed.'
-              : 'Room already assigned. Set a password and share it privately with the guest.'}</p>
-          ) : (
-            <>
-              <label>
-                Room or suite
-                <input
-                  required
-                  autoComplete="off"
-                  maxLength={32}
-                  value={input}
-                  aria-invalid={!!room && (!valid || !!duplicate)}
-                  onChange={(e) => {
-                    setInput(e.target.value)
-                    setVerified(false)
-                  }}
-                />
-              </label>
-              {room && (!valid || duplicate || !roomLocation(room).point) && (
-                <small className="desk-error" role="status">
-                  {!valid ? 'Enter a room such as 204 or Suite 42.'
-                    : duplicate ? 'This name already has this room. Check the guest record first.'
-                    : 'No pin for this room. Check the resort plan before approving.'}
-                </small>
-              )}
-              <label className="desk-check">
-                <input
-                  type="checkbox"
-                  checked={verified}
-                  onChange={(e) => setVerified(e.target.checked)}
-                />
-                I verified the phone owner in person and matched the reference.
-              </label>
-            </>
-          )}
-          <div className="desk-actions">
-            <button className="desk-light" onClick={() => setDismissing(true)}>
-              Dismiss request
-            </button>
-            {blocked && guest.active && (
-              <button className="desk-primary" onClick={() => edit(guest)}>
-                {guest.hasPassword ? 'Guest details' : 'Set guest password'}
-              </button>
-            )}
-            {!blocked && (
-              <button
-                className="desk-primary"
-                disabled={!verified || !valid || !!duplicate}
-                onClick={() =>
-                  send({ action: 'approveSignup', id: signup.id, room, guestId: guest?.id ?? null })
-                }
-              >
-                Approve sign-up
-              </button>
-            )}
-          </div>
-        </fieldset>
-      )}
-    </article>
-  )
-}
-
 function Guests({ data, send, busy }: Props) {
   const listHeading = useDeskListPosition()
   const [query, setQuery] = useState('')
@@ -1219,14 +1108,6 @@ function Guests({ data, send, busy }: Props) {
   const list = data.guests.filter((g) =>
     matches(query, g.name, roomLabel(g.room), g.stay?.mobile ?? '', g.stay?.family ?? ''),
   ).sort((a, b) => Number(!!b.accessRequests?.length) - Number(!!a.accessRequests?.length))
-  const signups = (data.signups ?? []).filter((s) => matches(query, s.name, s.mobile, s.id.slice(0, 8)))
-  const byMobile = new Map<string, Guest>()
-  if (signups.length) {
-    for (const guest of data.guests) {
-      const phone = guestMobile(guest.stay?.mobile ?? '')
-      if (phone) byMobile.set(phone, guest)
-    }
-  }
   return (
     <>
       <div className="desk-bar" ref={listHeading}>
@@ -1237,35 +1118,17 @@ function Guests({ data, send, busy }: Props) {
       </div>
       <div className="desk-guest-tools">
         <Contacts data={data} send={send} busy={busy} />
+        <GuestExcel data={data} send={send} busy={busy} />
         <Search label="Find a guest or room" value={query} change={setQuery} />
       </div>
-      {!!signups.length && <h3>Pending sign-ups · {signups.length}</h3>}
-      {signups.map((signup) => {
-        const guest = byMobile.get(guestMobile(signup.mobile))
-        // Reset the verification when polling picks up a changed assignment.
-        return (
-          <SignupRequest
-            key={JSON.stringify([signup.id, guest?.id, guest?.name, guest?.room, guest?.active, guest?.hasPassword])}
-            signup={signup}
-            guest={guest}
-            edit={setEdit}
-            duplicates={duplicates}
-            send={send}
-            busy={busy}
-          />
-        )
-      })}
-      {!list.length && !signups.length && (
-        <Empty query={query} message="Add a guest with a mobile, password and room." />
-      )}
+      {!list.length && <Empty query={query} message="Add a guest or import an Excel guest list." />}
       {list.map((g) => (
         <button className="desk-guest" key={g.id} disabled={busy} onClick={() => setEdit(g)}>
           <span>
             {g.name}
             <small>
               {roomLabel(g.room)}
-              {g.active && !g.hasPassword &&
-                (g.stay?.mobile ? ' · Needs password' : ' · Needs mobile and password')}
+              {g.stay?.mobile ? ' · ' + g.stay.mobile : g.active ? ' · Needs mobile' : ''}
               {!!g.accessRequests?.length && ' · Device approval requested'}
               {g.stay?.wing && ' · ' + g.stay.wing}
             </small>

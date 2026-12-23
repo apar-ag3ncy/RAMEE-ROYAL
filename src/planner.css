@@ -1,15 +1,7 @@
-/* Let the itinerary scroll behind its glass dock. Other tabs keep their own surface. */
+/* Let the itinerary scroll behind the dock. Other tabs keep their own surface. */
 .app dialog.planner.tab-panel {
   bottom: 0;
 }
-.app:has(.planner[open]) .wedding-dock {
-  --dock-text: #d8e2ef;
-  --dock-active: white;
-  --dock-tint: var(--glass-light);
-  background: var(--glass-navy);
-  border-color: #ffffff24;
-}
-
 .planner .sheet {
   --gutter: max(clamp(12px, 3.8cqw, 20px), var(--side-inset), (100cqw - 906px) / 2);
   --mist: #0b1930;
@@ -860,7 +852,6 @@
   }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .app:has(.planner[open]) .wedding-dock,
   .event-remind:not([aria-pressed='true']),
   .event-hanger {
     background: var(--navy);

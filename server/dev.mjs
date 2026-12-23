@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createService } from './http.mjs'
-import { hashGuestPassword } from './guest-passwords.mjs'
 import { localPhotos } from './product-photos.mjs'
 import { RoomService } from './room-service.mjs'
 import { deliverPush, queueOptions } from './delivery.mjs'
@@ -50,32 +49,6 @@ const fixtures = [
   "INSERT OR IGNORE INTO serviceMigrations VALUES ('demo-products')",
 ]
 
-// Only the isolated browser-test database needs a second sign-in. Seed once,
-// so restarting Vite never restores credentials changed by hospitality.
-async function demoPasswords() {
-  const accounts = [['guest-204', 'Anaya Mehta', '204', '+919000000204', 'blue lake garden 7']]
-  if (testFile)
-    accounts.push(['guest-307', 'Kabir Rao', 'Suite 307', '+919000000307', 'white hills sunset 9'])
-  const statements = [{
-    sql: `UPDATE OR IGNORE stays SET mobile='+919000000204'
-      WHERE guestId='guest-204' AND mobile='+12025550104'
-      AND EXISTS (SELECT 1 FROM guests WHERE id='guest-204' AND name='Anaya Mehta' AND room='204')
-      AND NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='demo-login')`,
-  }]
-  for (const [id, name, room, mobile, password] of accounts) {
-    const { salt, verifier } = await hashGuestPassword(password)
-    statements.push({
-      sql: `INSERT OR IGNORE INTO guestPasswords(guestId,salt,verifier)
-        SELECT g.id,?,? FROM guests g JOIN stays s ON s.guestId=g.id
-        WHERE g.id=? AND g.name=? AND g.room=? AND s.mobile=?
-        AND NOT EXISTS (SELECT 1 FROM serviceMigrations WHERE name='demo-login')`,
-      args: [salt, verifier, id, name, room, mobile],
-    })
-  }
-  statements.push("INSERT OR IGNORE INTO serviceMigrations VALUES ('demo-login')")
-  return statements
-}
-
 async function preview() {
   const { createClient } = await import('@libsql/client')
   if (testFile) {
@@ -88,7 +61,7 @@ async function preview() {
     mkdirSync('.room-service', { recursive: true, mode: 0o700 })
   }
   const db = createClient({ url: pathToFileURL(testFile || '.room-service/local.db').href })
-  const demo = { fixtures: [...fixtures, ...await demoPasswords()] }
+  const demo = { fixtures }
   const store = new RoomService(db, codes.staff, demo, teamSecrets)
   // Keep the demo isolated from production queues. Resume pending work
   // from the local database on the first request after a restart.

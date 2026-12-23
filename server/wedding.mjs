@@ -128,15 +128,14 @@ export function guestData({ id, name, room, listed, active, profile, mobile }, t
   return { id, name, room, listed: !!listed, active: !!active, stay }
 }
 
-export function directoryEntry({ name, room, profile, mobile }) {
-  const { family, side, intro, shareContact, shareRoom, roomPlaceId } = JSON.parse(profile ?? '{}')
+export function directoryEntry({ name, room, profile }) {
+  const { family, side, intro, shareRoom, roomPlaceId } = JSON.parse(profile ?? '{}')
   return {
     name,
     family,
     side,
     intro,
     ...(shareRoom && { room, roomPlaceId }),
-    ...(shareContact && mobile && { mobile }),
   }
 }
 
@@ -184,9 +183,10 @@ async function saveProfile(tx, id, profile) {
   })
 }
 
-export async function saveListing(tx, me, { listed, shareContact = false, shareRoom = false }) {
+export async function saveListing(tx, me, { listed, shareRoom = false }) {
   const profile = JSON.parse(me.profile ?? '{}')
-  profile.shareContact = !!flag(shareContact) && listed
+  // A phone is now a sign-in credential. Ignore old clients' sharing opt-ins.
+  profile.shareContact = false
   profile.shareRoom = !!flag(shareRoom) && listed
   await tx.execute({
     sql: 'UPDATE guests SET listed=? WHERE id=?',
@@ -257,7 +257,6 @@ export async function patchStay(tx, id, stay, team) {
         await tx.batch([
           { sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] },
           { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
-          { sql: 'DELETE FROM guestPasswords WHERE guestId=?', args: [id] },
           {
             sql: `INSERT INTO stays(guestId,mobile,profile) VALUES (?,?,'{}')
               ON CONFLICT(guestId) DO UPDATE SET mobile=excluded.mobile`,

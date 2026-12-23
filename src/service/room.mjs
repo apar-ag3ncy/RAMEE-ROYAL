@@ -12,3 +12,8 @@ export function roomNumber(room) {
   if (!isRoomNumber(room)) return ''
   return room.replace(/^(?:(?:room|suite|cottage|villa)[ -])?#?/i, '').toUpperCase()
 }
+
+// Preserve wing letters, suffixes and leading zeros across login and imports.
+export function roomKey(value) {
+  return roomNumber(value).replace(/[ -]/g, '')
+}

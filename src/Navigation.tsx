@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Bag, CalendarDays, Download, Complete, House, MapIcon, RoomKey, Compass } from './icons'
 import { buggy as Buggy } from './MapIcons'
 import { isMapSaved, saveMap } from './offline'
@@ -30,6 +30,65 @@ function returnToTop() {
   })
 }
 
+// The selector moves independently of the pages. The old recess closes as
+// the disc takes off, then the destination opens just before it touches down.
+function DockSurface({ index }: { index: number }) {
+  const cutout = useId()
+  const disc = useRef<HTMLSpanElement>(null)
+  const previous = useRef(index)
+  const Icon = tabs[index][2]
+
+  useLayoutEffect(() => {
+    const node = disc.current
+    if (previous.current === index || !node) return
+    previous.current = index
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    // On a quick reversal continue from the current height, without snapping
+    // the disc back into the bar. Horizontal travel retargets via CSS.
+    const start = getComputedStyle(node).transform
+    node.getAnimations().forEach(animation => animation.cancel())
+    node.animate([
+      { transform: start, easing: 'cubic-bezier(.16,.74,.47,1)' },
+      { transform: 'translateY(-115%) scale(.97,1.03)', offset: .42, easing: 'cubic-bezier(.58,0,.91,.58)' },
+      { transform: 'translateY(3%) scale(1.06,.94)', offset: .83, easing: 'ease-out' },
+      { transform: 'translateY(-5%)', offset: .91 },
+      { transform: 'translateY(0)' },
+    ], { duration: 560 })
+    node.firstElementChild?.animate([
+      { opacity: 0, transform: 'translateY(75%) scale(.72)' },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ], { delay: 380, duration: 154, fill: 'backwards', easing: 'ease-out' })
+  }, [index])
+
+  return (
+    <>
+      <svg className="dock-bar" viewBox="0 0 500 100" preserveAspectRatio="none" aria-hidden>
+        <defs>
+          <mask id={cutout}>
+            <rect width="500" height="100" fill="white" />
+            {tabs.map(([id], i) => (
+              <g key={id} transform={`translate(${50 + i * 100} 0) scale(${i === tabs.length - 1 ? -1 : 1} 1)`}>
+                <path className="dock-notch" data-open={index === i}
+                  d={i === 0 || i === tabs.length - 1
+                    ? 'M-50 0 V42 C-50 10 -43 6 -34 28 C-26 48 -19 60 0 60 C47 60 27 0 65 0Z'
+                    : 'M-65 0 C-27 0 -47 60 0 60 S27 0 65 0Z'}
+                  fill="black" />
+              </g>
+            ))}
+          </mask>
+        </defs>
+        <rect width="500" height="100" fill="currentColor" mask={`url(#${cutout})`} />
+      </svg>
+      <span className="dock-flight" aria-hidden style={{ transform: `translateX(${(index - 2) * 20}%)` }}>
+        <span className="dock-disc" ref={disc}>
+          <Icon key={index} size={24} />
+        </span>
+      </span>
+    </>
+  )
+}
+
 export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
   const selected =
     page === 'invite'
@@ -42,6 +101,7 @@ export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
   const index = tabs.findIndex(([id]) => id === selected)
   return (
     <nav className="wedding-dock" aria-label="Wedding guide">
+      <DockSurface index={index} />
       {tabs.map(([id, title, Icon]) => (
         <button
           key={id}
@@ -55,15 +115,10 @@ export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
           aria-current={id === selected ? 'page' : undefined}
         >
           <Icon aria-hidden size={24} />
-          {title}
+          <span>{title}</span>
           {id === 'events' && unread && <i className="dock-alert" aria-hidden />}
         </button>
       ))}
-      <span
-        className="dock-highlight"
-        aria-hidden
-        style={{ transform: `translateX(${index * 100}%)` }}
-      />
     </nav>
   )
 }

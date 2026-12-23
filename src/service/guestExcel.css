@@ -1,0 +1,50 @@
+.guest-excel .excel-body,
+.guest-excel .excel-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.guest-excel .desk-actions {
+  margin-top: 0;
+  gap: 6px;
+}
+.guest-excel .desk-light {
+  background: white;
+}
+.guest-excel .excel-rows {
+  padding: 0 12px;
+  margin: 0;
+  max-height: min(36dvh, 280px);
+  overflow-y: auto;
+  background: white;
+  border-radius: 13px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.guest-excel .excel-rows li,
+.guest-excel .excel-export {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.guest-excel .excel-rows li {
+  padding-block: 9px;
+}
+.guest-excel .excel-rows li + li,
+.guest-excel .excel-export {
+  border-top: 1px solid var(--line);
+}
+.guest-excel .excel-rows li div + div {
+  text-align: right;
+}
+.guest-excel small {
+  color: var(--muted);
+}
+.guest-excel .excel-export {
+  padding-top: 12px;
+  flex-wrap: wrap;
+}
+.guest-excel .excel-export small {
+  flex: 1 1 210px;
+}

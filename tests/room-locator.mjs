@@ -67,17 +67,12 @@ async function check(engine, width, height, number, title, area) {
     assert.ok(response.ok(), result.error)
     return result
   }
-  const account = (offset = 0) => ({
-    mobile: '+91900000' + (1000 + width + offset),
-    password: 'little garden path ' + offset,
-  })
-  const addGuest = (name, room, offset = 0) => {
-    const { mobile, password } = account(offset)
-    return desk({ action: 'saveGuest', name, room, stay: { mobile }, password })
-  }
-  const login = async (offset = 0) => {
+  const mobile = offset => '+91900000' + (1000 + width + offset)
+  const addGuest = (name, room, offset = 0) =>
+    desk({ action: 'saveGuest', name, room, stay: { mobile: mobile(offset) } })
+  const login = async (room, offset = 0) => {
     await tap('Sign in')
-    await fillLogin(page, account(offset))
+    await fillLogin(page, { room, mobile: mobile(offset) })
     await shot('login')
     await tap('Sign in')
   }
@@ -92,7 +87,7 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('.room-prompt').waitFor()
     assert.equal(await page.locator('.room-pin').count(), 0)
     await shot('anonymous')
-    await login()
+    await login(number)
     await page.locator('.room-pin').waitFor()
     assert.equal(await page.locator('.room-detail h2').textContent(), title)
     assert.match(await page.locator('.room-detail').innerText(), area)
@@ -189,7 +184,7 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('.room-prompt').getByRole('button', { name: 'Sign in' }).waitFor()
     await tap('Home')
     await tap('Find my room')
-    await login()
+    await login('9' + width)
     await page.getByText(/isn’t on the resort plan/).waitFor()
     assert.equal(await page.locator('.room-prompt a[href^="tel:"]').count(), 0)
     assert.equal(await page.locator('.room-pin').count(), 0)
@@ -200,7 +195,7 @@ async function check(engine, width, height, number, title, area) {
     await addGuest('Second Guest', suite, 2)
     await tap('Explore')
     await tap('Room Number')
-    await login(2)
+    await login(suite, 2)
     assert.equal(await page.getByLabel('Guest name', { exact: true }).count(), 0)
     await page.locator('.room-pin').waitFor()
     assert.deepEqual(await page.locator('.pin:visible').allTextContents(), ['Suite ' + suite])

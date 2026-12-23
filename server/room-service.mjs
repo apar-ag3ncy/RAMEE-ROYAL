@@ -1,11 +1,12 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
+import { isRoomNumber, roomKey } from '../src/service/room.mjs'
 import { orderLimit } from '../src/service/orderLimit.mjs'
 
 import { flag, requireValue, row, ServiceError, text } from './validation.mjs'
-import { guestLogin, setGuestPassword } from './guest-passwords.mjs'
-import { signupSchema, registerGuest, reviewSignup } from './guest-signups.mjs'
+import { normalizeName } from '../src/service/guestImport.mjs'
+import { guestLogin } from './guest-passwords.mjs'
+import { importGuests } from './guest-signups.mjs'
 import { decodePhoto, validPhotoId } from './product-photos.mjs'
 import { canTestPush, phoneAlerts } from './push.mjs'
 import {
@@ -134,14 +135,9 @@ function addMenuItems(version, items) {
 }
 
 const schema = [
-  signupSchema,
   `CREATE TABLE IF NOT EXISTS guests (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL,
     codeHash TEXT UNIQUE, active INTEGER NOT NULL DEFAULT 1, listed INTEGER NOT NULL DEFAULT 0
-  )`,
-  `CREATE TABLE IF NOT EXISTS guestPasswords (
-    guestId TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
-    salt TEXT NOT NULL, verifier TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
@@ -270,23 +266,16 @@ const schema = [
     },
   ),
   ...weddingSchema,
-  // Retire guest devices signed in with a room number, including pending approvals.
+  // Retire old guest sign-in methods. Staff sessions have no prefix.
   `DELETE FROM pushSubscriptions WHERE deviceId IN (
-    SELECT id FROM martSessions WHERE tokenHash LIKE 'mart:%'
+    SELECT id FROM martSessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%')
   )`,
-  "DELETE FROM sessions WHERE tokenHash LIKE 'mart:%'",
+  "DELETE FROM sessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%')",
 ]
 
 const photos = [...menuOrder.keys(), 'chai', 'towels', 'none']
 const stages = ['Placed', 'Preparing', 'On the way', 'Delivered']
 const digest = (value) => createHash('sha256').update(value).digest()
-
-// Detect duplicate guest records while preserving wing letters, suffixes and leading zeroes.
-function roomKey(value) {
-  return roomNumber(value).replace(/[ -]/g, '')
-}
-
-const normalizeName = (s) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 async function checkGuestIdentity(tx, { id, room, name }) {
   if (!room) return
@@ -399,7 +388,7 @@ export class RoomService {
   sessionKeys(token) {
     const hash = this.sessionHash(token)
     // Sessions are valid only for the sign-in method used by this device.
-    return [hash, 'password:' + hash]
+    return [hash, 'room-mobile:' + hash]
   }
 
   // This read never depends on a session, even when the browser sends a staff cookie.
@@ -452,7 +441,7 @@ export class RoomService {
       sql: `WITH me AS (SELECT * FROM (${sessionQuery}) WHERE revision<>?) ${sql}`,
       args: [...args, revision, ...values],
     })
-    const [session, catalog, categories, directory, history, pending, signups, ownSignup, ...wedding] = await this.db.batch(
+    const [session, catalog, categories, directory, history, pending, ...wedding] = await this.db.batch(
       [
         { sql: sessionQuery, args },
         query(`SELECT p.*,c.position FROM me CROSS JOIN ${catalogTables}
@@ -460,8 +449,7 @@ export class RoomService {
           ORDER BY p.rowid`),
         query(`SELECT c.name FROM me CROSS JOIN martCategories c
           WHERE me.team IN ('owner','mart') ORDER BY c.position`),
-        query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile,
-          EXISTS(SELECT 1 FROM guestPasswords p WHERE p.guestId=g.id) AS hasPassword
+        query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile
         FROM me CROSS JOIN guests g LEFT JOIN stays st ON st.guestId=g.id
         WHERE me.team IN ('owner','hospitality') OR (me.team='transport' AND g.active=1)
           OR (me.guestId IS NOT NULL AND me.martId IS NULL AND g.listed=1 AND g.active=1)
@@ -476,15 +464,12 @@ export class RoomService {
           WHERE me.team IN ('owner','hospitality') AND a.approved=0
             AND a.createdAt > ? AND s.expires > ?
           ORDER BY a.createdAt DESC`, now - approvalWindow, now),
-        query(`SELECT r.id,r.name,r.mobile,r.createdAt FROM me CROSS JOIN guestSignups r
-          WHERE me.team IN ('owner','hospitality') AND r.expires>? ORDER BY r.createdAt`, now),
-        { sql: 'SELECT id FROM guestSignups WHERE tokenHash=? AND expires>?', args: [args[1], now] },
         ...weddingStatements(query),
       ],
       'read',
     )
     const actor = this.validSession(session.rows[0])
-    if (!actor) return { body: { ...await this.anonymous(), signup: ownSignup.rows[0] } }
+    if (!actor) return { body: await this.anonymous() }
     const etag = `"${tag}.${actor.revision}"`
     if (actor.revision === revision) return { etag }
     const guide = weddingSnapshot(wedding)
@@ -534,12 +519,9 @@ export class RoomService {
           role: 'admin',
           team: actor.team,
           categories: categories.rows.map((c) => c.name),
-          ...(signups.rows.length && { signups: signups.rows }),
           ...(canTestPush(actor) && { canTestPush: true }),
           guests: directory.rows.map((g) => {
             const data = guestData(g, actor.team)
-            if (['owner', 'hospitality'].includes(actor.team))
-              data.hasPassword = !!g.hasPassword
             const devices = requestsByGuest.get(g.id)
             if (devices)
               data.accessRequests = devices.map(({ deviceId, createdAt }) => ({ id: deviceId, createdAt }))
@@ -555,7 +537,7 @@ export class RoomService {
         }
     // Approval windows expire without a write. Poll the desk until its
     // pending list clears, even if the database revision has not changed.
-    return pending.rows.length || signups.rows.length ? { body } : { etag, body }
+    return pending.rows.length ? { body } : { etag, body }
   }
 
   async transaction(work) {
@@ -609,8 +591,7 @@ export class RoomService {
   }
 
   async login(data, ipHash, token, previous) {
-    if (data.action === 'signup') return registerGuest(this, data, ipHash, token, previous)
-    if (data.mobile !== undefined || data.password !== undefined)
+    if (data.room !== undefined || data.mobile !== undefined || data.password !== undefined)
       return guestLogin(this, data, ipHash, token, previous)
     const { code, staff: staffOnly, roomLogin, unified, name } = data
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
@@ -651,7 +632,7 @@ export class RoomService {
         ? 'Check your sign-in details or contact hospitality.'
         : staffLogin
           ? 'That access code is invalid or expired.'
-          : 'Check your mobile number and password.',
+          : 'Check your room number and registered mobile number.',
       401,
     )
     return login
@@ -697,13 +678,6 @@ export class RoomService {
           : ['UPDATE serviceFeed SET revision=revision+1 WHERE id=1']),
       ])
       const me = this.validSession(session.rows[0])
-      if (!me && data.action === 'logout') {
-        const cleared = await tx.execute({
-          sql: 'UPDATE guestSignups SET tokenHash=NULL WHERE tokenHash=?',
-          args: [this.sessionKeys(token)[1]],
-        })
-        if (cleared.rowsAffected) return
-      }
       requireValue(me, 'Please sign in again.', 401)
       requireValue(
         (me.martId || me.guestId || 'admin') === expectedActor,
@@ -762,9 +736,9 @@ export class RoomService {
         })
         return
       }
-      if (['approveSignup', 'rejectSignup'].includes(data.action)) {
+      if (data.action === 'importGuests') {
         assertAccess(me, 'hospitality')
-        return reviewSignup(tx, data, me.team, saveGuest)
+        return importGuests(tx, data.rows, me.team, saveGuest)
       }
       if (['saveGuest', 'restore', 'revoke', 'signOutGuest'].includes(data.action)) {
         assertAccess(me, 'hospitality')
@@ -941,6 +915,7 @@ async function editProduct(tx, data, upload) {
 
 async function saveGuest(tx, data, team) {
   if (data.action === 'saveGuest') {
+    requireValue(data.password === undefined, 'Use the registered mobile number. Refresh the guest form.')
     const name = text(data.name, 70)
     const room = text(data.room, 32, false)
     requireValue(
@@ -955,7 +930,6 @@ async function saveGuest(tx, data, team) {
         args: [id, name, room],
       })
       if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
-      if (data.password !== undefined) await setGuestPassword(tx, id, data.password)
       return id
     }
     const id = text(data.id, 64)
@@ -980,7 +954,6 @@ async function saveGuest(tx, data, team) {
       await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     }
     if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
-    if (data.password !== undefined) await setGuestPassword(tx, id, data.password)
     return id
   }
   const id = text(data.id, 64)

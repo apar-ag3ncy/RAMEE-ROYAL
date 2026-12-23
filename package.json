@@ -13,6 +13,7 @@
     "@libsql/client": "^0.18.0",
     "@vercel/blob": "^2.9.0",
     "@vercel/queue": "^0.12.1",
+    "fflate": "^0.8.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "three": "^0.182.0",

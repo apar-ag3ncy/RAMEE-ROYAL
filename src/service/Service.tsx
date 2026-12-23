@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ServiceBell, X, Phone, Profile, line } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
-import { guestMobile, validGuestPassword } from './guestPassword.mjs'
+import { guestMobile } from './guestPassword.mjs'
+import { isRoomNumber } from './room.mjs'
 import './service.css'
 
 export function unavailable() {
@@ -33,7 +34,9 @@ class RequestError extends Error {
 
 async function request(signal: AbortSignal, tag: string, command?: Command, actor?: string) {
   const upload = command?.action === 'saveProduct' && command.image
-  const response = await fetch(upload ? '/api/service?image=1' : '/api/service', {
+  const endpoint = upload ? '/api/service?image=1' : command?.action === 'importGuests'
+    ? '/api/service?guests=1' : '/api/service'
+  const response = await fetch(endpoint, {
     cache: 'no-store',
     credentials: 'same-origin',
     signal,
@@ -90,7 +93,7 @@ export function useService() {
       const controller = new AbortController()
       active.current = controller
       const uploading = command?.action === 'saveProduct' && command.image
-      const timeout = setTimeout(() => controller.abort(), uploading ? 45000 : 15000)
+      const timeout = setTimeout(() => controller.abort(), uploading || command?.action === 'importGuests' ? 45000 : 15000)
       if (command) {
         revision.current = ''
         writing.current = true
@@ -120,12 +123,6 @@ export function useService() {
       } catch (err) {
         if (active.current !== controller) return null
         const status = err instanceof RequestError ? err.status : 0
-        // Saving the guest password can retire the pending token before
-        // this device returns to the sign-in form.
-        if (status === 401 && !actor && command?.action === 'logout') {
-          setData(current => current?.role === null ? { ...current, signup: undefined } : current)
-          return null
-        }
         if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
           clearOtherBaskets()
@@ -136,7 +133,7 @@ export function useService() {
           setError(
             status === 401 && command?.action === 'login'
               ? 'mobile' in command
-                ? 'Check your mobile number and password. If you have a room, use the password shared with you.'
+                ? 'Check your room number and registered mobile number. If your room changed, use the new number.'
                 : 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
@@ -200,10 +197,9 @@ function Login({
   dismiss: () => void
 }) {
   const [staff, setStaff] = useState(false)
-  const [signup, setSignup] = useState(false)
-  const [issue, setIssue] = useState<'mobile' | 'password' | 'code'>()
+  const [issue, setIssue] = useState<'room' | 'mobile' | 'code'>()
   const [visible, setVisible] = useState(false)
-  const label = staff ? 'Staff code' : 'Password'
+  const label = staff ? 'Staff code' : 'Mobile number'
   function clearIssue() {
     setIssue(undefined)
     dismiss()
@@ -213,15 +209,15 @@ function Login({
       <form
         key={label}
         onInput={clearIssue}
-        onSubmit={(e) => {
+        onSubmit={e => {
           e.preventDefault()
           if (busy) return
-          // Autofill can update the native inputs without firing a React change.
+          // Read the native fields so browser autofill works without an input event.
           const fields = new FormData(e.currentTarget)
+          const room = String(fields.get('room') ?? '').trim()
           const mobile = guestMobile(String(fields.get('mobile') ?? ''))
-          const secret = String(fields.get(staff ? 'code' : 'password') ?? '')
-          const invalid = staff ? (!secret.trim() && 'code')
-            : !mobile ? 'mobile' : !validGuestPassword(secret) && 'password'
+          const code = String(fields.get('code') ?? '').trim()
+          const invalid = staff ? !code && 'code' : !isRoomNumber(room) ? 'room' : !mobile && 'mobile'
           clearIssue()
           if (invalid) {
             setIssue(invalid)
@@ -229,74 +225,55 @@ function Login({
             return
           }
           setVisible(false)
-          if (staff) void send({ action: 'login', unified: true, code: secret.trim() })
-          else if (signup) void send({
-            action: 'signup', name: String(fields.get('name') ?? '').trim(), mobile, password: secret,
-          })
-          else void send({ action: 'login', mobile, password: secret })
+          if (staff) void send({ action: 'login', unified: true, code })
+          else void send({ action: 'login', room, mobile })
         }}
       >
-        <h3>{staff ? 'Staff sign-in' : signup ? 'Guest sign-up' : 'Guest sign-in'}</h3>
+        <h3>{staff ? 'Staff sign-in' : 'Guest sign-in'}</h3>
         {!staff && (
           <>
-            <button
-              className="rs-signup-link"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                clearIssue()
-                setVisible(false)
-                setSignup(!signup)
-              }}
-            >
-              {signup ? 'Have a password? Sign in' : 'No password yet? Sign up'}
-            </button>
-            {signup && (
-              <>
-                <label htmlFor="rs-name">Full name</label>
-                <input id="rs-name" name="name" autoComplete="name" autoFocus required
-                  maxLength={70} placeholder="Name on your invitation" readOnly={busy} />
-              </>
-            )}
-            <label htmlFor="rs-mobile">Mobile number</label>
+            <p className="rs-login-hint">Use the mobile number registered for your room.</p>
+            <label htmlFor="rs-room">Room number <span aria-hidden="true">User ID</span></label>
             <input
-              id="rs-mobile"
-              name="mobile"
-              type="tel"
-              inputMode="tel"
+              id="rs-room"
+              aria-label="Room number"
+              name="room"
               autoComplete="username"
-              autoFocus
-              required
+              autoCapitalize="characters"
               enterKeyHint="next"
-              maxLength={32}
-              placeholder={signup ? 'Your mobile number' : 'Registered mobile number'}
+              required
+              autoFocus
               readOnly={busy}
-              aria-invalid={issue === 'mobile'}
-              aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : undefined}
+              maxLength={32}
+              placeholder="e.g. 204"
+              aria-invalid={issue === 'room'}
+              aria-describedby={issue === 'room' ? 'rs-room-help' : undefined}
             />
-            {issue === 'mobile' && (
-              <small id="rs-mobile-help" role="alert">Enter 10 digits for India, or use + and your country code.</small>
+            {issue === 'room' && (
+              <small id="rs-room-help" role="alert">Enter the room number from your assignment.</small>
             )}
           </>
         )}
-        <label htmlFor="rs-code">{label}</label>
+        <label htmlFor="rs-code">{label}{!staff && <span aria-hidden="true">Password</span>}</label>
         <div className="rs-code">
           <input
             id="rs-code"
-            name={staff ? 'code' : 'password'}
+            aria-label={label}
+            name={staff ? 'code' : 'mobile'}
             type={visible ? 'text' : 'password'}
-            autoComplete={staff ? 'off' : signup ? 'new-password' : 'current-password'}
+            inputMode={staff ? 'text' : 'tel'}
+            autoComplete={staff ? 'off' : 'current-password'}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="go"
             autoFocus={staff}
             required
-            maxLength={staff ? 256 : 128}
-            placeholder={staff ? 'Enter staff code' : signup ? 'Choose a password' : 'Your guest password'}
+            maxLength={staff ? 256 : 32}
+            placeholder={staff ? 'Enter staff code' : 'Registered mobile number'}
             readOnly={busy}
-            aria-invalid={issue === 'password' || issue === 'code'}
-            aria-describedby={issue && issue !== 'mobile' ? 'rs-code-help' : signup ? 'rs-new-password' : undefined}
+            aria-invalid={issue === 'mobile' || issue === 'code'}
+            aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : issue === 'code' ? 'rs-code-help' : undefined}
           />
           <button
             type="button"
@@ -307,16 +284,12 @@ function Login({
             {visible ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
           </button>
         </div>
-        {issue && issue !== 'mobile' && (
-          <small id="rs-code-help" role="alert">
-            {staff ? 'Enter your staff code.' : 'Use at least three words and a digit. Check the spaces.'}
-          </small>
+        {issue === 'mobile' && (
+          <small id="rs-mobile-help" role="alert">Enter 10 digits for India or include + and your country code.</small>
         )}
-        {signup && (
-          <p id="rs-new-password">Use three or more words and a digit. If your host sent a password, use it here to see your room.</p>
-        )}
+        {issue === 'code' && <small id="rs-code-help" role="alert">Enter your staff code.</small>}
         <button className="rs-action" type="submit" disabled={busy}>
-          {signup ? (busy ? 'Creating account…' : 'Sign up') : (busy ? 'Signing in…' : 'Sign in')}
+          {busy ? 'Signing in…' : 'Sign in'}
         </button>
         <button
           type="button"
@@ -324,39 +297,13 @@ function Login({
           disabled={busy}
           onClick={() => {
             clearIssue()
-            setSignup(false)
             setStaff(!staff)
             setVisible(false)
           }}
         >
-          {staff ? 'Use mobile number' : 'Use staff code'}
+          {staff ? 'Guest sign-in' : 'Use staff code'}
         </button>
       </form>
-    </div>
-  )
-}
-
-function PendingSignup({ id, session }: { id: string; session: Session }) {
-  const [checking, setChecking] = useState(false)
-  const [checked, setChecked] = useState(false)
-  const { sync, busy } = session
-  return (
-    <div className="rs-login">
-      <div className="rs-pending">
-        <h3>Room pending</h3>
-        <p>If your host gave you a password, sign in with it to see your room. Otherwise, show this reference to hospitality.</p>
-        <strong>{id.slice(0, 8).toUpperCase()}</strong>
-        <p role="status">{checked ? 'Still waiting for confirmation.' : 'Your room will appear here automatically.'}</p>
-        <button className="rs-action" disabled={busy || checking} onClick={async () => {
-          setChecking(true)
-          const result = await sync()
-          setChecked(result?.role === null && !!result.signup)
-          setChecking(false)
-        }}>{checking ? 'Checking…' : 'Check status'}</button>
-        <button className="rs-switch-login" disabled={busy || checking} onClick={() => sync({ action: 'logout' })}>
-          Back to sign-in
-        </button>
-      </div>
     </div>
   )
 }
@@ -379,11 +326,7 @@ export default function Service({
   const staff = data?.role === 'admin'
   const shopping = mart && data && !staff
   const login = data?.role === null && (
-    data.signup ? (
-      <PendingSignup id={data.signup.id} session={session} />
-    ) : (
-      <Login busy={busy} send={sync} dismiss={dismiss} />
-    )
+    <Login busy={busy} send={sync} dismiss={dismiss} />
   )
   useLayoutEffect(() => {
     const el = dialog.current!
@@ -392,7 +335,7 @@ export default function Service({
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [staff])
-  const title = staff ? 'Wedding team' : data?.role === null && data.signup ? 'My stay' : label
+  const title = staff ? 'Wedding team' : label
   const Symbol = title === 'Sign in' ? Profile : ServiceBell
   return (
     <dialog

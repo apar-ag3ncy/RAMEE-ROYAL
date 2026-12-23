@@ -41,7 +41,6 @@ export type Guest = {
   room: string
   listed: boolean
   active: boolean
-  hasPassword?: boolean
   stay?: Stay
   accessRequests?: { id: string; createdAt: number }[]
 }
@@ -79,7 +78,6 @@ export type PublishedAnnouncement = Announcement & {
 }
 export type AdminSnapshot = Omit<Shared, 'announcements'> & {
   role: 'admin'
-  signups?: Array<{ id: string; name: string; mobile: string; createdAt: number }>
   categories: string[]
   demo?: boolean
   team?: Team | 'owner'
@@ -100,7 +98,7 @@ export type GuestSnapshot = Shared & {
 export type Snapshot = (
   | AdminSnapshot
   | GuestSnapshot
-  | { role: null; signup?: { id: string }; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
+  | { role: null; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
 ) & {
   demo?: boolean
   orderId?: string
@@ -108,10 +106,8 @@ export type Snapshot = (
 export type Command =
   | WeddingCommand
   | { action: 'login'; unified: true; code: string }
-  | { action: 'login'; mobile: string; password: string }
-  | { action: 'signup'; name: string; mobile: string; password: string }
-  | { action: 'approveSignup'; id: string; guestId: string | null; room: string }
-  | { action: 'rejectSignup'; id: string }
+  | { action: 'login'; room: string; mobile: string }
+  | { action: 'importGuests'; rows: import('./guestImport.mjs').GuestRow[] }
   | { action: 'logout' }
   | {
       action: 'saveProduct'
@@ -123,10 +119,10 @@ export type Command =
   | { action: 'addCategory'; name: string }
   | { action: 'updateCategory'; name: string; nextName: string; position: number; previous: string[] }
   | { action: 'removeCategory'; name: string; moveTo?: string }
-  | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay; password?: string }
+  | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }
   | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }
-  | { action: 'listing'; listed: boolean; shareRoom?: boolean; shareContact?: boolean }
+  | { action: 'listing'; listed: boolean; shareRoom?: boolean }
   | {
       action: 'status'
       id: string

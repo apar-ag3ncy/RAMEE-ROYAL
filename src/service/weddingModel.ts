@@ -20,14 +20,12 @@ export type Stay = {
   arrival?: Transfer
   departure?: Transfer
   shareRoom?: boolean
-  shareContact?: boolean
   rsvp?: 'yes' | 'no' | 'maybe'
 }
 export type DirectoryEntry = {
   name: string
   room?: string
   roomPlaceId?: string
-  mobile?: string
   family?: string
   intro?: string
   side?: Side

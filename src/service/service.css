@@ -148,8 +148,7 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
 .rs-login {
   padding-top: clamp(12px, 6dvh, 64px);
 }
-.rs-login form,
-.rs-pending {
+.rs-login form {
   max-width: 470px;
   margin-inline: auto;
   padding: clamp(18px, 7cqw, 36px);
@@ -209,26 +208,15 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
   margin-top: -6px;
   color: var(--rs-hint);
 }
-.rs-login .rs-signup-link {
-  min-height: 44px;
-  margin: -8px auto 6px;
-  font-weight: 600;
-  color: var(--royal);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.rs-login .rs-login-hint {
+  max-width: 29ch;
+  margin: 0 auto 22px;
 }
-.rs-login #rs-new-password {
-  text-align: left;
-  margin-bottom: 14px;
-}
-.rs-pending strong {
-  display: block;
-  margin: 18px 0;
-  font-size: 24px;
-  letter-spacing: 0.1em;
-}
-.rs-pending .rs-action {
-  margin-top: 20px;
+.rs-login label span {
+  float: right;
+  font-weight: 450;
+  color: var(--rs-hint);
+  font-size: 13px;
 }
 .rs-login small[role="alert"] {
   margin-bottom: 12px;
@@ -244,23 +232,10 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
   margin-top: 4px;
 }
 @media (max-height: 680px) {
-  .rs-login:has(.rs-signup-link) {
-    padding-top: 6px;
-  }
-  .rs-login form:has(.rs-signup-link) {
-    padding: 14px 18px;
-  }
-  .rs-login form:has(.rs-signup-link) label {
-    margin: 6px 0 4px;
-  }
-  .rs-login form:has(.rs-signup-link) input {
-    margin-bottom: 6px;
-    padding-block: 9px;
-  }
-  .rs-login #rs-new-password {
-    font-size: 13px;
-    margin-bottom: 8px;
-  }
+  .rs-login:has(.rs-login-hint) { padding-top: 6px; }
+  .rs-login form:has(.rs-login-hint) { padding: 18px; }
+  .rs-login .rs-login-hint { margin-bottom: 14px; }
+
 }
 .rs-code {
   position: relative;

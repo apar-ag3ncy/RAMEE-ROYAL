@@ -143,7 +143,7 @@ function RoomPrompt({
       </button>
     )
   } else if (data) {
-    message = error || (data.signup ? 'Hospitality is confirming your room.' : 'Sign in to see your room and the route to your entrance.')
+    message = error || 'Sign in to see your room and the route to your entrance.'
     action = (
       <button
         className="primary"
@@ -152,7 +152,7 @@ function RoomPrompt({
           signIn()
         }}
       >
-        {data.signup ? 'View status' : 'Sign in'}
+        Sign in
       </button>
     )
   }
@@ -830,7 +830,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   connecting={setup.connecting}
                   guest={guest}
                   locateRoom={openRoom}
-                  pending={session.data?.role === null && !!session.data.signup}
                   unread={unread}
                   alerts={() => setPanel('alerts')}
                   staff={staff}

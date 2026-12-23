@@ -8,9 +8,3 @@ export function guestMobile(value) {
   if (indian) return '+91' + indian[1]
   return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : ''
 }
-
-export function validGuestPassword(value) {
-  if (typeof value !== 'string' || value.length > 128 || /[\p{Cc}]/u.test(value)) return false
-  const words = value.split(/[^\p{L}\p{M}\p{N}]+/u).filter((part) => /\p{L}/u.test(part))
-  return /\d/.test(value) && words.length >= 3
-}
