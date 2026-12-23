@@ -523,9 +523,12 @@ export function makeGrounds(
   const loop = new Path2D(
     'M650 575C558 649 564 717 606 788C635 845 578 871 645 925C710 968 845 871 805 792C774 746 749 743 737 666Q722 607 650 575Z',
   )
-  const villas = new Path2D(
-    'M622 914C581 944 591 1014 551 1064Q532 1098 467 1129Q410 1159 379 1155L388 1181',
-  )
+  const villas = new Path2D()
+  villas.moveTo(...nodes.stairFoot)
+  villas.bezierCurveTo(581, 944, 591, 1014, 551, 1064)
+  villas.quadraticCurveTo(532, 1098, 467, 1129)
+  villas.quadraticCurveTo(410, 1159, ...nodes.path)
+  villas.lineTo(...nodes.lowerLanding)
   // The lane rounds the end cottage and meets the upper walk. Its turning
   // circle at the north end of the lawn is separate from the spa approach.
   const lane = new Path2D()
@@ -551,7 +554,7 @@ export function makeGrounds(
       'L755 1276L741 1442Q703 1454 658 1434L662 1412L698 1390L701 1340L681 1300Z',
   )
   const south = new Path2D(
-    'M388 1181C416 1224 360 1326 452 1376Q540 1419 600 1422' +
+    'M' + nodes.lowerLanding.join(' ') + 'C416 1224 360 1326 452 1376Q540 1419 600 1422' +
       'Q630 1444 667 1441M760 1012Q764 988 781 983' +
       'Q838 976 891 954L891 847L811 844M781 983Q743 985 713 975L682 936',
   )
@@ -637,6 +640,14 @@ export function makeGrounds(
   line(c, lane, 10, '#bfbda957')
   paint(c, turning, '#adae96')
   mottle(turning, 0.8, 0.77)
+  // Tile the rising return on the terrain itself so it meets the lower
+  // promenade without a step where the lane rounds the end cottage.
+  const returnWalk = new Path2D()
+  returnWalk.moveTo(...nodes.cottageWest)
+  returnWalk.quadraticCurveTo(...nodes.cottageTip, ...nodes.cottageRear)
+  returnWalk.quadraticCurveTo(322, 1078, ...nodes.laneRear)
+  line(c, returnWalk, 14, '#c2b6a7')
+  line(c, returnWalk, 13, tile)
   paint(c, circle(...island, 14), '#858e6c')
   radial(c, ...island, 16, '#6c8257')
   paint(c, serviceApron, '#afa796')

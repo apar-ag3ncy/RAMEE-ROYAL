@@ -3,7 +3,7 @@
 import { chromium, webkit } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { terraceHeight, world } from '../src/flight/registration.ts'
+import { gardenLevel, terraceHeight, world } from '../src/flight/registration.ts'
 const url = new URL(process.env.PREVIEW_URL ?? 'http://127.0.0.1:5174')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
 const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
@@ -28,9 +28,24 @@ const views = {
   hallRear: [840, 676, 5, -166, 31, 72],
   lobbyRear: [773, 526, 4, 60, 27, 62],
   cottageWell: [391, 1099, 12, 39, 57, 22],
-  cottageRear: [494, 1051, 9, -149, 28, 35],
-  amangiri: [469, 975, terraceHeight, -26, 60, 61],
-  upperGarden: [460, 1024, terraceHeight, -154, 56, 74],
+  cottageRear: [494, 1051, gardenLevel + 1, -149, 28, 35],
+  cottageGates: [511, 1104, terraceHeight + 1.4, 21, 17, 31],
+  westSteps: [389, 1166, 2.5, 32, 29, 18],
+  spaSteps: [601, 1055, 2.5, 42, 26, 17],
+  northSteps: [613, 926, 2.5, 164, 28, 19],
+  westPassage: [452, 1103, terraceHeight + 3, 26, 46, 25],
+  eastPassage: [554, 1028, terraceHeight + 3, 53, 53, 28],
+  cottageOverhead: [480, 1060, 6, 0, 89.9, 80],
+  cottagePool: [490, 1110, 7, 32, 11, 96],
+  lawnSteps: [470, 1152, terraceHeight, 15, 42, 24],
+  westApproach: [457, 1117, terraceHeight + 2, 3, 21, 34],
+  eastApproach: [566, 1037, terraceHeight + 2, 67, 23, 29],
+  westLanding: [447, 1084, gardenLevel, -162, 56, 23],
+  eastLanding: [527, 1017, gardenLevel, -116, 55, 24],
+  westBend: [339, 1094, 7, -74, 35, 40],
+  rearBend: [563, 949, 8, 164, 38, 39],
+  amangiri: [469, 975, gardenLevel, -26, 60, 61],
+  upperGarden: [460, 1024, gardenLevel, -154, 56, 85],
   hallFront: [763, 714, 4.6, -69.7, 16, 60],
   poolDeck: [599, 1169, 2, -109, 22, 52],
   poolLanding: [590, 1242, 0, -121, 65, 17],
@@ -81,7 +96,24 @@ try {
   await page.goto(new URL('/__survey', url).href)
   const stats = await page.evaluate(async (night) => {
     const { makeBuildings } = await import('/src/flight/buildings.ts')
+    const { stairs, terraceHeight } = await import('/src/flight/registration.ts')
+    const { Raycaster, Vector3 } = await import('/@id/three')
     const group = makeBuildings(night)
+    group.updateMatrixWorld()
+    // Probe the assembled model so a wall across the top steps, a rail in
+    // the opening or a missing tread fails even if the plan is correct.
+    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+    for (const { head, x, z, c, s, treads } of stairs) {
+      for (const { back, front, top } of treads) {
+        const run = (back + front) / 2
+        for (const side of [-0.9, 0, 0.9]) {
+          ray.ray.origin.set(x + s * run + c * side, terraceHeight + 1.25, z + c * run - s * side)
+          const hit = ray.intersectObject(group).find(({ object }) => !object.material.transparent)
+          if (!hit || Math.abs(hit.point.y - top) > 0.01)
+            throw Error(`Stair ${head} obstructed at ${run}, ${side}: ${hit?.point.y} vs ${top}`)
+        }
+      }
+    }
     return group.children.map(({ name, geometry }) => {
       const { position } = geometry.attributes
       for (const attr of Object.values(geometry.attributes))

@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { distance } from '../src/geo.ts'
+import { CatmullRomCurve3, Mesh, Raycaster, Vector3 } from 'three'
+import { distance, meterPerPixel } from '../src/geo.ts'
 import { outline } from '../src/flight/contours.ts'
+import { cottagePassages } from '../src/flight/cottagePassages.ts'
+import { passageEast, passageRise, passageWest } from '../src/flight/passagePlan.ts'
 import { terrace } from '../src/flight/registration.ts'
 import {
   advance,
@@ -94,4 +97,63 @@ test('courtyard walls, stair treads and planters stay on the terrace', () => {
         assert.ok(margin > 0.48, label + ' terrace clearance ' + margin)
       }
     }
+})
+
+const passages = cottagePassages()
+test('both cottage stairs climb from the promenade to the garden with the drawn landings', () => {
+  const paving = new Mesh(passages.nosings)
+  const down = new Vector3(0, -1, 0)
+  for (const [path, count, landings] of [
+    [passageWest, 29, [16]],
+    [passageEast, 39, [10, 21, 31]],
+  ]) {
+    const line = new CatmullRomCurve3(
+      path.map(([x, z]) => new Vector3(
+        (x - cottageOrigin[0]) * meterPerPixel,
+        0,
+        (z - cottageOrigin[1]) * meterPerPixel,
+      )),
+    )
+    // Probe the rendered surface every few centimetres, including both
+    // edges of the five-foot run. One ordinary tread spans about 30 cm.
+    const samples = Math.ceil(line.getLength() / 0.04)
+    const spacing = line.getLength() / samples
+    const runs = new Map()
+    let previous = 0
+    for (let i = 0; i < samples; i++) {
+      const t = (i + 0.5) / samples
+      const { x, z } = line.getTangentAt(t)
+      const centre = line.getPointAt(t)
+      const offset = path === passageEast ? 0.74 : 0.53
+      for (const d of [-offset, 0, offset]) {
+        const from = new Vector3(centre.x - z * d, passageRise + 1, centre.z + x * d)
+        const [hit] = new Raycaster(from, down).intersectObject(paving)
+        assert.ok(hit, `Gap at ${t} on stair with ${count} risers`)
+        if (d !== 0) continue
+        const step = Math.round((hit.point.y * count) / passageRise)
+        assert.ok(Math.abs(hit.point.y - (step * passageRise) / count) < 1e-5)
+        assert.ok(step === previous || step === previous + 1)
+        previous = step
+        runs.set(step, (runs.get(step) ?? 0) + spacing)
+      }
+    }
+    assert.equal(runs.size, count)
+    assert.equal(previous, count)
+    assert.deepEqual([...runs.keys()].filter((i) => runs.get(i) > 0.8), landings)
+  }
+})
+
+test('stair walls stay outside the curved cottage overhangs and courtyard partitions', () => {
+  const plans = cottageBlocks.map((block) => outlinePoints(curves(block)))
+  const partitions = groups.flatMap(({ courts }) =>
+    courts.map((c) => [c.facade(0), c.front(0), c.front(1), c.facade(1)]),
+  )
+  const { position } = passages.walls.attributes
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) !== 0) continue
+    const p = [position.getX(i), position.getZ(i)]
+    for (const plan of plans) assert.ok(clearance(p, plan) < -0.29, 'Soffit clips stair at ' + p)
+    for (const court of partitions)
+      assert.ok(clearance(p, court) < -0.16, 'Partition clips stair at ' + p)
+  }
 })
