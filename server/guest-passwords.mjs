@@ -33,6 +33,9 @@ export async function setGuestPassword(tx, id, password) {
     },
     { sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] },
     { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
+    // A desk-issued password supersedes any unverified request. Never
+    // promote its waiting device just because the phone numbers match.
+    { sql: 'DELETE FROM guestSignups WHERE mobile=?', args: [stay.mobile] },
   ])
 }
 
@@ -41,7 +44,7 @@ function checkLimits(attempts, ipHash) {
     requireValue(failures < (hash === ipHash ? 15 : 5), tooMany, 429)
 }
 
-export async function guestLogin(store, data, ipHash, token, previous) {
+export async function guestLogin(store, data, ipHash, token, previous, onUnverified) {
   const { password, code, staff, unified, roomLogin, name } = data
   const mobile = guestMobile(data.mobile)
   requireValue(
@@ -84,12 +87,17 @@ export async function guestLogin(store, data, ipHash, token, previous) {
       lookup(),
     ])
     checkLimits(attempts, ipHash)
-    if (
-      matches &&
-      guest &&
-      current.rows[0]?.id === guest.id &&
-      current.rows[0].verifier === guest.verifier
-    ) {
+    if (onUnverified && previous) {
+      const signedIn = await row(tx, 'SELECT 1 FROM sessions WHERE tokenHash IN (?,?) AND expires>?',
+        ...store.sessionKeys(previous), now)
+      requireValue(!signedIn, 'You’re already signed in. Refresh to continue.', 409)
+    }
+    const latest = current.rows[0]
+    const unchanged = latest?.id === guest?.id && latest?.pending === guest?.pending &&
+      latest?.verifier === guest?.verifier
+    // A desk update during verification must not recreate a retired request.
+    if (onUnverified) requireValue(unchanged, 'Guest details changed. Please sign in again.', 409)
+    if (matches && guest && unchanged) {
       await tx.execute({ sql: 'DELETE FROM attempts WHERE ipHash=?', args: [account] })
       if (guest.pending) {
         // Only the latest device waiting for this request can be promoted.
@@ -99,16 +107,23 @@ export async function guestLogin(store, data, ipHash, token, previous) {
         })
         return { seconds: 72 * 3600 }
       }
+      const cleared = await tx.execute({ sql: 'DELETE FROM guestSignups WHERE mobile=?', args: [mobile] })
+      if (cleared.rowsAffected) await tx.execute('UPDATE serviceFeed SET revision=revision+1 WHERE id=1')
       return store.startSession(tx, token, previous, guest.id, undefined, { named: false })
     }
-    await tx.batch(
-      [ipHash, account].map((hash) => ({
-        sql: `INSERT INTO attempts(ipHash,failures,expires) VALUES(?,1,?)
-        ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
-        args: [hash, now + 300_000],
-      })),
-    )
+    // A genuinely new sign-up has its own budget. Attempts against an
+    // existing password use the same limits from either form.
+    if (!onUnverified || guest) {
+      await tx.batch(
+        [ipHash, account].map((hash) => ({
+          sql: `INSERT INTO attempts(ipHash,failures,expires) VALUES(?,1,?)
+          ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
+          args: [hash, now + 300_000],
+        })),
+      )
+    }
+    return onUnverified?.(tx)
   })
-  requireValue(session, invalidLogin, 401)
+  if (!onUnverified) requireValue(session, invalidLogin, 401)
   return session
 }

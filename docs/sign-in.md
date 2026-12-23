@@ -8,9 +8,15 @@ Guests sharing a room use separate accounts. Enter ten digits for an Indian mobi
 
 ### First visit
 
-1. Select **First time here? Sign up**. Enter the name on the invitation, a mobile number and a password with at least three words and one digit. If hospitality has already set a password, use **Sign in** instead. Sign-up cannot reset an existing password.
+**Room already assigned** — Use **Sign in** with the registered mobile and the password shared privately by the host. My Stay opens with the assigned room immediately. Entering those same credentials on **Sign up** works too. Neither form needs another approval or changes the existing guest details.
+
+If an assigned guest has no password yet, open **Guests**, choose the record marked **Needs password**, then **Set password** and **Save guest**. Share the password privately with the registered guest. This clears any pending sign-up for that number. A guest on the pending screen can tap **Back to sign-in** and use the shared password.
+
+**No room assigned yet**
+
+1. Choose **No password yet? Sign up** and enter the name on the invitation, mobile number and a password with at least three words and one digit.
 2. Show the **Room pending** reference to hospitality on your phone. Keep your password private. The request is valid for 72 hours. The latest phone signed in with this password will receive the room when approved.
-3. The owner or hospitality team opens **Guests → Pending sign-ups**. Verify the guest's identity and phone ownership in person against the invitation list, then match the reference displayed on their device. A matching mobile keeps the existing guest record and room. For a new guest or missing assignment, enter the assigned room. If details differ, resolve the mismatch before approving. Dismiss incorrect requests.
+3. The owner or hospitality team opens **Guests → Pending sign-ups**. Verify the guest's identity and phone ownership in person against the invitation list, then match the reference displayed on their device. Enter the room for a new or unassigned guest. For a guest who already has a room, use the password process above. If details differ, resolve the mismatch before approving. Dismiss incorrect requests.
 4. Tap **Approve sign-up**. My Stay refreshes automatically, or the guest can tap **Check status**. Approval enables the same limited room access as password sign-in. Private details still require the separate device check below.
 
 Guest sign-in lasts up to 72 hours. It enables room directions, delivery, room requests, help and buggy requests. Guests can track their own activity on the same device. Confirm the recipient before delivering items or sharing sensitive information. Do not put private details in announcements.

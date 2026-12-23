@@ -978,10 +978,10 @@ function GuestForm({
               : invalidPassword
                 ? 'Use at least three words and one digit.'
                 : password
-                  ? 'Share this password privately. Saving it signs out existing devices.'
+                  ? 'Share this password privately. The guest can sign in directly once assigned a room. Saving signs out existing devices.'
                   : hasPassword
                     ? 'Password set. A new password needs at least three words and one digit.'
-                    : 'Sign-in stays off until a mobile, password and room are set.'}
+                    : 'For direct room access, save a mobile, room and password. Share the password privately with the guest.'}
           </small>
           <GuestDetails guest={guest} room={assigned} onEdit={() => setStayEdited(true)} />
           {latest?.listed && guest && (name !== guest.name || room !== guest.room) && (
@@ -1082,10 +1082,11 @@ function GuestForm({
 type Signup = NonNullable<Props['data']['signups']>[number]
 
 function SignupRequest({
-  signup, guest, duplicates, busy, send,
+  signup, guest, duplicates, busy, send, edit,
 }: Pick<Props, 'busy' | 'send'> & {
   signup: Signup
   guest?: Guest
+  edit: (guest: Guest) => void
   duplicates: Map<string, string[]>
 }) {
   const [input, setInput] = useState('')
@@ -1096,7 +1097,7 @@ function SignupRequest({
   const duplicate = duplicates
     .get(identity(guest?.name ?? signup.name, room))
     ?.some((id) => id !== guest?.id)
-  const blocked = guest && (!guest.active || guest.hasPassword)
+  const blocked = guest && (!guest.active || guest.hasPassword || !!guest.room)
   const reference = signup.id.slice(0, 8).toUpperCase()
   return (
     <article className="desk-ticket desk-signup" aria-label={'Sign-up ' + reference}>
@@ -1128,25 +1129,26 @@ function SignupRequest({
       ) : (
         <fieldset disabled={busy}>
           {blocked ? (
-            <p>{guest.active ? 'This guest already has a password.' : 'Guest access is revoked.'}</p>
+            <p>{!guest.active ? 'Guest access is revoked.'
+              : !guest.room ? 'Assign a room in Guest details. The guest already has a password.'
+              : guest.hasPassword ? 'This guest can sign in with the saved password. No approval is needed.'
+              : 'Room already assigned. Set a password and share it privately with the guest.'}</p>
           ) : (
             <>
-              {!guest?.room && (
-                <label>
-                  Room or suite
-                  <input
-                    required
-                    autoComplete="off"
-                    maxLength={32}
-                    value={input}
-                    aria-invalid={!!room && (!valid || !!duplicate)}
-                    onChange={(e) => {
-                      setInput(e.target.value)
-                      setVerified(false)
-                    }}
-                  />
-                </label>
-              )}
+              <label>
+                Room or suite
+                <input
+                  required
+                  autoComplete="off"
+                  maxLength={32}
+                  value={input}
+                  aria-invalid={!!room && (!valid || !!duplicate)}
+                  onChange={(e) => {
+                    setInput(e.target.value)
+                    setVerified(false)
+                  }}
+                />
+              </label>
               {room && (!valid || duplicate || !roomLocation(room).point) && (
                 <small className="desk-error" role="status">
                   {!valid ? 'Enter a room such as 204 or Suite 42.'
@@ -1168,6 +1170,11 @@ function SignupRequest({
             <button className="desk-light" onClick={() => setDismissing(true)}>
               Dismiss request
             </button>
+            {blocked && guest.active && (
+              <button className="desk-primary" onClick={() => edit(guest)}>
+                {guest.hasPassword ? 'Guest details' : 'Set guest password'}
+              </button>
+            )}
             {!blocked && (
               <button
                 className="desk-primary"
@@ -1241,6 +1248,7 @@ function Guests({ data, send, busy }: Props) {
             key={JSON.stringify([signup.id, guest?.id, guest?.name, guest?.room, guest?.active, guest?.hasPassword])}
             signup={signup}
             guest={guest}
+            edit={setEdit}
             duplicates={duplicates}
             send={send}
             busy={busy}

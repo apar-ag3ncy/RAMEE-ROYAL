@@ -120,6 +120,12 @@ export function useService() {
       } catch (err) {
         if (active.current !== controller) return null
         const status = err instanceof RequestError ? err.status : 0
+        // Saving the guest password can retire the pending token before
+        // this device returns to the sign-in form.
+        if (status === 401 && !actor && command?.action === 'logout') {
+          setData(current => current?.role === null ? { ...current, signup: undefined } : current)
+          return null
+        }
         if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
           clearOtherBaskets()
@@ -130,7 +136,7 @@ export function useService() {
           setError(
             status === 401 && command?.action === 'login'
               ? 'mobile' in command
-                ? 'Check your number and password. New here? Choose Sign up. For a reset, ask hospitality.'
+                ? 'Check your mobile number and password. If you have a room, use the password shared with you.'
                 : 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
@@ -243,7 +249,7 @@ function Login({
                 setSignup(!signup)
               }}
             >
-              {signup ? 'Already registered? Sign in' : 'First time here? Sign up'}
+              {signup ? 'Have a password? Sign in' : 'No password yet? Sign up'}
             </button>
             {signup && (
               <>
@@ -287,7 +293,7 @@ function Login({
             autoFocus={staff}
             required
             maxLength={staff ? 256 : 128}
-            placeholder={staff ? 'Enter staff code' : signup ? 'Choose a password' : 'Enter your password'}
+            placeholder={staff ? 'Enter staff code' : signup ? 'Choose a password' : 'Your guest password'}
             readOnly={busy}
             aria-invalid={issue === 'password' || issue === 'code'}
             aria-describedby={issue && issue !== 'mobile' ? 'rs-code-help' : signup ? 'rs-new-password' : undefined}
@@ -307,7 +313,7 @@ function Login({
           </small>
         )}
         {signup && (
-          <p id="rs-new-password">Use at least three words and a digit. Hospitality confirms your room.</p>
+          <p id="rs-new-password">Use three or more words and a digit. If your host sent a password, use it here to see your room.</p>
         )}
         <button className="rs-action" type="submit" disabled={busy}>
           {signup ? (busy ? 'Creating account…' : 'Sign up') : (busy ? 'Signing in…' : 'Sign in')}
@@ -338,7 +344,7 @@ function PendingSignup({ id, session }: { id: string; session: Session }) {
     <div className="rs-login">
       <div className="rs-pending">
         <h3>Room pending</h3>
-        <p>You’re signed in. Show this reference to the hospitality team so they can confirm your mobile number and room.</p>
+        <p>If your host gave you a password, sign in with it to see your room. Otherwise, show this reference to hospitality.</p>
         <strong>{id.slice(0, 8).toUpperCase()}</strong>
         <p role="status">{checked ? 'Still waiting for confirmation.' : 'Your room will appear here automatically.'}</p>
         <button className="rs-action" disabled={busy || checking} onClick={async () => {
@@ -348,7 +354,7 @@ function PendingSignup({ id, session }: { id: string; session: Session }) {
           setChecking(false)
         }}>{checking ? 'Checking…' : 'Check status'}</button>
         <button className="rs-switch-login" disabled={busy || checking} onClick={() => sync({ action: 'logout' })}>
-          Sign out
+          Back to sign-in
         </button>
       </div>
     </div>

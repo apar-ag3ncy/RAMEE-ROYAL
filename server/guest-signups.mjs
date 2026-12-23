@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { hashGuestPassword } from './guest-passwords.mjs'
+import { guestLogin, hashGuestPassword } from './guest-passwords.mjs'
 import { mobileNumber, requireValue, row, text } from './validation.mjs'
 import { isRoomNumber } from '../src/service/room.mjs'
 
-// A self-chosen password proves control of a request only. No guest session,
-// room, directory, orders or notifications exist until a desk verifies it.
+// A self-chosen password proves control of a request only. It can never
+// claim a room that's already assigned to a mobile number.
 export const signupSchema = `CREATE TABLE IF NOT EXISTS guestSignups (
   id TEXT PRIMARY KEY, mobile TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
   salt TEXT NOT NULL, verifier TEXT NOT NULL, tokenHash TEXT UNIQUE,
@@ -31,27 +31,28 @@ export async function registerGuest(store, data, ip, token, previous) {
       args: [bucket, now + 300_000],
     })
   })
+  // Guests sometimes use the first-visit form with the password shared by
+  // their host. Verify it normally before creating any unverified request.
   const { salt, verifier } = await hashGuestPassword(data.password)
-  return store.transaction(async tx => {
+  const session = await guestLogin(store, { mobile, password: data.password }, ip, token, previous, async tx => {
     const [_, count] = await tx.batch([
       { sql: 'DELETE FROM guestSignups WHERE expires<=?', args: [Date.now()] },
       'SELECT count(*) AS n FROM guestSignups',
     ])
-    requireValue(count.rows[0].n < 1000, 'Sign-up is busy. Please ask hospitality for help.', 429)
-    if (previous) {
-      const current = await row(tx, 'SELECT 1 FROM sessions WHERE tokenHash IN (?,?) AND expires>?',
-        ...store.sessionKeys(previous), Date.now())
-      requireValue(!current, 'You’re already signed in. Refresh to continue.', 409)
-    }
+    if (count.rows[0].n >= 1000) return { full: true }
     const created = await tx.execute({
       sql: `INSERT INTO guestSignups(id,mobile,name,salt,verifier,tokenHash,createdAt,expires)
         VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(mobile) DO NOTHING`,
       args: [randomUUID(), mobile, name, salt, verifier, store.sessionKeys(token)[1], now, now + lifetime * 1000],
     })
-    requireValue(created.rowsAffected, 'A request is pending. Sign in with your chosen password or ask hospitality for help.', 409)
+    if (!created.rowsAffected) return
     await tx.execute('UPDATE serviceFeed SET revision=revision+1 WHERE id=1')
     return { seconds: lifetime }
   })
+  // A full queue or duplicate request must not roll back failed login attempts.
+  requireValue(!session?.full, 'Sign-up is busy. Please ask hospitality for help.', 429)
+  requireValue(session, 'A request is pending. Sign in with your password.', 409)
+  return session
 }
 
 export async function reviewSignup(tx, data, team, saveGuest) {
@@ -65,7 +66,7 @@ export async function reviewSignup(tx, data, team, saveGuest) {
       FROM stays s JOIN guests g ON s.guestId=g.id
       LEFT JOIN guestPasswords p ON p.guestId=g.id WHERE s.mobile=?`, signup.mobile)
     requireValue((existing?.id ?? null) === data.guestId &&
-      (!existing || (existing.active && !existing.hasPassword && (!existing.room || existing.room === room))), stale, 409)
+      (!existing || (existing.active && !existing.hasPassword && !existing.room)), stale, 409)
     // Use normal duplicate, room-change and privacy checks. Never overwrite
     // an existing password or let a submitted name rename an invited guest.
     const guestId = await saveGuest(tx, {
