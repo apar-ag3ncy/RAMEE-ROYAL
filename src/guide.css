@@ -752,6 +752,7 @@
   top: calc(var(--safe-t) + 3px);
 }
 .terrain .room-pin .pin-label {
+  bottom: calc(50% + var(--room-lift, 42px));
   font: 640 14px/1 var(--body);
   letter-spacing: -0.015em;
   text-transform: none;
@@ -760,9 +761,26 @@
   padding-inline: 12px;
   box-shadow: 0 3px 12px #00173345;
 }
-.room-pin::before {
-  transform-origin: bottom;
-  transform: var(--stem, none);
+.room-pin::before,
+.room-pin::after {
+  display: none;
+}
+.room-pin .room-drop {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 2px 3px #44081559);
+}
+.room-detail .room-zoom {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-left: auto;
+  min-height: 40px;
+  color: var(--royal);
+  font-size: 13px;
+  font-weight: 650;
 }
 .routing .terrain .room-pin .pin-label {
   padding-inline: 8px;
@@ -860,6 +878,16 @@
     font-size: 12px;
     gap: 3px;
     padding-inline: 2px;
+  }
+}
+@media (max-height: 700px) {
+  .app.routing .room-detail .from,
+  .app.routing .room-detail .walk,
+  .app.routing .room-detail .route-hint {
+    margin-block: 2px;
+  }
+  .app.routing .room-detail > small {
+    display: none;
   }
 }
 /* Keep the pin and the outdoor walk visible beside the card on a rotated phone. */

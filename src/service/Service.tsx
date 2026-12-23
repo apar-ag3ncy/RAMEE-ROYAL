@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ServiceBell, X, Phone, Profile, line } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
+import { guestMobile } from './guestPassword.mjs'
 import './service.css'
 
 export function unavailable() {
@@ -102,8 +103,6 @@ export function useService() {
         setOffline(false)
         setError((message) => (message === disconnected ? '' : message))
         if (!response) return null
-        // A name prompt does not replace the current session.
-        if (response.data.needsGuestName) return response.data
         const { orderId, ...snapshot } = response.data
         revision.current = !command && snapshot.role ? response.etag : ''
         // Order confirmations belong only to the initiating screen.
@@ -115,8 +114,7 @@ export function useService() {
           )
         }
         setData(snapshot)
-        if (signedOut)
-          setError('Your session ended. Sign in again with your current room or staff details.')
+        if (signedOut) setError('Your session ended. Please sign in again.')
         else if (command) setError('')
         return response.data
       } catch (err) {
@@ -125,14 +123,15 @@ export function useService() {
         if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
           clearOtherBaskets()
-          setData({ role: null })
+          // Refresh the login mode before offering a new sign-in.
+          setData(undefined)
         }
         if (command || !actor || status === 401) {
           setError(
             status === 401 && command?.action === 'login'
-              ? command.name
-                ? 'Check your room number and enter your full name as registered.'
-                : 'Check your room number or access code and try again.'
+              ? 'mobile' in command
+                ? 'Check your mobile number and password.'
+                : 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
                 : command?.action === 'order'
@@ -186,109 +185,109 @@ const EyeOff = line(
 )
 
 function Login({
-  data,
   busy,
   send,
   dismiss,
 }: {
-  data: Snapshot
   busy: boolean
   send: Send
   dismiss: () => void
 }) {
-  const [code, setCode] = useState('')
+  const [staff, setStaff] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [secret, setSecret] = useState('')
   const [visible, setVisible] = useState(false)
-  const [shared, setShared] = useState(false)
-  const [name, setName] = useState('')
-  const hospitality = data.settings?.contacts?.hospitality
-  const phone = hospitality || data.settings?.contacts?.reception
-  const ready = code.trim() && (!shared || name.trim())
-  async function signIn() {
-    setVisible(false)
-    const result = await send({
-      action: 'login',
-      unified: true,
-      code: code.trim(),
-      name: shared ? name.trim() : undefined,
-    })
-    if (result?.needsGuestName) setShared(true)
-  }
+  const mobile = guestMobile(phone)
+  const ready = !!secret.trim() && (staff || !!mobile)
+  const label = staff ? 'Staff code' : 'Password'
   return (
     <div className="rs-login">
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (ready && !busy) void signIn()
+          if (!ready || busy) return
+          setVisible(false)
+          void send(staff
+            ? { action: 'login', unified: true, code: secret.trim() }
+            : { action: 'login', mobile, password: secret })
         }}
       >
         <h3>Welcome</h3>
-        <p id="code-hint" aria-live="polite">
-          {shared
-            ? 'This room is shared. Enter your name as registered at check-in.'
-            : 'Use your assigned room number or your staff access code.'}
-        </p>
-        <label htmlFor="rs-code">Room number or access code</label>
+        {!staff && (
+          <>
+            <label htmlFor="rs-mobile">Mobile number</label>
+            <input
+              id="rs-mobile"
+              name="mobile"
+              type="tel"
+              inputMode="tel"
+              autoComplete="username"
+              autoFocus
+              required
+              enterKeyHint="next"
+              maxLength={32}
+              placeholder="Registered mobile number"
+              value={phone}
+              readOnly={busy}
+              onChange={(e) => {
+                dismiss()
+                setPhone(e.target.value)
+              }}
+            />
+            {phone.trim() && !mobile && (
+              <small role="status">Enter 10 digits for India, or include your country code.</small>
+            )}
+          </>
+        )}
+        <label htmlFor="rs-code">{label}</label>
         <div className="rs-code">
           <input
+            key={label}
             id="rs-code"
-            aria-describedby="code-hint"
+            name={staff ? 'code' : 'password'}
             type={visible ? 'text' : 'password'}
-            autoComplete="current-password"
+            autoComplete={staff ? 'off' : 'current-password'}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            enterKeyHint={shared ? 'next' : 'go'}
-            autoFocus
+            enterKeyHint="go"
+            autoFocus={staff}
             required
-            maxLength={256}
-            value={code}
+            maxLength={staff ? 256 : 128}
+            placeholder={staff ? 'Enter staff code' : '3 words and a number'}
+            value={secret}
             readOnly={busy}
             onChange={(e) => {
               dismiss()
-              setCode(e.target.value)
-              setShared(false)
-              setName('')
+              setSecret(e.target.value)
             }}
           />
           <button
             type="button"
             disabled={busy}
-            aria-label={visible ? 'Hide code' : 'Show code'}
+            aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
             onClick={() => setVisible(!visible)}
           >
             {visible ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
           </button>
         </div>
-        {shared && (
-          <>
-            <label htmlFor="rs-name">Guest name</label>
-            <input
-              id="rs-name"
-              aria-describedby="code-hint"
-              autoComplete="name"
-              autoCapitalize="words"
-              autoCorrect="off"
-              enterKeyHint="go"
-              autoFocus
-              required
-              maxLength={70}
-              placeholder="Full name"
-              value={name}
-              readOnly={busy}
-              onChange={(e) => {
-                dismiss()
-                setName(e.target.value)
-              }}
-            />
-          </>
-        )}
         <button className="rs-action" type="submit" disabled={busy || !ready}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        <a className="guest-phone" href={phone ? 'tel:' + phone : desk}>
-          <Phone size={16} aria-hidden />
-          {hospitality ? 'Call hospitality' : 'Call reception'}
-        </a>
+        <button
+          type="button"
+          className="rs-switch-login"
+          disabled={busy}
+          onClick={() => {
+            dismiss()
+            setStaff(!staff)
+            setVisible(false)
+            setSecret('')
+            setPhone('')
+          }}
+        >
+          {staff ? 'Use mobile number' : 'Use staff code'}
+        </button>
       </form>
     </div>
   )
@@ -312,7 +311,7 @@ export default function Service({
   const staff = data?.role === 'admin'
   const shopping = mart && data && !staff
   const login = data?.role === null && (
-    <Login data={data} busy={busy} send={sync} dismiss={dismiss} />
+    <Login busy={busy} send={sync} dismiss={dismiss} />
   )
   useLayoutEffect(() => {
     const el = dialog.current!

@@ -2,8 +2,10 @@ import { surface as makeSurface, type Painter } from './paint'
 import { W, H, atlasScale, paintSoil, radial, type Soil } from './soil'
 import { canopyGeometry } from './valley'
 import { poolFloor, type WaterFactory } from './pool'
-import { roomPonds, terrace as cottageTerrace } from './registration'
+import { gardenHeight, roomPonds, terrace as cottageTerrace, terraceFront } from './registration'
+import { resortTerrain } from './terrain'
 import { landmarks, meterPerPixel as m, nodes, walkingEdges } from '../geo'
+import { islands, strips } from '../parking'
 import * as THREE from 'three'
 
 // Survey grid shared with the guide. Distances on the canvas use pixels from
@@ -222,7 +224,7 @@ function batches(
   ) => {
     matrix.makeRotationFromEuler(rotation.set(tilt, yaw, 0, 'YXZ'))
     matrix.scale(scale.set(a, b, c))
-    matrix.setPosition(X(x), h, Z(y))
+    matrix.setPosition(X(x), gardenHeight(x, y) + h, Z(y))
     matrix.toArray(transforms, transforms.length)
     tint.set(color).toArray(colors, colors.length)
   }
@@ -271,7 +273,7 @@ export function makeGrounds(
   const lit = new THREE.MeshBasicMaterial({ toneMapped: false })
   const boxes = batches(group, new THREE.BoxGeometry(), solid)
   // Most columns terminate in a light fixture or a leafy crown. Omit their
-  // hidden caps to leave room for the raised stonework and the wheel geometry.
+  // hidden caps to leave room for the raised stonework.
   const columns = batches(group, new THREE.CylinderGeometry(0.38, 0.5, 1, 7, 1, true), solid)
   const lights = batches(group, new THREE.BoxGeometry(), lit, false)
   const dot = canvas(64, 64)
@@ -403,7 +405,7 @@ export function makeGrounds(
   const tile = c.createPattern(pavers.canvas, 'repeat')!
   tile.setTransform(new DOMMatrix().rotate(-23.6).scale(0.49))
   const forecourt = new Path2D(
-    'M580 567L612 442L506 397L537 328L520 319L551 232L609 263Q709 245 731 333L754 405L857 473L894 540L709 624Z',
+    'M580 567L612 442L506 397L537 328L520 319L551 232L579 204L609 212L684 252L735 298L754 405L857 473L894 540L709 624Z',
   )
   paint(c, forecourt, tile)
   mottle(forecourt, 0.42, 1.3)
@@ -421,7 +423,7 @@ export function makeGrounds(
   }
   c.restore()
   const entry = new Path2D(
-    'M528 221L553 234Q611 289 659 291Q713 297 714 348L717 421Q651 468 624 560L686 591Q785 628 857 534',
+    'M528 221L553 234Q578 251 592 243Q630 221 681 289Q715 329 714 348L717 421Q651 468 624 560L686 591Q785 628 857 534',
   )
   c.lineCap = 'butt'
   road(entry, 24, '#817e78')
@@ -451,82 +453,49 @@ export function makeGrounds(
     [857, 560],
   ])
     glow(x, y, 28)
-  // Three angled islands. Keep the painted spaces, parked cars and planted
-  // dividers on the same axes and leave a clear aisle between rows.
-  const bays: [number, number, number][] = []
+  // Mark each empty stall. The long bus bays and short cart bays read
+  // differently even when zoomed out, without implying live availability.
   const parking = new Path2D()
-  function bayRow(x: number, y: number, yaw: number) {
-    const dx = Math.cos(yaw),
-      dy = Math.sin(yaw)
-    return (along: number, depth: number): XY => [
-      x + along * dx + depth * dy,
-      y - along * dy + depth * dx,
-    ]
-  }
-  const parkingAngle = 0.56
-  const rows = [
-    { at: bayRow(548, 327, parkingAngle), count: 6 },
-    { at: bayRow(557, 388, parkingAngle), count: 13 },
-    { at: bayRow(615, 423, parkingAngle), count: 8 },
-  ]
-  for (const { at, count } of rows) {
-    const length = count * 9.5
-    const hedge = edge(at(0, 0), at(length, 0))
-    line(c, hedge, 5, '#56573c')
-    line(c, hedge, 4, '#91a052')
-    for (const side of [-1, 1]) {
-      for (let j = 0; j <= count; j++) {
-        const d = j * 9.5
-        line(c, edge(at(d, side * 2.5), at(d, side * 21)), 0.75, '#efead4')
-        if (j < count && rand() < 0.46) bays.push([...at(d + 4.75, side * 12), parkingAngle])
-      }
+  function bays(
+    at: (s: number, t: number) => XY,
+    start: number,
+    end: number,
+    count: number,
+    inner: number,
+    outer: number,
+    skew = 0,
+    color = '#908e85',
+  ) {
+    const strip = new Path2D()
+    const lines = new Path2D()
+    strip.moveTo(...at(start, inner))
+    for (let j = 0; j <= count; j++) {
+      const s = start + ((end - start) * j) / count
+      strip.lineTo(...at(s, inner))
+      lines.moveTo(...at(s, inner))
+      lines.lineTo(...at(s + skew, outer))
     }
-    parking.moveTo(...at(0, -21))
-    parking.lineTo(...at(length, -21))
-    parking.lineTo(...at(length, 21))
-    parking.lineTo(...at(0, 21))
-    parking.closePath()
-  }
-  // Outside Gate 1 the highway frontage has six short bays and four
-  // long coach bays. Even the open end of each bay clears moving traffic.
-  const roadAngle = pi / 2 - Math.atan(0.45)
-  const frontage = bayRow(508, 281, roadAngle)
-  for (let j = 0; j < 10; j++) {
-    const start = j < 6 ? j * 9.5 : 57 + (j - 6) * 12.5
-    const end = start + (j < 6 ? 9.5 : 12.5)
-    const depth = j < 6 ? 19 : 39
-    const bay = edge(frontage(-start, 0), frontage(-start, depth))
-    bay.lineTo(...frontage(-end, depth))
-    bay.lineTo(...frontage(-end, 0))
-    paint(c, bay, '#99958a')
-    line(c, bay, 0.75, '#f5edda')
-    if (j === 1 || j === 4) bays.push([...frontage(-start - 4.75, 9.5), roadAngle])
-  }
-  // A dedicated, smaller strip for golf carts runs along the lobby drive.
-  const cartAngle = pi / 2 - Math.atan(46 / 180)
-  const cartRow = bayRow(605, 470, cartAngle)
-  parking.moveTo(...cartRow(0, 0))
-  parking.lineTo(...cartRow(-84, 0))
-  parking.lineTo(...cartRow(-84, 14))
-  parking.lineTo(...cartRow(0, 14))
-  parking.closePath()
-  for (let j = 0; j <= 14; j++)
-    line(c, edge(cartRow(-j * 6, 1), cartRow(-j * 6, 14)), 0.7, '#fff1c9')
-  for (const slot of [1, 2, 8, 11]) {
-    const middle = -slot * 6 - 3
-    const center = cartRow(middle, 7.5)
-    contact(...center, 1.3, 3.1, cartAngle)
-    boxes.build(...center, 0.4, 1.12, 0.34, 2.82, '#245277', cartAngle)
-    boxes.build(...center, 1.86, 1.28, 0.12, 2.94, '#faf2df', cartAngle)
-    for (const d of [3.6, 11.4]) {
-      boxes.build(...cartRow(middle, d), 0.81, 1.06, 0.49, 0.19, '#bea583', cartAngle)
-      for (const side of [-1.85, 1.85]) {
-        const point = cartRow(middle + side, d)
-        boxes.build(...point, 1.17, 0.055, 1.28, 0.055, '#36444f', cartAngle)
-        boxes.build(...point, 0.2, 0.22, 0.4, 0.43, '#373b3d', cartAngle)
-      }
+    for (let j = count; j >= 0; j--) {
+      strip.lineTo(...at(start + ((end - start) * j) / count + skew, outer))
     }
+    strip.closePath()
+    parking.addPath(strip)
+    paint(c, strip, color)
+    line(c, strip, 0.8, '#e0dccc')
+    line(c, lines, 0.85, '#faf5e6')
   }
+  for (const { at, start, end, gateSide, lobbySide, inset } of islands) {
+    const median = new Path2D()
+    median.moveTo(...at(start, 0))
+    for (let s = start; s < end; s += 4) median.lineTo(...at(s, 0))
+    median.lineTo(...at(end, 0))
+    line(c, median, 5, '#56573c')
+    line(c, median, 4, '#91a052')
+    bays(at, start + inset, end - 4, gateSide, -2.5, -19, -6)
+    bays(at, start + 4, end, lobbySide, 2.5, 19, -6)
+  }
+  for (const { at, start, end, count, depth, color } of Object.values(strips))
+    bays(at, start, end, count, 0, depth, 0, color)
   paint(c, new Path2D('M713 625L875 508L954 681L938 746L900 846L812 845L787 811L722 719Z'), tile)
   for (const [x, y, r] of [
     [742, 525, 84],
@@ -555,8 +524,8 @@ export function makeGrounds(
   const villas = new Path2D(
     'M622 914C581 944 591 1014 551 1064Q532 1098 467 1129Q410 1159 379 1155L388 1181',
   )
-  // The lower lane rounds the end cottage. Its far end is a turning circle,
-  // separate from the raised cottage terrace and the approach to the spa.
+  // The lane rounds the end cottage and meets the upper walk. Its turning
+  // circle at the north end of the lawn is separate from the spa approach.
   const lane = new Path2D()
   lane.moveTo(...nodes.lowerLanding)
   lane.lineTo(...nodes.laneFoot)
@@ -564,9 +533,9 @@ export function makeGrounds(
   lane.quadraticCurveTo(279, 1112, ...nodes.laneTurn)
   lane.bezierCurveTo(357, 1049, 370, 1042, ...nodes.gardenWest)
   lane.bezierCurveTo(484, 1028, 492, 1011, 504, 968)
-  const island: XY = [524, 909]
+  const island: XY = [519, 907]
   lane.quadraticCurveTo(510, 943, ...island)
-  const turning = circle(...island, 28)
+  const turning = circle(...island, 25)
   // The outer drive runs behind both blocks, between the rooms and the
   // plant buildings. Guests follow the shorter, separate poolside walk.
   const south = new Path2D(
@@ -642,15 +611,16 @@ export function makeGrounds(
       !clearance.isPointInStroke(pathPlan, x, y)
     )
   }
-  // The back lane follows the open hillside. Blend its dusty shoulders
-  // into the grass instead of continuing the resort's kerbs and paving.
-  line(c, lane, 33, '#a59c684a')
-  line(c, lane, 24, '#b8a57f70')
-  line(c, lane, 16, '#aa9c7edb')
-  line(c, lane, 10, '#c1b69d6b')
-  paint(c, turning, '#aca284')
+  // The lane shares the garden level behind the cottages. Feather the
+  // dusty verge into the treeline, leaving the courtyard approaches open.
+  line(c, lane, 34, '#99a28149')
+  line(c, lane, 25, '#a8a98f7a')
+  line(c, lane, 16, '#b6b19ab8')
+  line(c, lane, 10, '#bfbda957')
+  paint(c, turning, '#adae96')
   mottle(turning, 0.8, 0.77)
-  radial(c, ...island, 16, '#6b804c')
+  paint(c, circle(...island, 14), '#858e6c')
+  radial(c, ...island, 16, '#6c8257')
   for (const drive of drives) line(c, drive, 28, '#1a231b36')
   for (const drive of drives) line(c, drive, 22, '#1b1c1e8d')
   for (const drive of drives) line(c, drive, 20, '#c4beb2')
@@ -924,8 +894,8 @@ export function makeGrounds(
   const hallGate: [XY, XY] = [[961, 649], [965, 677]]
   const approach: XY[] = [
     [579, 204],
-    [605, 250],
-    [674, 262],
+    [609, 212],
+    [684, 252],
     [735, 298],
     [740, 386],
     [799, 416],
@@ -1203,7 +1173,7 @@ export function makeGrounds(
     line(ctx, path, width + 3, '#0c121950')
   }
   const poolWall = new Path2D()
-  for (const [x, y] of cottageTerrace.slice(0, 18)) poolWall.lineTo(x, y)
+  for (const [x, y] of terraceFront) poolWall.lineTo(x, y)
   footing(poolWall)
   footing(poolWall, 0, paving)
   footing(circle(745, 529, 15 / m))
@@ -1658,7 +1628,6 @@ export function makeGrounds(
     [774, 761],
     [728, 944],
     [666, 1000],
-    [563, 263],
     [680, 280],
     [723, 350],
     [638, 428],
@@ -1666,12 +1635,12 @@ export function makeGrounds(
     [654, 1065],
   ])
     if (clearOfWalk(x, y, 6)) palm(x, y, between(4.8, 7.2))
-  // Parking rows, bougainvillea beds and date palms around the banquet forecourt.
-  for (const { at, count } of rows) {
-    for (let j = 0; j <= count * 2; j++) {
-      const [x, y] = at(j * 4.75, 0)
-      bush(x, y, 1.38, 0.6, j % 6 === 0 ? bracts[0] : pick(green))
-      if (j === 1 || j === count * 2 - 1) palm(x, y, 5.1)
+  // Low planting down the centre of each parking island.
+  for (const { at, start, end } of islands) {
+    const count = Math.round((end - start) / 5)
+    for (let j = 0; j <= count; j++) {
+      const [x, y] = at(start + ((end - start) * j) / count, 0)
+      bush(x, y, 1.3, 0.6, j % 6 === 0 ? bracts[0] : pick(green))
     }
   }
   const beds: XY[][] = [
@@ -1884,7 +1853,6 @@ export function makeGrounds(
   for (let i = 0; i < 18; i++)
     glow(741 + 85 * Math.cos((i * pi) / 9), 529 + 85 * Math.sin((i * pi) / 9), 22)
 
-  for (const [x, y, yaw] of bays) contact(x, y, 1.88, 4.5, yaw)
   // Vary individual texels as well as the large colour patches. Anisotropic
   // mip filtering keeps the stonework quiet during a fly-by.
   const pixels = c.getImageData(0, 0, c.canvas.width, c.canvas.height)
@@ -1922,7 +1890,7 @@ export function makeGrounds(
   }
   c.globalCompositeOperation = 'source-over'
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(W * m, H * m),
+    resortTerrain(),
     new THREE.MeshLambertMaterial({
       map: texture(c),
       aoMap: surfaceGrain(),
@@ -1941,155 +1909,12 @@ export function makeGrounds(
   ground.renderOrder = -3
   group.add(ground)
 
-  // The moving subset is always first in each instance buffer. Static
-  // offsets for wheels and lamps are retained when translating the vehicles.
-  const body = new THREE.BoxGeometry(1, 1, 1, 3, 2, 3)
-  const panels = body.attributes.position
-  const enamel = new THREE.Float32BufferAttribute(panels.count * 3, 3)
-  for (let i = 0; i < panels.count; i++) {
-    const x = panels.getX(i),
-      y = panels.getY(i),
-      z = panels.getZ(i)
-    const corner = Math.abs(x) > 0.49 && Math.abs(z) > 0.49
-    const sweep = 1 - Math.abs(y) * 0.075
-    panels.setX(i, x * sweep * (corner ? 0.84 : 1))
-    panels.setZ(i, z * (corner ? 0.966 : 1))
-    const v = y < 0 ? 0.28 : y === 0 ? 0.91 : 1.13
-    enamel.setXYZ(i, v, v, v)
-  }
-  body.setAttribute('color', enamel)
-  body.computeVertexNormals()
-  const vehicle = batches(group, body, new THREE.MeshLambertMaterial({ vertexColors: true }), false)
-  const lenses = batches(group, new THREE.BoxGeometry(), lit, false)
-  const tyreShape = new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(pi / 2)
-  const tyres = batches(group, tyreShape, solid, false)
-  const glassShape = new THREE.BoxGeometry()
-  const vertices = glassShape.attributes.position
-  for (let i = 0; i < vertices.count; i++) {
-    if (vertices.getY(i) > 0) {
-      vertices.setX(i, vertices.getX(i) * 0.895)
-      vertices.setZ(i, vertices.getZ(i) * 0.68 - 0.052)
-    }
-  }
-  glassShape.computeVertexNormals()
-  const windows = canvas(64, 32)
-  const reflection = windows.createLinearGradient(0, 0, 2, 32)
-  reflection.addColorStop(0, '#2b3847')
-  reflection.addColorStop(0.27, '#8a9ba8')
-  reflection.addColorStop(0.51, '#485968')
-  reflection.addColorStop(0.56, '#1a3039')
-  reflection.addColorStop(1, '#0e1523')
-  windows.fillStyle = reflection
-  windows.fillRect(0, 0, 64, 32)
-  windows.fillStyle = '#192430'
-  for (const x of [0, 30, 62]) windows.fillRect(x, 0, 3, 32)
-  const cabins = batches(
-    group,
-    glassShape,
-    new THREE.MeshLambertMaterial({ map: texture(windows) }),
-    false,
-  )
-  const shade = canvas(64, 64)
-  radial(shade, 32, 32, 32, '#10131aec')
-  radial(shade, 32, 32, 28, '#061018d8')
-  const contacts = batches(
-    group,
-    new THREE.PlaneGeometry(),
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      depthWrite: false,
-      map: texture(shade),
-    }),
-    false,
-  )
-  const moving: { lane: number; offset: number; speed: number }[] = []
-  const carColors = ['#e9e3da', '#f1ede6', '#59443b', '#4e5c69', '#f7f0e7', '#284245', '#9b3f2f']
-  const car = (x: number, y: number, a: number) => {
-    const paint = pick(carColors)
-    const dx = Math.sin(a) / m,
-      dy = Math.cos(a) / m
-    vehicle.build(x, y, 0.607, 1.82, 0.575, 4.46, paint, a)
-    cabins.build(x, y, 1.14, 1.74, 0.59, 3.1, '#ffffff', a)
-    vehicle.build(x - dx * 0.16, y - dy * 0.16, 1.445, 1.57, 0.09, 2.15, paint, a)
-    for (const d of [1, -1]) {
-      for (const k of [1, -1]) {
-        tyres.build(
-          x + d * dx * 1.43 + k * dy * 0.835,
-          y + d * dy * 1.43 - k * dx * 0.835,
-          0.335,
-          0.215,
-          0.67,
-          0.67,
-          '#171820',
-          a,
-        )
-        tyres.build(
-          x + d * dx * 1.43 + k * dy * 0.944,
-          y + d * dy * 1.43 - k * dx * 0.944,
-          0.335,
-          0.018,
-          0.39,
-          0.39,
-          '#abb1b5',
-          a,
-        )
-        lenses.build(
-          x + d * dx * 2.23 + k * dy * 0.637,
-          y + d * dy * 2.23 - k * dx * 0.637,
-          0.683,
-          0.48,
-          0.171,
-          0.097,
-          d === 1 ? '#fff1ad' : '#ff3923',
-          a,
-        )
-      }
-    }
-  }
-  for (let i = 0; i < 12; i++) {
-    const lane = (i % 2 ? 1 : -1) * (i % 4 < 2 ? 16 : 38)
-    moving.push({
-      lane,
-      offset: Math.floor(i / 4) * 440 + rand() * 260 + 30,
-      speed: lane > 0 ? 44 : -52,
-    })
-    const angle = lane > 0 ? -0.423 : pi - 0.423
-    car(640, 830, angle)
-    contacts.build(640, 830, 0.034, 3.5, 7, 1, '#ffffff', angle, -pi / 2)
-  }
-  for (const [x, y, yaw] of bays) car(x, y, yaw)
-  const traffic = [vehicle, cabins, tyres, lenses, contacts].map((batch) => {
-    const mesh = batch.flush()!
-    mesh.frustumCulled = false
-    const matrix = mesh.instanceMatrix
-    matrix.setUsage(THREE.DynamicDrawUsage)
-    const parts = mesh.count / (batch === contacts ? moving.length : moving.length + bays.length)
-    const local = matrix.array.slice(0, 16 * parts * moving.length)
-    return { matrix, parts, local }
-  })
   boxes.flush()
   columns.flush()
   lights.flush()
   halos.flush()
   const update = (elapsedSeconds: number) => {
     clock.value = elapsedSeconds
-    for (let i = 0; i < moving.length; i++) {
-      const { lane, offset, speed } = moving[i]
-      const y = (((offset + elapsedSeconds * speed) % 1310) + 1310) % 1310
-      const x = X(574.5 - 0.45 * y + lane),
-        z = Z(y)
-      for (const { matrix, parts, local } of traffic) {
-        for (let k = i * parts * 16; k < (i + 1) * parts * 16; k += 16) {
-          matrix.array[k + 12] = local[k + 12] + x
-          matrix.array[k + 14] = local[k + 14] + z
-        }
-      }
-    }
-    for (const { matrix, local } of traffic) {
-      matrix.clearUpdateRanges()
-      matrix.addUpdateRange(0, local.length)
-      matrix.needsUpdate = true
-    }
   }
   update(0)
   return { group, update }

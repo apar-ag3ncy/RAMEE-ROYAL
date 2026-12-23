@@ -14,7 +14,7 @@ export const roomPonds = [
 // The pool sits below the cottage walk. Share the retaining-wall outline with
 // the model so location and route overlays follow the terrace in a tilted view.
 export const terraceHeight = 4.3
-export const terrace: Point[] = [
+export const terraceFront: Point[] = [
   [312, 1101],
   [326, 1125],
   [385, 1156],
@@ -33,10 +33,18 @@ export const terrace: Point[] = [
   [604, 978],
   [613, 942],
   [590, 926],
-  [548, 924],
-  [519, 959],
-  [504, 1021],
-  [450, 1048],
+]
+export const terrace: Point[] = [
+  ...terraceFront,
+  // The paved apron meets the lane all the way round the rear gates.
+  [545, 922],
+  [521, 937],
+  [512, 964],
+  [503, 994],
+  [493, 1013],
+  [478, 1027],
+  [456, 1037],
+  [425, 1043],
   [381, 1050],
   [340, 1071],
 ]
@@ -52,32 +60,67 @@ const flights = stairs.map(([u, v, yaw]) => {
   return { x, z, s: Math.sin(yaw), c: Math.cos(yaw) }
 })
 const boundary = terrace.map(world)
-export function groundHeight(x: number, z: number): number {
-  if (x < -95 || x > -2 || z < 19 || z > 103) return 0
+function signedDistance(x: number, z: number, outline: Point[]) {
   let inside = false,
     distanceSq = Infinity
-  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
-    const [a, b] = boundary[j],
-      [c, d] = boundary[i]
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [a, b] = outline[j],
+      [c, d] = outline[i]
     if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) inside = !inside
     const u = c - a,
       v = d - b
     const t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v)))
     distanceSq = Math.min(distanceSq, (x - a - t * u) ** 2 + (z - b - t * v) ** 2)
   }
+  return (inside ? 1 : -1) * Math.sqrt(distanceSq)
+}
+
+// The resort plan calls Amangiri the cottage upper garden. Carry its level
+// past the rear courts and the turning circle, under the paved walk. Only
+// the outside hillside and the approach from the lower landing slope away.
+const upperGarden: Point[] = [
+  [268, 1100],
+  [302, 1116],
+  [336, 1092],
+  [383, 1067],
+  [445, 1065],
+  [515, 1036],
+  [542, 963],
+  [595, 932],
+  [590, 916],
+  [548, 878],
+  [500, 860],
+  [465, 879],
+  [382, 975],
+]
+export const gardenBounds = { west: 210, east: 606, north: 835, south: 1175 }
+export function gardenHeight(u: number, v: number) {
+  const { west, east, north, south } = gardenBounds
+  if (u <= west || u >= east || v <= north || v >= south) return 0
+  // Shorten the shoulder at the north staircase and the Aravali approach.
+  const slope = 1 + signedDistance(u, v, upperGarden) / 56
+  const t = Math.max(0, Math.min(1, slope, (east - u) / 11, (v - north) / 25))
+  return terraceHeight * (t * t * (3 - 2 * t))
+}
+
+export function groundHeight(x: number, z: number): number {
+  const garden = gardenHeight(640 + x / meterPerPixel, 830 + z / meterPerPixel)
+  if (garden === terraceHeight || x < -95 || x > -2 || z < 19 || z > 103) return garden
   // Blend over the wall edge so a noisy fix cannot jump a whole storey.
-  const signed = (inside ? 1 : -1) * Math.sqrt(distanceSq)
+  const signed = signedDistance(x, z, boundary)
   let grade = Math.max(0, Math.min(1, 0.5 + signed / 2.4))
   for (const stair of flights) {
     const dx = x - stair.x,
       dz = z - stair.z
     const across = Math.abs(dx * stair.c - dz * stair.s)
     const run = dx * stair.s + dz * stair.c
-    if (across > 3 || run < -1.5) continue
+    if (across > 3 || run < -3.2) continue
+    // Keep the top landing level through the softened wall boundary so a
+    // route from the cottages doesn't dip below the paving before the steps.
     const ramp = 1 - Math.max(0, run) / (tread * stepCount)
-    grade = Math.max(grade, Math.max(0, ramp) * Math.min(1, 3 - across, 1 + run / 1.5))
+    grade = Math.max(grade, Math.max(0, ramp) * Math.min(1, 3 - across, 3.2 + run))
   }
-  return terraceHeight * grade
+  return Math.max(garden, terraceHeight * grade)
 }
 
 // Tip heights in metres above the model origin. Allow a little clearance over
@@ -93,6 +136,7 @@ const raised: Partial<Record<Landmark, number>> = {
   hall: 13,
   lawnNorth: 1.8,
   cottages: 16,
+  gardenWest: terraceHeight + 0.5,
   villasEast: 16,
   villasWest: 16,
   spa: 5.8,

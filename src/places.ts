@@ -16,7 +16,7 @@ import {
   landmarkIcons,
 } from './icons'
 import type { Landmark } from './geo'
-import { buggy, firstAid, washroom } from './MapIcons'
+import { buggy, bus, firstAid, parking, washroom } from './MapIcons'
 
 export const categories = [
   'All',
@@ -52,7 +52,9 @@ function add(
   about: string,
   rank = 3,
 ) {
-  directory.push({ id, name, category, symbol, location, stop, area, about, rank })
+  const place = { id, name, category, symbol, location, stop, area, about, rank }
+  directory.push(place)
+  return place
 }
 add(
   'reception',
@@ -186,17 +188,48 @@ add(
   'Contemporary Indian dining with a vegetarian menu. Head to the reception block and ask for the restaurant entrance.',
   2,
 )
-add(
+export const parkingOverview = add(
   'parking',
   'Parking',
   'Essentials',
-  Car,
+  parking,
   'parking',
   'parking',
-  'Arrival drive',
-  'Guest parking near the highway entrance, just before reception. Ask the arrival team for an available bay.',
-  2,
+  'Main Gate · Gate 1',
+  'Cars can park inside Gate 1. Bus bays and more car spaces are outside the gate.',
+  0,
 )
+// Keep these as separate destinations, so search, saved places, walking
+// routes and the parking selector all use the same entrance and label.
+function parkingArea(id: Landmark, name: string, icon: Icon, area: string, about: string) {
+  return add(id, name, 'Essentials', icon, id, id, area, about)
+}
+export const parkingOptions = [
+  parkingArea(
+    'parkingOne', 'Parking 1', Car, 'Cars · Reception side',
+    'Follow the arrival drive to the last car park before reception. Look for the curved row of bays.',
+  ),
+  parkingArea(
+    'parkingTwo', 'Parking 2', Car, 'Cars · Middle aisle',
+    'Use the middle aisle between Parking 1 and Parking 3 inside Gate 1.',
+  ),
+  parkingArea(
+    'parkingThree', 'Parking 3', Car, 'Cars · Inside Gate 1',
+    'The first car park inside Gate 1 includes two bays beside the guard room.',
+  ),
+  parkingArea(
+    'gateCars', 'Gate car parking', Car, '6 car bays · Outside Gate 1',
+    'The six short car bays are on the highway side of the wall, between the gate and the bus bays.',
+  ),
+  parkingArea(
+    'busParking', 'Bus parking', bus, '4 bus bays · Outside Gate 1',
+    'Look for the four long coach bays on the highway side of the wall, just beyond the six car bays.',
+  ),
+  parkingArea(
+    'golfCarts', 'Golf cart parking', buggy, '14 cart bays · Lobby drive',
+    'The golf cart bays follow the curve of the lobby drive, past Parking 1 and opposite the play area.',
+  ),
+]
 add(
   'pinewood',
   'Café Pinewood',
@@ -395,7 +428,16 @@ const reception = directory.find((p) => p.id === 'reception')!
 const assisted = new Set(assistance.map(([id]) => id))
 export const mapAnchor = (p: Place) => (assisted.has(p.id) ? reception : p)
 export const mapButtonName = (p: Place) => (assisted.has(p.id) ? 'Reception for ' + p.name : p.name)
-export const mapLabel = (p: Place) => (p.id === 'rooms' ? 'Rooms' : mapAnchor(p).name)
+const shortLabels: Record<string, string> = {
+  rooms: 'Rooms',
+  parkingOne: 'P1',
+  parkingTwo: 'P2',
+  parkingThree: 'P3',
+  gateCars: 'Gate cars',
+  busParking: 'Buses',
+  golfCarts: 'Golf carts',
+}
+export const mapLabel = (p: Place) => shortLabels[p.id] ?? mapAnchor(p).name
 // One name per meeting point. The transport team confirms actual buggy access.
 export const buggyPlaces = places.filter((p) => p.rank < 3 && p.id !== 'tanatan')
 export const findPlace = (id: string) => places.find((p) => p.id === id)

@@ -110,7 +110,8 @@ export async function createWorld(
       night ? 0.83 : 1.04,
     )
     scene.add(sun, ambient)
-    scene.fog = new T.Fog(night ? 0x1c2e46 : 0x9dacc2, 202, night ? 1650 : 1730)
+    const haze = new T.Fog(night ? 0x1c2e46 : 0x9dacc2, 202, night ? 1650 : 1730)
+    scene.fog = haze
 
     const { updateValley, leaves, ready, upgrades, undergrowth } = environment(
       scene,
@@ -157,6 +158,8 @@ export async function createWorld(
         p.z + r * Math.cos(yaw),
       )
       camera.lookAt(p.x, 0, p.z)
+      // Keep the property readable when framing a long walk from the gate.
+      haze.near = Math.max(202, p.distance - 110)
       // Keep the aerial exposure restrained, then open up the shadows
       // smoothly as guests approach covered walkways and individual rooms.
       if (!night) {

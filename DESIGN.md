@@ -22,7 +22,7 @@ The [building model](src/flight/buildings.ts) traces four separate cottage roof 
 
 The [courtyard plan](src/flight/cottages.ts) places shared partitions between points sampled along the modeled facade and corners on the terrace. Each room’s pool and path follow its own boundaries. [Geometry tests](tests/cottages.test.mjs) check divider alignment and physical clearance. The [day](previews/architecture/courtyards.png) and [night](previews/architecture/courtyards-night.png) previews show the two adjoining pools on the third block.
 
-The terrace and the [map registration](src/flight/registration.ts) share one outline. The model estimates a rise of 4.3 metres above the surrounding ground. The projected position and route use a gradual height change near the edge to avoid a sudden jump as a guest approaches the steps. The height and footprint need on-site verification.
+The cottage walk and Amangiri Bagh share one level, estimated at 4.3 metres above the pool deck. The [terrain](src/flight/terrain.ts), planting and [map registration](src/flight/registration.ts) follow the same slope on the approach from the lower landing. The projected position and route change height gradually at the pool steps. The height and footprint need on-site verification.
 
 ## Landscape textures
 

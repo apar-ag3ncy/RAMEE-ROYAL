@@ -1,3 +1,5 @@
+import { guestMobile } from '../src/service/guestPassword.mjs'
+
 export class ServiceError extends Error {
   constructor(status, message) {
     super(message)
@@ -28,12 +30,7 @@ export function flag(value) {
 }
 
 export function mobileNumber(input) {
-  const digits = text(input, 32).replace(/[ ()-]/g, '')
-  const phone = /^\d{10}$/.test(digits)
-    ? '+91' + digits
-    : /^91\d{10}$/.test(digits)
-      ? '+' + digits
-      : digits
-  requireValue(/^\+[1-9]\d{7,14}$/.test(phone), 'Enter a mobile number with its country code.')
+  const phone = guestMobile(input)
+  requireValue(phone, 'Enter a mobile number with its country code.')
   return phone
 }

@@ -116,7 +116,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       }
       let result
       if (data?.action === 'requestOtp' || data?.action === 'verifyOtp')
-        return send(res, 400, { error: 'Sign in with your assigned room number.' })
+        return send(res, 400, { error: 'Sign in with your mobile number and password.' })
       if (data?.action === 'login') {
         const ip = demo
           ? req.socket.remoteAddress
@@ -124,7 +124,6 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
         const key = createHash('sha256').update(String(ip).split(',')[0].trim()).digest('hex')
         const newToken = randomBytes(32).toString('base64url')
         const login = await store.login(data, key, newToken, token)
-        if (login.needsGuestName) return send(res, 200, { role: null, needsGuestName: true })
         setCookie(res, newToken, login.seconds)
         result = (await store.snapshot(newToken)).body
       } else if (data) {

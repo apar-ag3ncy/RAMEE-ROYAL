@@ -1,3 +1,4 @@
+import { fillLogin } from './guest-login.mjs'
 // Exercise the built app against a disposable localhost API. Browser prompts
 // and the external push service are simulated. Guest sessions and saves are real.
 import assert from 'node:assert/strict'
@@ -86,7 +87,7 @@ async function open(hash = '', overrides = {}) {
   const checks = () => page.evaluate(() => window.checks)
   const card = page.getByRole('region', { name: 'Quick setup' })
   const login = async (code = '204') => {
-    await page.getByLabel('Room number or access code').fill(code)
+    await fillLogin(page, code)
     await tap('Sign in')
   }
   return { page, button, tap, actions, checks, card, login }
@@ -140,7 +141,7 @@ try {
     await both.page.waitForFunction(() => window.finishLocation !== undefined)
     assert.deepEqual(await both.checks(), [], 'Permission alone must not trigger a notification')
     await both.page.evaluate(() => window.finishLocation())
-    await both.page.getByLabel('Room number or access code').waitFor()
+    await both.page.getByLabel('Mobile number').waitFor()
     assert.deepEqual(await both.actions(), ['notify', 'location'])
     const saved = both.page.waitForResponse((r) => r.url() === url + 'api/push' &&
       r.request().postDataJSON()?.action === 'subscribe')

@@ -195,6 +195,25 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
   background: white;
   margin-bottom: 14px;
 }
+.rs-login .rs-switch-login {
+  min-height: 44px;
+  margin: 8px auto -10px;
+  color: var(--royal);
+  font-size: 14px;
+  font-weight: 600;
+}
+.rs-login small {
+  display: block;
+  text-align: left;
+  margin-top: -6px;
+  color: var(--rs-hint);
+}
+.rs-login form:has(.rs-switch-login) label {
+  margin-top: 14px;
+}
+.rs-login form:has(.rs-switch-login) label:first-of-type {
+  margin-top: 4px;
+}
 .rs-code {
   position: relative;
 }

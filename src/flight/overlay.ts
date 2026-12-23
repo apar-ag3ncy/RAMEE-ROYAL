@@ -1,6 +1,7 @@
 import { labelCenter, mapToolsBounds, type VisibleLabel } from '../labels'
 import type { MapProps } from '../Map'
 import { position, type Point } from '../geo'
+import { parkingPoints } from '../parking'
 import { orientMarker } from '../LocationMarker'
 import { places } from '../places'
 import { groundHeight, markerHeight, roomHeight, world } from './registration'
@@ -51,7 +52,9 @@ export function overlay(frame: HTMLElement) {
   function paint(p: MapPose, v: Viewport, state: MapProps, here?: Point) {
     const screen = perspective(v, p)
     const { w, h } = v
-    const { active, track, fix, roomPin } = state
+    const { track, fix, roomPin } = state
+    const parkingOverview = state.active?.id === 'parking' && !track
+    const active = parkingOverview ? undefined : state.active
     if (compass) compass.style.transform = 'rotate(' + p.yaw + 'deg)'
     const ground = here && world(here)
     const level = ground ? groundHeight(...ground) : 0
@@ -93,13 +96,16 @@ export function overlay(frame: HTMLElement) {
       const r = radii[i]
       const el = buttons[i]
       if (
-        active
-          ? (track && !roomPin) || place.id !== active.id
-          : state.roomView ||
-            (place.id === 'rooms' && p.distance <= 225) ||
-            (place.rank === 1 && p.distance > 225) ||
-            (place.rank === 3 && p.distance > 111) ||
-            (place.rank === 2 && p.distance > 202)
+        parkingOverview
+          ? !(place.id in parkingPoints)
+          : active
+            ? (track && !roomPin) || place.id !== active.id
+            : state.roomView ||
+              (place.id === 'parking' && p.distance <= 111) ||
+              (place.id === 'rooms' && p.distance <= 225) ||
+              (place.rank === 1 && p.distance > 225) ||
+              (place.rank === 3 && p.distance > 111) ||
+              (place.rank === 2 && p.distance > 202)
       ) {
         show(el, false)
         continue
@@ -143,17 +149,17 @@ export function overlay(frame: HTMLElement) {
         continue
       }
       // Offset the label away from the approach so guests can see where
-      // the path ends, while the dot stays on the assigned room's roof.
+      // the path ends, while the pin tip stays on the assigned room's roof.
       if (roomPin) {
         const limit = w + v.offsetX * 2
-        const left = px >= 2 * r + 18
-        const right = limit - px >= 2 * r + 18
+        const left = px >= 2 * r + 28
+        const right = limit - px >= 2 * r + 28
         let side = 0
         if (entrance && (left || right)) {
           side = right && (!left || entrance.x < px) ? 1 : -1
-          center = px + side * (r + 12)
+          center = px + side * (r + 21)
         }
-        el.style.setProperty('--stem', side ? 'rotate(' + side * 45 + 'deg) scaleY(1.55)' : 'none')
+        el.style.setProperty('--room-lift', side ? '2px' : '42px')
       }
       shown.push({ x: px, y: py, center, r })
       // Leave the exact ground position unobstructed if the guest arrives at this venue.

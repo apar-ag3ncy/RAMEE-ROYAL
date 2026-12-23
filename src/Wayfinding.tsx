@@ -6,8 +6,12 @@ export function VenueIcon({ place, size }: { place: Place; size: number }) {
 }
 export function MapLabel({ place, shift = 0 }: { place: Place; shift?: number }) {
   const pin = mapAnchor(place)
+  let variant = ''
+  if (pin.id === 'parking') variant = ' parking-label'
+  if (['gateCars', 'busParking', 'golfCarts'].includes(pin.id)) variant = ' vehicle-label'
+  if (pin.id === 'reception' || pin.id === 'imperial') variant = ' arrival-label'
   return (
-    <span className="pin-label" style={{ transform: 'translateX(' + shift + 'px)' }}>
+    <span className={'pin-label' + variant} style={{ transform: 'translateX(' + shift + 'px)' }}>
       <VenueIcon place={pin} size={16} />
       {mapLabel(place)}
     </span>

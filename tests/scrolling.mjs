@@ -1,3 +1,4 @@
+import { fillLogin } from './guest-login.mjs'
 // Run after a build. Browser input drives the native scrollers on a disposable preview.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -29,7 +30,7 @@ try {
     const input = await page.context().newCDPSession(page)
     const tap = (name) => page.getByRole('button', { name, exact: true }).tap()
     async function signIn(code) {
-      await page.getByLabel('Room number or access code', { exact: true }).fill(code)
+      await fillLogin(page, code)
       await tap('Sign in')
     }
     async function swipe(selector, ...controls) {

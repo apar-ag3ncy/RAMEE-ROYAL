@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grid, inside, landmarks, position, nodes, route, distance } from '../src/geo.ts'
-import { groundHeight, roomPonds, world } from '../src/flight/registration.ts'
+import { groundHeight, roomPonds, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('supplied pin and landmarks stay on the same north-up grid', () => {
   const p = grid(24.4941136, 73.654232)
@@ -63,14 +63,26 @@ function checkWalk(start, stop, verify) {
   }
 }
 
-test('Amangiri access wraps behind the cottages on the lower lane', () => {
+test('the upper garden is reached without descending the pool stairs', () => {
   const { path } = route('reception', 'gardenWest')
-  assert.ok(path.includes(nodes.lowerLanding))
-  assert.ok(path.some(([x]) => x < 310))
+  assert.ok(!path.includes(nodes.lowerLanding))
+  assert.ok(path.includes(nodes.cottageRear))
   assert.ok(distance(path.at(-1), landmarks.gardenWest) < 80)
-  checkWalk('lowerLanding', 'gardenWest', (point) => {
-    assert.equal(groundHeight(...world(point)), 0)
+  checkWalk('path', 'gardenWest', (point) => {
+    assert.equal(groundHeight(...world(point)), terraceHeight)
   })
+})
+
+test('the outer lane climbs gradually from the pool to the upper garden', () => {
+  const { path } = route('laneStart', 'gardenWest')
+  assert.ok(path.includes(nodes.laneWest))
+  let previous = 0
+  checkWalk('laneStart', 'gardenWest', (point) => {
+    const height = groundHeight(...world(point))
+    assert.ok(height >= previous && height - previous < 0.15)
+    previous = height
+  })
+  assert.equal(previous, terraceHeight)
 })
 
 test('the spa and room-block approaches clear the two circular ponds', () => {

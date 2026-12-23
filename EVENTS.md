@@ -4,7 +4,7 @@
 
 ## During the wedding
 
-Sign into `/#admin` as the planner or owner. Choose **Events**, select the entry and edit its time, end time, venue, map pin, menu, outfit guidance or HTTPS wardrobe page. Confirm the map pin corresponds to the new venue. Clear it for an unconfirmed location. **Save and announce** updates the guide and posts the announcement to signed-in guests. The schedule fields and wardrobe links are public. Use **Announcements** for a separate note. Signed-in guest screens check for changes every ten seconds while open. The public schedule checks every thirty seconds.
+Open `/#admin`, choose **Use staff code** and sign in as the planner or owner. Choose **Events**, select the entry and edit its time, end time, venue, map pin, menu, outfit guidance or HTTPS wardrobe page. Confirm the map pin corresponds to the new venue. Clear it for an unconfirmed location. **Save and announce** updates the guide and posts the announcement to signed-in guests. The schedule fields and wardrobe links are public. Use **Announcements** for a separate note. Signed-in guest screens check for changes every ten seconds while open. The public schedule checks every thirty seconds.
 
 The base itinerary stays in the JSON file. Staff edits take precedence for that event ID. Changing a start time updates in-app reminders. Calendar exports are individual downloads. After a schedule change, guests must update imported calendar entries themselves.
 
@@ -28,11 +28,11 @@ The itinerary marks a confirmed start as happening now until the supplied end ti
 
 In **Events → Announcements**, choose **Send now** or **Schedule**. Enter the date and time in India Standard Time for scheduled messages. The server sends the announcement even when the dashboard is closed. Use **Cancel announcement** to withdraw a pending message. **Save and announce** on an event also sends an immediate update.
 
-On first opening Home, guests can tap **Allow both** for notifications and map location, or uncheck location to allow just notifications. Each phone asks for its own permissions. On iPhone, first use Safari’s **Share → Add to Home Screen** and open the guide from its icon. Guests who choose notifications before signing in finish setup by entering their room number in the same tab.
+On first opening Home, guests can tap **Allow both** for notifications and map location, or uncheck location to allow just notifications. Each phone asks for its own permissions. On iPhone, first use Safari’s **Share → Add to Home Screen** and open the guide from its icon. Guests who choose notifications before signing in finish setup by signing in with their mobile number and password in the same tab.
 
 Guests who choose **Not now** can sign in and open **Wedding alerts** on Home or My Stay to turn on notifications later. They can also turn alerts off there. Signing out stops alerts for that device. The guest feed in Events keeps the latest 30 announcements.
 
-Allowing notifications, signing in and setting a reminder are silent. Guests only see the option to turn wedding alerts on or off. Complete room sign-in to receive announcements.
+Allowing notifications, signing in and setting a reminder are silent. Guests only see the option to turn wedding alerts on or off. Complete guest sign-in to receive announcements.
 
 Both **Send now** and **Schedule** request the phone’s normal notification tone. The phone receives a short preview of the message as its only text field. Put the key detail in the first 22 characters. Tapping opens the complete announcements in Events. In the guide, the announcement banner shows **MJ WEDDING** above one line of message text.
 

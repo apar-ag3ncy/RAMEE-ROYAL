@@ -15,7 +15,7 @@ import {
 import { basin, ribbon, flagstones } from './masonry'
 import { fieldstone, joinery, mineralWash, plungeWater, roofDeck } from './finishes'
 import { outline } from './contours'
-import { stairs, terrace, terraceHeight, tread, stepCount } from './registration'
+import { stairs, terrace, terraceFront, terraceHeight, tread, stepCount } from './registration'
 
 // The building footprints use the same aerial reference as the guest map.
 // Construction dimensions and building heights are estimates from photographs.
@@ -1331,7 +1331,7 @@ export function makeBuildings(night: boolean): T.Group {
     const walk = outline(terrace, origin)
     // Only the pool-facing arc is retained, from the west tip to the top
     // landing. Stop the coping, stone and rail at the same survey station.
-    const wallEnd = 17 * walk.steps
+    const wallEnd = (terraceFront.length - 1) * walk.steps
     function poolSide(geometry: T.BufferGeometry) {
       geometry.setIndex(new T.BufferAttribute(geometry.index!.array.slice(0, wallEnd * 6), 1))
       return geometry
@@ -1339,27 +1339,6 @@ export function makeBuildings(night: boolean): T.Group {
     surface(poolSide(walk.strip(-0.12, base)), 0, '#ebdfca', 'stone')
     surface(walk.slab(), base, '#dfd4c7', 'paving')
     surface(poolSide(walk.strip(base - 0.08, base + 0.09, 0.05)), 0, cream)
-
-    // The Amangiri side rolls down to the lower lane. Vary the run in metres
-    // at each terrace station to clear the footpath and meet both wall ends.
-    const runs = [0, 6.5, 3.4, 4.7, 3.1, 1.1, 1.5, 0]
-    const spans = walk.count - wallEnd
-    const bank = new T.PlaneGeometry(1, 1, spans, 5)
-    for (let i = 0; i <= spans; i++) {
-      const { x, z, yaw } = walk.station((wallEnd + i) / walk.steps)
-      const t = i / walk.steps
-      const k = Math.min(Math.floor(t), runs.length - 2)
-      const run = T.MathUtils.lerp(runs[k], runs[k + 1], t - k)
-      for (let row = 0; row <= 5; row++) {
-        const j = row * (spans + 1) + i
-        const f = row / 5
-        const y = base - (base + 0.1) * T.MathUtils.smoothstep(f, 0, 1)
-        bank.attributes.position.setXYZ(j, x + sin(yaw) * run * f, y, z + cos(yaw) * run * f)
-        bank.attributes.uv.setXY(j, i / 3, f)
-      }
-    }
-    bank.computeVertexNormals()
-    surface(bank, 0, '#90a16c', 'turf')
 
     // Clip each rail segment where a landing
     // meets it instead of dropping an entire panel beside a flight of stairs.

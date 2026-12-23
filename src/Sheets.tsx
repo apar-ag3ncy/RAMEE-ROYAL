@@ -9,7 +9,7 @@ import {
   VenuePin,
   X,
 } from './icons'
-import { categories, desk, places, type Place, type Category } from './places'
+import { categories, desk, parkingOptions, places, type Place, type Category } from './places'
 import type { ResortEvent } from './events'
 import { VenueIcon } from './Wayfinding'
 import './discover.css'
@@ -112,6 +112,11 @@ const normalize = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\p{L}\p{N}]/gu, '')
 const aliases: Record<string, string> = {
+  parkingOne: 'P1 car parking 1',
+  parkingTwo: 'P2 car parking 2',
+  parkingThree: 'P3 car parking 3',
+  busParking: 'buses coach parking',
+  golfCarts: 'buggy parking golf carts',
   fitness: 'Fitness Center',
   tanatan: 'restaurant',
   reception: 'lobby front desk hotel reception',
@@ -153,6 +158,7 @@ const categoryIcons = {
 
 // Default to the map stop. Alternate angles distinguish venues in the same building.
 const nearbyView: Record<string, string> = {
+  ...Object.fromEntries(parkingOptions.map(({ id }) => [id, 'parking'])),
   tanatan: 'reception-side',
   radda: 'reception-night',
   amritam: 'entrance',

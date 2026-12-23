@@ -29,8 +29,9 @@ import { warmMap } from './flight/thread'
 import { gpsText, useGPS } from './gps'
 import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
-import { findPlace, desk, places, buggyPlaces, type Place } from './places'
+import { findPlace, desk, places, buggyPlaces, parkingOptions, type Place } from './places'
 import { roomLocation } from './roomLocations'
+import { ParkingOptions } from './ParkingOptions'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import type { Bookmark } from './Wedding'
@@ -76,7 +77,9 @@ const panels = {
   gps: 'My location',
 }
 type Panel = keyof typeof panels
-const origins = places.filter((p) => p.rank < 3)
+const origins = places.filter(
+  (p) => (p.rank < 3 && p.id !== 'parking') || parkingOptions.includes(p),
+)
 function read(key: string) {
   try {
     return localStorage.getItem(key)
@@ -102,7 +105,15 @@ function readSaved(): string[] {
 // Defined in the document head so the very first image already matches the map.
 declare function afterDark(now: number): boolean
 
-function RoomPrompt({ session, signIn }: { session: Session; signIn: () => void }) {
+function RoomPrompt({
+  session,
+  signIn,
+  correct,
+}: {
+  session: Session
+  signIn: () => void
+  correct: () => void
+}) {
   const { data, error, offline, dismiss, sync } = session
   const number = data?.role === 'guest' ? data.guest.room : undefined
   let message = 'Checking your stay…'
@@ -111,12 +122,12 @@ function RoomPrompt({ session, signIn }: { session: Session; signIn: () => void 
     message = 'Room numbers appear only for guests.'
   } else if (data?.role === 'guest') {
     message = number
-      ? 'Please confirm your room location with reception.'
+      ? 'This number isn’t on the resort plan. Check your assignment.'
       : 'Your room will appear here once it’s assigned.'
     action = (
-      <a className="primary" href={desk}>
-        <Phone size={17} /> Call reception
-      </a>
+      <button className="primary" onClick={correct}>
+        Check room
+      </button>
     )
   } else if (offline || (!data && error)) {
     message = error || 'Connect to the internet to check your room.'
@@ -211,7 +222,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   // Never copy a room number into navigation state, bookmarks or the URL.
   // A new session, reassignment or sign-out immediately replaces the pin.
   const number = roomView ? guest?.guest.room : undefined
-  const locationInfo = number ? roomLocation(number, guest?.guest.stay?.roomPlaceId) : undefined
+  const locationInfo = number ? roomLocation(number) : undefined
   const focusedRoom =
     locationInfo?.point && locationInfo.title
       ? { ...locationInfo, point: locationInfo.point, title: locationInfo.title }
@@ -222,8 +233,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const activeKey = active?.id
   const [origin, setOrigin] = useState('')
   useLayoutEffect(() => {
-    if (roomView) setOrigin('')
-  }, [roomView, guest?.deviceId, number, focusedRoom?.id])
+    if (roomView) setOrigin(focusedRoom && !mapFailed ? 'auto' : '')
+  }, [roomView, guest?.deviceId, number, focusedRoom?.id, mapFailed])
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
   const [toast, setToast] = useState<ReactNode>('')
@@ -324,7 +335,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }, [isMap, mapFailed, setup.autoLocate, preview, start, stop])
   const defaultStart = active?.stop === 'reception' ? 'gate' : 'reception'
   const needsOrigin = origin === 'live' && !gps.fix
-  const originKey = needsOrigin ? '' : origin
+  // Use the gate until an on-site fix arrives. A manual start always wins.
+  const originKey =
+    needsOrigin || !active ? '' : origin === 'auto' ? (gps.fix ? 'live' : 'gate') : origin
   const from = originKey === 'live' && gps.fix ? gps.fix.point : originKey
   const directions = active && from ? route(from, active.stop) : null
   const reset = useCallback(() => {
@@ -390,7 +403,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   useEffect(() => {
     if (gps.status === 'live') {
       if (panel === 'gps') {
-        if (origin) setOrigin('live')
+        if (origin) setOrigin(focusedRoom ? 'auto' : 'live')
         setPanel(null)
       }
       setToast('')
@@ -418,7 +431,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   function switchMap(room: boolean) {
     if (signingIn && session.busy) return
     setSelection(undefined)
-    setOrigin('')
+    setOrigin(room && !mapFailed ? 'auto' : '')
     setPanel(null)
     setToast('')
     setBackPage(undefined)
@@ -495,7 +508,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   roomView={roomView}
                   roomPin={focusedRoom}
                   select={(p) => {
-                    if (p.id === activeKey) setFitVersion((v) => v + 1)
+                    if (focusedRoom && directions) setOrigin('')
+                    else if (p.id === activeKey) setFitVersion((v) => v + 1)
                     else select(p)
                   }}
                   onGPS={() => setPanel('gps')}
@@ -574,7 +588,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               </>
             )}
             {roomView && !active && !signingIn && (
-              <RoomPrompt session={session} signIn={() => setMapMode('login')} />
+              <RoomPrompt
+                session={session}
+                signIn={() => setMapMode('login')}
+                correct={() => go('room')}
+              />
             )}
             {active && (
               <section
@@ -640,7 +658,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                           const v = e.target.value
                           if (v === 'live' && !gps.fix) {
                             setPanel('gps')
-                          } else setOrigin(v)
+                          } else setOrigin(focusedRoom && v === 'live' ? 'auto' : v)
                         }}
                       >
                         {needsOrigin && (
@@ -670,13 +688,27 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                               ' min · ' +
                               Math.round(directions.meters / 5) * 5 +
                               ' m'}
-                        <a href={desk}>
-                          Reception <Phone />
-                        </a>
+                        {focusedRoom ? (
+                          <button className="room-zoom" onClick={() => setOrigin('')}>
+                            Show room <Crosshair size={16} />
+                          </button>
+                        ) : (
+                          <a href={desk}>
+                            Reception <Phone />
+                          </a>
+                        )}
                       </div>
                     )}
                     {directions && routeHint && <p className="route-hint">{routeHint}</p>}
-                    <small>Estimated outdoor path. Confirm access with the resort.</small>
+                    <small>
+                      {focusedRoom
+                        ? focusedRoom.cottage
+                          ? 'Follow the terrace signs from the end of the path.'
+                          : focusedRoom.id === 'blockA'
+                            ? 'Enter by the pond nearest the spa, then follow the room signs.'
+                            : 'Enter by the second pond, then follow the room signs.'
+                        : 'Estimated outdoor path. Confirm access with the resort.'}
+                    </small>
                   </>
                 ) : (
                   <>
@@ -698,39 +730,42 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     ) : (
                       <p>{active.about}</p>
                     )}
-                    <div className="row">
-                      {mapFailed ? (
-                        <button className="primary" onClick={retryMap}>
-                          Retry 3D map
-                        </button>
-                      ) : (
-                        <button
-                          className="primary"
-                          onClick={() => {
-                            setToast('')
-                            setOrigin(gps.fix ? 'live' : defaultStart)
-                          }}
-                        >
-                          <PersonSimpleWalk /> View route
-                        </button>
-                      )}
-                      <button
-                        className="soft"
-                        onClick={() => go(active.id === 'medical' ? 'medical' : 'buggy')}
-                      >
-                        {active.id === 'medical' ? (
-                          <>
-                            <Phone size={18} />
-                            Get help
-                          </>
+                    {!focusedRoom && <ParkingOptions place={active} select={select} />}
+                    {(active.id !== 'parking' || mapFailed) && (
+                      <div className="row">
+                        {mapFailed ? (
+                          <button className="primary" onClick={retryMap}>
+                            Retry 3D map
+                          </button>
                         ) : (
-                          <>
-                            <Car size={19} />
-                            Buggy
-                          </>
+                          <button
+                            className="primary"
+                            onClick={() => {
+                              setToast('')
+                              setOrigin(focusedRoom ? 'auto' : gps.fix ? 'live' : defaultStart)
+                            }}
+                          >
+                            <PersonSimpleWalk /> View route
+                          </button>
                         )}
-                      </button>
-                    </div>
+                        <button
+                          className="soft"
+                          onClick={() => go(active.id === 'medical' ? 'medical' : 'buggy')}
+                        >
+                          {active.id === 'medical' ? (
+                            <>
+                              <Phone size={18} />
+                              Get help
+                            </>
+                          ) : (
+                            <>
+                              <Car size={19} />
+                              Buggy
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
                     <small className="disclaimer">
                       {mapFailed
                         ? 'The 3D map couldn’t load.'

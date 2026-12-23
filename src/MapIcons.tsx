@@ -1,5 +1,8 @@
 import { line } from './icons'
 
+export const parking = line('M7 2.5h10a4.5 4.5 0 0 1 4.5 4.5v10a4.5 4.5 0 0 1-4.5 4.5H7A4.5 4.5 0 0 1 2.5 17V7A4.5 4.5 0 0 1 7 2.5ZM9.5 17V7h3.7a3.2 3.2 0 0 1 0 6.4H9.5')
+export const bus = line('M4 6c0-2 2-3.5 8-3.5s8 1.5 8 3.5v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM4 6.5h16M4 12.5h16M7.5 15.25h1M15.5 15.25h1M6 18v2.5h2V18M16 18v2.5h2V18')
+
 export const firstAid = line('M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z')
 export const washroom = line(
   'M12 3v18M4 5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M2.5 15v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4M5.5 15v6M17 5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M15 16l2.5-7h2l2.5 7ZM18.5 16v5',

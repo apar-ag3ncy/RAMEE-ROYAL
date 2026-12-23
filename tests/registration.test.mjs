@@ -55,8 +55,8 @@ test('landmark pins clear the model surface while GPS stays at ground level', ()
   assert.ok(markerHeight('pool') > 0.095 && markerHeight('pool') < 1)
   assert.ok(markerHeight('lawn') < 1)
   // Amangiri's pin sits in the clearing, below the trees lining the drive.
-  assert.equal(groundHeight(...world(position('gardenWest'))), 0)
-  assert.ok(markerHeight('gardenWest') < 1)
+  assert.equal(groundHeight(...world(position('gardenWest'))), terraceHeight)
+  assert.equal(markerHeight('gardenWest'), terraceHeight + 0.5)
 })
 
 test('the cottage walk and pool deck are projected at their own elevations', () => {

@@ -1,3 +1,4 @@
+import { fillLogin, loginData } from './guest-login.mjs'
 // Run after npm run build. Vite serves the production assets alongside the
 // loopback handler, using an isolated, disposable SQLite file per test run.
 import assert from 'node:assert/strict'
@@ -100,13 +101,13 @@ async function publicMenu(page) {
   assert.doesNotMatch(await shop.innerText(), /Room 204|Suite 509|Anaya Mehta|Test Guest/i)
   await shopScreen(page)
 }
-const codeField = (page) => field(page, 'Room number or access code')
-async function login(page, code) {
+const mobileField = (page) => field(page, 'Mobile number')
+async function login(page, key) {
   const form = page.locator('.rs-login')
-  await codeField(page).fill(code)
-  assert.equal(await codeField(page).getAttribute('type'), 'password')
-  assert.equal(await form.locator('input').count(), 1)
-  assert.doesNotMatch(await form.innerText(), /private code|one-time|mobile|try as staff|try as guest/i)
+  await fillLogin(page, key)
+  assert.equal(await form.locator('input[type="password"]').count(), 1)
+  assert.equal(await form.locator('input').count(), loginData(key).mobile ? 2 : 1)
+  assert.doesNotMatch(await form.innerText(), /room number|one-time|try as staff|try as guest/i)
   await tap(form, 'Sign in')
 }
 async function approveDirectory(page, staff) {
@@ -490,7 +491,7 @@ async function unifiedSignIn() {
     await login(page, code)
     const response = await reply
     assert.equal(response.status(), expected)
-    assert.deepEqual(response.request().postDataJSON(), { action: 'login', unified: true, code })
+    assert.deepEqual(response.request().postDataJSON(), loginData(code))
     return response.json()
   }
   const guestOnly = async () => {
@@ -518,17 +519,17 @@ async function unifiedSignIn() {
 
   // Direct admin entry accepts either kind of credential. The server chooses the role.
   await go('#admin')
-  await codeField(page).waitFor()
+  await mobileField(page).waitFor()
   assert.equal(new URL(page.url()).hash, '#admin')
   for (const code of ['incorrect', 'ROYAL-204']) {
     await submit(code, 401)
-    await visible(page, 'Check your room number or access code and try again.')
+    await visible(page, 'Check your staff access code and try again.')
     await tap(page, 'Dismiss message')
   }
   assert.equal((await submit('204', 200)).role, 'guest')
   await guestOnly()
   await tap(page, 'Sign out')
-  await codeField(page).waitFor()
+  await mobileField(page).waitFor()
 
   // Old links discard pairing tokens without submitting them.
   await go('#admin/retired-link')
@@ -540,7 +541,7 @@ async function unifiedSignIn() {
     await staffOnly()
   }
   await tap(page, 'Sign out')
-  await codeField(page).waitFor()
+  await mobileField(page).waitFor()
 
   // Staff credentials at checkout open the desk and never place the guest order.
   await go('#mart')
@@ -552,7 +553,7 @@ async function unifiedSignIn() {
   assert.equal(staff.orders.length, 0)
   await staffOnly()
   await tap(page, 'Sign out')
-  await codeField(page).waitFor()
+  await mobileField(page).waitFor()
   await go('#mart')
   await publicMenu(page)
   await page.context().close()
@@ -570,7 +571,7 @@ async function run() {
   await shot(guest, 'public-menu')
   await checkCategories(guest)
   await tap(guest, 'Sign in')
-  await codeField(guest).waitFor()
+  await mobileField(guest).waitFor()
   await guest.evaluate(() => document.fonts.ready)
   await shot(guest, 'login')
   await login(guest, 'ROYAL-204')
@@ -597,6 +598,8 @@ async function run() {
   await shot(staff, 'assignments')
   await tap(staff, 'Add guest')
   await field(staff, 'Guest name').fill('Test Guest')
+  await field(staff, 'Registered mobile').fill(loginData('509').mobile)
+  await field(staff, 'Set password').fill(loginData('509').password)
   await tap(staff, 'Save guest')
   await button(staff, /Test Guest/).waitFor()
   assert.equal(await staff.locator('.desk-issued').count(), 0)
@@ -799,7 +802,7 @@ async function run() {
   await refresh(suite)
   await publicMenu(suite)
   await tap(staff, 'Sign out')
-  await codeField(staff).waitFor()
+  await mobileField(staff).waitFor()
   await guest.reload()
   await checkHeader(guest, 'Anaya Mehta', 'Room 204')
   const resources = await guest.evaluate(() =>
@@ -847,8 +850,8 @@ async function run() {
   await shopScreen(guest)
   await shot(guest, 'public-cart')
   await tap(guest, 'Sign in to order')
-  await codeField(guest).waitFor()
-  assert.equal(await guest.locator('.rs-login input').count(), 1)
+  await mobileField(guest).waitFor()
+  assert.equal(await guest.locator('.rs-login input').count(), 2)
   assert.equal(await button(guest, /Use mobile number|Use a private guest code/).count(), 0)
   await tap(guest, 'Back to cart')
   await visible(guest, '2 items')
@@ -892,7 +895,7 @@ async function run() {
   const cartTop = await cartScrollRecovery(phone)
   await visible(phone, '8 items')
   await tap(phone, 'Sign in to order')
-  await codeField(phone).fill('307')
+  await fillLogin(phone, '307')
   assert.equal(await field(phone, 'Guest name').count(), 0)
   await fits(phone)
   await shot(phone, 'room-login')
@@ -949,32 +952,27 @@ async function run() {
   await tap(staff, 'Guests')
   await tap(staff, 'Add guest')
   await field(staff, 'Guest name').fill('Second Guest')
+  await field(staff, 'Registered mobile').fill(loginData('shared').mobile)
+  await field(staff, 'Set password').fill(loginData('shared').password)
   await field(staff, 'Room or suite').fill('Suite 307')
   await tap(staff, 'Save guest')
   await button(staff, /Second Guest/).waitFor()
   await addOne(phone, 'Kurkure')
   await tap(phone, 'Sign in to order')
-  await codeField(phone).fill('307')
-  await tap(phone, 'Sign in')
-  await field(phone, 'Guest name').waitFor()
+  await fillLogin(phone, 'shared')
   await fits(phone)
   await shot(phone, 'shared-room-login')
   assert.doesNotMatch(await phone.locator('.rs-login').innerText(), /Kabir Rao|Second Guest/)
-  await field(phone, 'Guest name').fill('Wrong guest')
+  await field(phone, 'Password').fill(loginData('307').password)
   await tap(phone, 'Sign in')
   await phone.locator('.rs-alert').waitFor()
   assert.equal(await button(phone, 'Place order').count(), 0)
   assert.doesNotMatch(await phone.locator('.rs').innerText(), /Kabir Rao|Second Guest/)
-  // Changing rooms clears the previous room's identity prompt and name.
-  await codeField(phone).fill('204')
+  await login(phone, 'shared')
   assert.equal(await field(phone, 'Guest name').count(), 0)
-  await login(phone, '307')
-  assert.equal(await field(phone, 'Guest name').inputValue(), '')
-  await field(phone, 'Guest name').fill('second guest')
-  await tap(phone, 'Sign in')
-  await checkRoom(phone, 'Second Guest', 'Suite 307')
+  await checkRoom(phone, 'Room delivery', 'Suite 307')
   assert.equal(submitted.length, batches.length)
-  console.log('Room number checkout and shared-room name confirmation passed.')
+  console.log('Mobile checkout and independent sign-in for a shared room passed.')
   console.log(
     'MJ Mart limits passed. All 21 items reached the staff queue in three ₹0 orders from 320px WebKit.',
   )

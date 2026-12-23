@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Clock, Phone } from '../icons'
-import { findPlace, places } from '../places'
+import { findPlace } from '../places'
 import { roomLocation } from '../roomLocations'
 import type { Guest } from './model'
 import type { Settings, Stay } from './weddingModel'
@@ -26,42 +26,15 @@ export function GuestDetails({ guest, room, onEdit }: {
   onEdit: () => void
 }) {
   const stay = guest?.stay
-  const [building, setBuilding] = useState(stay?.roomPlaceId ?? '')
-  const location = roomLocation(room, building)
+  const location = roomLocation(room)
   return (
     <div className="desk-fields" onChange={onEdit}>
-      <label>
-        Registered mobile
-        <input
-          name="mobile"
-          type="tel"
-          defaultValue={stay?.mobile}
-          placeholder="+91…"
-          maxLength={24}
-        />
-      </label>
-      <small>Optional contact number for the guest.</small>
-      <label>
-        Room on map
-        <select aria-label="Room on map" name="roomPlaceId" value={building}
-          onChange={(e) => setBuilding(e.target.value)}>
-          <option value="">Use room number</option>
-          {places
-            .filter((p) => p.category === 'Stay')
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-        </select>
-      </label>
+      <input type="hidden" name="roomPlaceId" value={location.point ? location.id : ''} />
       {room && (
         <small role="status" className={location.point ? undefined : 'desk-error'}>
           {location.point
             ? [findPlace(location.id)?.name, location.floor, location.section].filter(Boolean).join(' · ')
-            : roomLocation(room).point
-              ? 'Building mismatch. Choose “Use room number” to show the correct pin.'
-              : 'No matching room on the plan. The guest will see a link to call reception.'}
+            : 'No pin for this number. Check the room against the resort plan.'}
         </small>
       )}
       <details className="desk-fold">

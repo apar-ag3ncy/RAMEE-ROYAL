@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Bag, CaretRight, landmarkIcons, line } from '../icons'
 import { prepareProductPhoto } from './productPhoto'
+import { validGuestPassword, guestMobile } from './guestPassword.mjs'
 import { isRoomNumber, roomNumber } from './room.mjs'
 import {
   photos,
@@ -820,18 +821,18 @@ function Products({ data, send, busy }: Props) {
 
 const accessActions = {
   signOutGuest: [
-    'Sign this guest out on all devices? They can sign in again with their room number.',
+    'Sign this guest out on all devices? They can sign in again later.',
     'Sign out all',
   ],
   revoke: ['Sign this guest out and remove them from the shared directory?', 'Yes, revoke'],
-  restore: ['Allow this guest to sign in with their assigned room again?', 'Restore'],
+  restore: ['Allow this guest to sign in again?', 'Restore'],
 }
 
 // Only edits to fields this form can overwrite need a conflict warning.
 // A device approval, RSVP or transfer can arrive while the desk is typing.
-function editableGuest({ name, room, active, stay = {} }: Guest) {
+function editableGuest({ name, room, active, hasPassword, stay = {} }: Guest) {
   const { mobile, family, side, intro, wing, roomPlaceId, checkout, wifi } = stay
-  return JSON.stringify({ name, room, active, mobile, family, side, intro, wing, roomPlaceId, checkout, wifi })
+  return JSON.stringify({ name, room, active, hasPassword, mobile, family, side, intro, wing, roomPlaceId, checkout, wifi })
 }
 
 function identity(name: string, room: string) {
@@ -862,17 +863,24 @@ function GuestForm({
   const conflict = guest && (!latest || editableGuest(guest) !== editableGuest(latest))
   const [confirm, setConfirm] = useState<keyof typeof accessActions | null>(null)
   const [device, setDevice] = useState<string>()
+  const [mobile, setMobile] = useState(guest?.stay?.mobile ?? '')
+  const [password, setPassword] = useState('')
+  const phone = guestMobile(mobile)
+  const invalidPhone = !!mobile.trim() && !phone
+  const hasPassword = guest?.hasPassword && phone === guestMobile(guest.stay?.mobile ?? '')
+  const invalidPassword = !!password && (!phone || !validGuestPassword(password))
   const [stayEdited, setStayEdited] = useState(false)
   const modified = stayEdited || name !== guest?.name || room !== guest?.room
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (invalidRoom || !name.trim() || duplicate || conflict) return
+    if (invalidRoom || !name.trim() || duplicate || conflict || invalidPhone || invalidPassword) return
     const result = await send({
       action: 'saveGuest',
       id: guest?.id,
       name: name.trim(),
       room: assigned,
       stay: guestStay(new FormData(e.currentTarget)),
+      ...(password && { password }),
     })
     if (result) close()
   }
@@ -916,7 +924,7 @@ function GuestForm({
               : invalidRoom
               ? 'Enter a room number such as 204 or Suite 42.'
               : assigned
-                ? `Sign-in number · ${roomNumber(assigned)}. Only shared rooms need a name too.`
+                ? 'This room is used for directions and deliveries.'
                 : 'Assign a room to enable guest sign-in.'}
           </small>
           {guest?.room && guest.room !== assigned && (
@@ -925,12 +933,59 @@ function GuestForm({
               I’ve checked open requests. They will keep their original room. The guest must sign in again.
             </label>
           )}
+          <label>
+            Registered mobile
+            <input
+              name="mobile"
+              type="tel"
+              value={mobile}
+              placeholder="Indian mobile or +country code"
+              maxLength={32}
+              aria-invalid={invalidPhone}
+              onChange={(e) => {
+                setMobile(e.target.value)
+                setStayEdited(true)
+              }}
+            />
+          </label>
+          <small className={invalidPhone ? 'desk-error' : undefined}>
+            {invalidPhone
+              ? 'Enter 10 digits for India or include a country code.'
+              : 'Each guest signs in with their own mobile, even in a shared room.'}
+          </small>
+          <label>
+            {hasPassword ? 'Reset password' : 'Set password'}
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder={hasPassword ? 'Leave blank to keep current password' : '3 words and a number'}
+              value={password}
+              maxLength={128}
+              aria-invalid={invalidPassword}
+              aria-describedby="password-guidance"
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setStayEdited(true)
+              }}
+            />
+          </label>
+          <small id="password-guidance" className={invalidPassword ? 'desk-error' : undefined}>
+            {password && !phone
+              ? 'Enter a mobile number to set a password.'
+              : invalidPassword
+                ? 'Use at least three words and one digit.'
+                : password
+                  ? 'Share this password privately. Saving it signs out existing devices.'
+                  : hasPassword
+                    ? 'Password set. A new password needs at least three words and one digit.'
+                    : 'Sign-in stays off until a mobile, password and room are set.'}
+          </small>
           <GuestDetails guest={guest} room={assigned} onEdit={() => setStayEdited(true)} />
           {latest?.listed && guest && (name !== guest.name || room !== guest.room) && (
             <p>Saving changes makes this entry private until the guest shares it again.</p>
           )}
           {modified && (
-            <button className="desk-primary" type="submit" disabled={invalidRoom || duplicate || !!conflict || !name.trim()}>
+            <button className="desk-primary" type="submit" disabled={invalidRoom || invalidPhone || invalidPassword || duplicate || !!conflict || !name.trim()}>
               Save guest
             </button>
           )}
@@ -1060,7 +1115,7 @@ function Guests({ data, send, busy }: Props) {
         <Search label="Find a guest or room" value={query} change={setQuery} />
       </div>
       {!list.length && (
-        <Empty query={query} message="Assign a room to let a guest sign in." />
+        <Empty query={query} message="Add a guest with a mobile, password and room." />
       )}
       {list.map((g) => (
         <button className="desk-guest" key={g.id} disabled={busy} onClick={() => setEdit(g)}>
@@ -1068,7 +1123,8 @@ function Guests({ data, send, busy }: Props) {
             {g.name}
             <small>
               {roomLabel(g.room)}
-              {g.active && (duplicates.get(identity(g.name, g.room))?.length ?? 0) > 1 && ' · Duplicate sign-in'}
+              {g.active && !g.hasPassword &&
+                (g.stay?.mobile ? ' · Needs password' : ' · Needs mobile and password')}
               {!!g.accessRequests?.length && ' · Device approval requested'}
               {g.stay?.wing && ' · ' + g.stay.wing}
             </small>

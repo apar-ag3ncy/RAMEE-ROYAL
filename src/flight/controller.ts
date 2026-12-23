@@ -11,7 +11,14 @@ type Model = NonNullable<Awaited<ReturnType<typeof createWorld>>>
 // Look towards each entrance when a guest selects a venue. The steeper
 // garden angle keeps the open lawn visible beyond the cottage roofs.
 type FocusView = { yaw: number; pitch?: number; distance?: number }
+const parkingView = { yaw: -114, pitch: 65, distance: 76 }
 const focusViews: Partial<Record<Landmark, FocusView>> = {
+  parkingOne: parkingView,
+  parkingTwo: parkingView,
+  parkingThree: parkingView,
+  gateCars: parkingView,
+  busParking: parkingView,
+  golfCarts: parkingView,
   lobby: { yaw: 212 },
   hall: { yaw: -70, pitch: 27 },
   cottages: { yaw: 31, pitch: 27 },
@@ -78,7 +85,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     const sideCard =
       detail && state.roomPin && getComputedStyle(detail).getPropertyValue('--side-card')
     // Leave space for the elevated key above the room or outdoor walk.
-    v.top = safeTop + (state.roomPin ? 104 : 60)
+    v.top = safeTop + (state.roomPin ? (state.track ? 82 : 124) : 60)
     v.offsetX = sideCard ? (detail.offsetLeft - v.w) / 2 : 0
     v.bottom = !detail
       ? safeBottom + (v.h <= 735 ? 72 : 86)
@@ -178,7 +185,7 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     if (animating || quick || settle-- > 0 || step) {
       if (!raf) raf = requestAnimationFrame(tick)
     } else if (ambient) {
-      // Let traffic and water move gently while the GPU rests between frames.
+      // Let the water move gently while the GPU rests between frames.
       timer = window.setTimeout(() => {
         raf = requestAnimationFrame(tick)
       }, interval)
@@ -221,6 +228,13 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
         if (state.fix && state.origin === 'live') points.push(world(state.fix.point))
         const view = v.offsetX ? { ...v, w: v.w + v.offsetX * 2 } : v
         nav.flyTo(frameRoute(view, points), instant ? 0 : 0.56)
+      } else if (state.active.id === 'parking') {
+        // Fit the entire forecourt, including the lobby carts and the
+        // highway frontage, above the parking selector on short phones.
+        const [x, z] = world([590, 376])
+        const available = Math.max(100, v.h - v.top - v.bottom)
+        const distance = Math.max(125, (87 * v.h) / v.w, (62 * v.h) / available)
+        nav.flyTo({ ...parkingView, x, z, distance }, instant ? 0 : 0.56)
       } else if (state.roomPin) {
         const yaw = focusViews[state.active.location]?.yaw ?? 0
         const pitch = v.h < 650 ? 68 : 57

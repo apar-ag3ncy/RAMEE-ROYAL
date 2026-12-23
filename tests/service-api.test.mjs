@@ -16,6 +16,9 @@ import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 
 const host = 'wedding.example'
 const origin = 'https://' + host
+const guestLogin = { action: 'login', mobile: '+12025550104', password: 'blue lake garden 7' }
+const otherLogin = { action: 'login', mobile: '9000000307', password: 'white hills sunset 9' }
+const provision = ({ mobile, password }) => ({ stay: { mobile }, password })
 const tea = {
   name: 'Tea',
   price: 0,
@@ -110,8 +113,8 @@ function fixture(t, options) {
 }
 
 // Private features are enabled for a particular room session by the front desk.
-async function approvedGuest(phone, staff, code, name) {
-  const room = await phone.send({ action: 'login', code, name })
+async function approvedGuest(phone, staff, login = guestLogin) {
+  const room = await phone.send(login)
   assert.equal(room.roomOnly, true)
   await phone.send({ action: 'requestAccess' })
   await staff.send({ action: 'approveDevice', id: room.guest.id })
@@ -127,7 +130,7 @@ async function assignedRoom(t, options) {
   const admin = await staff.staffLogin()
   assert.equal(admin.role, 'admin')
   assert.deepEqual(admin.guests, [])
-  const added = await staff.send({ action: 'saveGuest', name: 'Guest one', room: 'Suite 42' })
+  const added = await staff.send({ action: 'saveGuest', name: 'Guest one', room: 'Suite 42', ...provision(guestLogin) })
   assert.equal(added.issuedCode, undefined)
   return { ...f, staff, id: added.guests[0].id }
 }
@@ -136,7 +139,7 @@ async function setup(t, options) {
   const f = await assignedRoom(t, options)
   const { staff, id } = f
   const guest = f.client()
-  const info = await approvedGuest(guest, staff, '42')
+  const info = await approvedGuest(guest, staff)
   assert.equal(info.guest.id, id)
   const saved = await staff.send({ action: 'saveProduct', product: tea })
   const product = saved.products.find((p) => p.name === tea.name)
@@ -207,27 +210,23 @@ test('staff-only login rejects guest codes and preserves the guest session until
 const roomLogin = { action: 'login', roomLogin: true, code: '42', name: 'Guest one' }
 const unifiedLogin = (code, name) => ({ action: 'login', unified: true, code, name })
 
-test('one sign-in resolves assigned rooms and shared names without granting private access', async (t) => {
+test('a guest’s mobile and password resolve only their assigned room and preserve device privacy', async (t) => {
   const { client, staff, id, handler } = await assignedRoom(t)
   const phone = client()
-  await staff.send({ action: 'saveGuest', name: 'Guest two', room: 'A-007' })
-  const first = await phone.send(unifiedLogin(' a007 '))
+  await staff.send({ action: 'saveGuest', name: 'Guest two', room: 'A-007', ...provision(otherLogin) })
+  const first = await phone.send({ ...otherLogin, mobile: '+91 (90000) 00307' })
   assert.equal(first.role, 'guest')
   assert.equal(first.roomOnly, true)
   assert.equal(first.guest.room, 'A-007')
   assert.equal(first.guest.name, '')
   const cookie = phone.cookie
-  await staff.send({ action: 'saveGuest', name: 'Guest three', room: 'Suite 42' })
-  const challenge = await phone.send(unifiedLogin('42'))
-  assert.deepEqual(challenge, { role: null, needsGuestName: true })
-  const failure = await phone.send(unifiedLogin('42', 'Someone else'), 401)
-  assert.deepEqual(await phone.send(unifiedLogin('A7'), 401), failure)
-  assert.deepEqual(await phone.send(unifiedLogin('Villa 42'), 401), failure)
+  const failure = await phone.send({ ...guestLogin, password: otherLogin.password }, 401)
+  assert.deepEqual(await phone.send({ ...guestLogin, mobile: '9000000111' }, 401), failure)
   assert.equal(phone.cookie, cookie)
   assert.equal((await phone.send()).guest.id, first.guest.id)
-  const shared = await phone.send(unifiedLogin('suite 42', '  GUEST  one '))
+  const shared = await phone.send({ ...guestLogin, room: 'A-007' })
   assert.equal(shared.roomOnly, true)
-  assert.equal(shared.guest.name, 'Guest one')
+  assert.equal(shared.guest.name, '')
   assert.equal(shared.guest.room, 'Suite 42')
   assert.deepEqual(shared.directory, [])
   assert.equal((await request(handler, undefined, { cookie })).body.role, null)
@@ -282,7 +281,7 @@ test('one sign-in fails closed on mixed modes and ambiguous legacy credentials',
     assert.equal(phone.cookie, undefined)
   }
   assert.equal((await client().staffLogin(number)).team, 'hotel')
-  assert.equal((await client().login(number)).role, 'guest')
+  await client().login(number, 401)
 })
 
 test('one sign-in counts mistyped codes against existing independent staff and guest limits', async (t) => {
@@ -291,31 +290,32 @@ test('one sign-in counts mistyped codes against existing independent staff and g
   for (let i = 0; i < 5; i++) await phone.send(unifiedLogin(adminSecret + 'x'), 401)
   await phone.send(unifiedLogin(adminSecret), 429)
   await phone.send({ action: 'login', staff: true, code: adminSecret }, 429)
-  assert.equal((await phone.send(unifiedLogin('42'))).roomOnly, true)
+  assert.equal((await phone.send(guestLogin)).roomOnly, true)
   for (let i = 0; i < 15; i++) await phone.send(unifiedLogin('404'), 401)
-  await phone.send(unifiedLogin('42'), 429)
+  await phone.send(guestLogin, 429)
   await phone.send(roomLogin, 429)
 })
 
-test('room sign-in matches an active guest in a shared room and cannot grant staff access', async (t) => {
+test('each shared-room guest signs in independently and cannot assume another identity', async (t) => {
   const { staff, client, order, adminSecret, id } = await setup(t)
   const phone = client()
-  const roommate = { action: 'saveGuest', name: 'Guest two', room: order.room }
+  const roommate = { action: 'saveGuest', name: 'Guest two', room: order.room, ...provision(otherLogin) }
   await staff.send(roommate)
-  const challenge = await phone.send({ ...roomLogin, name: undefined })
-  assert.deepEqual(challenge, { role: null, needsGuestName: true })
+  await phone.send(roomLogin, 401)
+  await phone.send(unifiedLogin('42', roommate.name), 401)
   assert.equal(phone.cookie, undefined)
-  const wrong = await phone.send({ ...roomLogin, code: '43' }, 401)
+  const wrong = await phone.send({ ...otherLogin, password: guestLogin.password }, 401)
   for (const attempt of [
     { name: 'Guest three' },
     { code: 'Pool' },
     { code: 'ROYAL-42' },
     { code: adminSecret },
     { staff: true },
+    { unified: true },
   ]) {
-    assert.deepEqual(await phone.send({ ...roomLogin, ...attempt }, 401), wrong)
+    assert.deepEqual(await phone.send({ ...otherLogin, ...attempt }, 401), wrong)
   }
-  const signedIn = await phone.send({ ...roomLogin, name: 'guest TWO' })
+  const signedIn = await phone.send(otherLogin)
   assert.equal(signedIn.role, 'guest')
   assert.equal(signedIn.roomOnly, true)
   assert.equal(signedIn.guest.room, 'Suite 42')
@@ -325,12 +325,12 @@ test('room sign-in matches an active guest in a shared room and cannot grant sta
   assert.equal(received.name, 'Guest two')
   assert.notEqual(received.guestId, id)
   await staff.send(roommate, 409)
-  assert.equal((await client().send({ ...roomLogin, name: roommate.name })).role, 'guest')
+  assert.equal((await client().send(otherLogin)).role, 'guest')
 })
 
-test('accepts matching room labels and blocks normalized collisions even on edit and restore', async (t) => {
+test('rejects login by room label and blocks normalized collisions even on edit and restore', async (t) => {
   const { staff, client, id, db } = await assignedRoom(t)
-  assert.equal((await client().login('suite 42')).guest.room, 'Suite 42')
+  await client().login('suite 42', 401)
   const duplicate = { action: 'saveGuest', name: 'GUEST   one', room: '42' }
   await staff.send(duplicate, 409)
   const second = await staff.send({ ...duplicate, room: '43' })
@@ -347,13 +347,13 @@ test('accepts matching room labels and blocks normalized collisions even on edit
 test('room moves preserve the original service location and request retries create a single ticket', async (t) => {
   const { staff, guest, client, id, db } = await setup(t)
   const phone = client()
-  await phone.login('Suite 42')
+  await phone.send(guestLogin)
   const request = { action: 'request', requestId: randomUUID(), request: { kind: 'housekeeping', note: '' } }
   const first = await phone.send(request)
   assert.equal((await phone.send(request)).requests.length, 1)
   assert.equal((await phone.send(request)).requests[0].id, first.requests[0].id)
   const second = client()
-  await second.login('42')
+  await second.send(guestLogin)
   await second.send(request, 409)
   await phone.send({ ...request, request: { kind: 'towels', note: '' } }, 409)
   for (const kind of ['lost', 'special', 'room'])
@@ -388,7 +388,7 @@ test('scheduled early fulfillment needs confirmation and an assignee, with rever
   await staff.send(undo, 409)
 })
 
-test('room sign-in limits orders, cancellations and requests to the current session', async (t) => {
+test('new guest devices limit orders, cancellations and requests to the current session', async (t) => {
   const { guest, staff, id, order, client } = await setup(t)
   await staff.send({ action: 'saveStay', id, stay: { wifi: 'Private network' } })
   await guest.send({ action: 'listing', listed: true })
@@ -397,7 +397,7 @@ test('room sign-in limits orders, cancellations and requests to the current sess
   const privateOrder = { ...order, key: randomUUID() }
   const prior = await guest.send(privateOrder)
   const phone = client()
-  const restricted = await phone.send({ action: 'login', roomLogin: true, code: '42' })
+  const restricted = await phone.send(guestLogin)
   assert.equal(restricted.roomOnly, true)
   assert.equal(restricted.guest.room, order.room)
   assert.equal(restricted.guest.name, '')
@@ -428,7 +428,7 @@ test('room sign-in limits orders, cancellations and requests to the current sess
   assert.equal((await phone.send(order)).orderId, placed.orderId)
   assert.ok(!JSON.stringify(placed).includes('Guest one'))
   const other = client()
-  const second = await other.send(roomLogin)
+  const second = await other.send(guestLogin)
   assert.notEqual(second.guest.id, restricted.guest.id)
   assert.deepEqual(second.orders, [])
   assert.deepEqual(second.requests, [])
@@ -439,20 +439,19 @@ test('room sign-in limits orders, cancellations and requests to the current sess
   assert.equal((await staff.send()).orders.length, 2)
 })
 
-test('moving or revoking a guest invalidates room sign-in without transferring access', async (t) => {
+test('moving or revoking a guest invalidates sessions without transferring access', async (t) => {
   const { staff, guest, id, client, order } = await setup(t)
   const phone = client()
-  await phone.send(roomLogin)
+  await phone.send(guestLogin)
   await staff.send({ action: 'saveGuest', id, name: roomLogin.name, room: 'A-204' })
   assert.equal((await phone.send()).role, null)
   await phone.send(order, 401)
   assert.equal((await guest.send()).role, null)
   await phone.send(roomLogin, 401)
-  const moved = { ...roomLogin, code: 'A-204' }
-  await phone.send(moved)
+  assert.equal((await phone.send(guestLogin)).guest.room, 'A-204')
   await staff.send({ action: 'revoke', id })
   assert.equal((await phone.send()).role, null)
-  await phone.send(moved, 401)
+  await phone.send(guestLogin, 401)
 })
 
 test('legacy staff mode accepts the admin PIN independently and guest mode rejects it', async (t) => {
@@ -557,9 +556,9 @@ test('staff and guest failure limits are independent on shared resort Wi-Fi', as
   const adminPin = 'staff-' + randomUUID()
   const { client, db, handler } = await setup(t, { adminPin })
   const login = { action: 'login', staff: true, code: adminPin }
-  const room = { action: 'login', roomLogin: true, code: '42' }
+  const room = guestLogin
   const browser = client()
-  for (let i = 0; i < 15; i++) await browser.send({ ...room, code: '404' }, 401)
+  for (let i = 0; i < 15; i++) await browser.send({ ...room, mobile: String(9000000100 + i) }, 401)
   await browser.send(room, 429)
   assert.equal((await browser.send(login)).team, 'owner')
   await db.execute('UPDATE attempts SET expires=0')
@@ -573,10 +572,10 @@ test('staff and guest failure limits are independent on shared resort Wi-Fi', as
 
 test('guest opt-in, reassignment, session invalidation and staff-only administration', async (t) => {
   const { staff, guest, client, id, db } = await setup(t)
-  const second = await staff.send({ action: 'saveGuest', name: 'Guest two', room: '101' })
+  const second = await staff.send({ action: 'saveGuest', name: 'Guest two', room: '101', ...provision(otherLogin) })
   const other = client()
   assert.equal(second.issuedCode, undefined)
-  assert.deepEqual((await approvedGuest(other, staff, '101')).directory, [])
+  assert.deepEqual((await approvedGuest(other, staff, otherLogin)).directory, [])
   assert.equal((await staff.send()).guests.length, 2)
   assert.equal((await db.execute('SELECT 1 FROM guests WHERE codeHash IS NOT NULL')).rows.length, 0)
   await guest.send({ action: 'saveGuest', name: 'Imposter', room: '1' }, 403)
@@ -595,16 +594,16 @@ test('guest opt-in, reassignment, session invalidation and staff-only administra
   assert.deepEqual(await guest.send(), { role: null })
   await guest.send({ action: 'listing', listed: true }, 401)
   await guest.login('42', 401)
-  assert.equal((await guest.login('204')).guest.room, '204')
+  assert.equal((await guest.send(guestLogin)).guest.room, '204')
   await staff.send({ action: 'signOutGuest', id })
   assert.deepEqual(await guest.send(), { role: null })
-  await guest.login('204')
+  await guest.send(guestLogin)
   await staff.send({ action: 'revoke', id })
   assert.deepEqual(await guest.send(), { role: null })
-  await guest.login('204', 401)
+  await guest.send(guestLogin, 401)
   const active = await staff.send({ action: 'restore', id })
   assert.equal(active.issuedCode, undefined)
-  assert.equal((await guest.login('204')).guest.active, true)
+  assert.equal((await guest.send(guestLogin)).guest.active, true)
   const stale = guest.cookie
   await guest.send({ action: 'logout' })
   assert.deepEqual(await guest.send(undefined, 200, { cookie: stale }), { role: null })
@@ -614,9 +613,9 @@ test('guest opt-in, reassignment, session invalidation and staff-only administra
 
 test('room delivery is free, idempotent and visible only to the placing guest and staff', async (t) => {
   const { staff, guest, client, order, id, product } = await setup(t)
-  await staff.send({ action: 'saveGuest', name: 'Roommate', room: 'Suite 42' })
+  await staff.send({ action: 'saveGuest', name: 'Roommate', room: 'Suite 42', ...provision(otherLogin) })
   const roommate = client()
-  await approvedGuest(roommate, staff, '42', 'Roommate')
+  await approvedGuest(roommate, staff, otherLogin)
   const placed = await guest.send({
     ...order,
     guestId: 'someone-else',
@@ -965,7 +964,7 @@ test('only a named guest with an assigned room number can order', async (t) => {
     await staff.send({ ...update, room })
   }
   await guest.send(order, 401)
-  await approvedGuest(guest, staff, 'A-204')
+  await approvedGuest(guest, staff)
   await guest.send(order, 409)
   const placed = await guest.send({ ...order, room: 'A-204' })
   assert.equal(placed.orders[0].destination, 'Room A-204')
@@ -1063,11 +1062,11 @@ test('new server instances share orders and validate existing sessions against t
   }
 })
 
-test('the assigned room is the only guest code, including for guests with registered mobiles', async (t) => {
+test('changing a mobile clears the password and legacy codes cannot sign in', async (t) => {
   const teamSecrets = { hotel: randomUUID() }
   const { staff, guest, client, id, adminSecret, db } = await setup(t, { teamSecrets })
-  const mobile = '+12025550104'
-  await staff.send({ action: 'saveStay', id, stay: { mobile: '+1 (202) 555-0104' } })
+  const mobile = '+12025550105'
+  await staff.send({ action: 'saveStay', id, stay: { mobile: '+1 (202) 555-0105' } })
   assert.deepEqual(await guest.send(), { role: null })
   await staff.send({ action: 'saveGuest', name: 'Duplicate', room: '123', stay: { mobile } }, 409)
   assert.equal((await staff.send()).guests.length, 1)
@@ -1083,21 +1082,78 @@ test('the assigned room is the only guest code, including for guests with regist
   await phone.send({ action: 'requestOtp', mobile }, 400)
   await phone.send({ action: 'verifyOtp', mobile, code: '012345' }, 400)
   assert.equal(phone.cookie, undefined)
-  for (const flags of [{}, { staff: false }, { roomLogin: true }]) {
-    const session = await phone.send({ action: 'login', code: '42', ...flags })
-    assert.equal(session.role, 'guest')
-    assert.equal(session.roomOnly, true)
-    assert.equal(session.guest.room, 'Suite 42')
-    assert.equal(session.smsAvailable, undefined)
-    assert.equal(session.guest.stay?.mobile, undefined)
-  }
+  for (const flags of [{}, { staff: false }, { roomLogin: true }])
+    await phone.send({ action: 'login', code: '42', ...flags }, 401)
+  await phone.send(guestLogin, 401)
+  await phone.send({ ...guestLogin, mobile }, 401)
+  assert.equal((await staff.send()).guests[0].hasPassword, false)
+  await staff.send({ action: 'saveGuest', name: 'Guest one', id, room: 'Suite 42', password: guestLogin.password })
+  const session = await phone.send({ ...guestLogin, mobile })
+  assert.equal(session.role, 'guest')
+  assert.equal(session.roomOnly, true)
+  assert.equal(session.guest.room, 'Suite 42')
+  assert.equal(session.smsAvailable, undefined)
+  assert.equal(session.guest.stay?.mobile, undefined)
   const cookie = phone.cookie
   await phone.login(invitation, 401)
   assert.equal(phone.cookie, cookie)
   assert.equal((await phone.send()).roomOnly, true)
 })
 
-test('a legacy guest session cannot read or write private data after the upgrade', async (t) => {
+test('only a desk can set a three-word password with a digit. Resets sign out all devices', async (t) => {
+  const teamSecrets = { hospitality: randomUUID(), transport: randomUUID() }
+  const { id, db, staff, guest, client } = await setup(t, { teamSecrets })
+  const desk = client(), transport = client(), phone = client()
+  await desk.staffLogin(teamSecrets.hospitality)
+  await transport.staffLogin(teamSecrets.transport)
+  const change = { action: 'saveGuest', id, name: 'Guest one', room: 'Suite 42' }
+  const password = 'three different words8'
+  const reset = { ...change, password }
+  await guest.send(reset, 403)
+  await transport.send(reset, 403)
+  await desk.send({ ...reset, id: undefined, name: 'Missing mobile' }, 400)
+  for (const invalid of ['', 'one two three', 'one two 3', 'one2', 'one2two3three', 'word 2 '.repeat(30), null, 3])
+    await staff.send({ ...change, password: invalid }, 400)
+  assert.equal((await guest.send()).role, 'guest')
+  await phone.send(guestLogin)
+  const saved = await desk.send(reset)
+  assert.equal(saved.guests[0].hasPassword, true)
+  assert.deepEqual(await guest.send(), { role: null })
+  assert.deepEqual(await phone.send(), { role: null })
+  await phone.send(guestLogin, 401)
+  const loggedIn = await phone.send({ ...guestLogin, password })
+  assert.equal(loggedIn.guest.room, 'Suite 42')
+  assert.equal(loggedIn.guest.hasPassword, undefined)
+  const first = (await db.execute('SELECT * FROM guestPasswords')).rows[0]
+  for (const data of [saved, loggedIn, await staff.send()]) {
+    const raw = JSON.stringify(data)
+    for (const secret of [first.salt, first.verifier, password, guestLogin.password])
+      assert.ok(!raw.includes(secret))
+  }
+  assert.ok(!JSON.stringify(first).includes(password))
+  await desk.send(reset)
+  const second = (await db.execute('SELECT * FROM guestPasswords')).rows[0]
+  assert.notEqual(first.salt, second.salt)
+  assert.notEqual(first.verifier, second.verifier)
+})
+
+test('normalized mobile throttling is independent of IP and other invited guests', async (t) => {
+  const { client, staff, db, handler } = await assignedRoom(t)
+  await staff.send({ action: 'saveGuest', name: 'Guest two', room: '307', ...provision(otherLogin) })
+  await staff.send({ action: 'saveGuest', name: 'Dup', room: '308', stay: { mobile: '+91 90000 00307' } }, 409)
+  for (let i = 0; i < 5; i++) {
+    const wrong = { ...otherLogin, password: guestLogin.password }
+    const failed = await request(handler, wrong, {}, '192.0.2.' + i)
+    assert.equal(failed.status, 401)
+  }
+  const phone = client()
+  await phone.send({ ...otherLogin, mobile: '919000000307' }, 429)
+  assert.equal((await phone.send(guestLogin)).guest.room, 'Suite 42')
+  await db.execute('UPDATE attempts SET expires=0')
+  assert.equal((await phone.send(otherLogin)).guest.room, '307')
+})
+
+test('legacy invitation and room sessions cannot read or write private data after the upgrade', async (t) => {
   const { id, db, adminSecret, handler, order, staff } = await setup(t)
   const token = randomBytes(32).toString('base64url')
   const hash = createHmac('sha256', adminSecret).update(token).digest('hex')
@@ -1109,6 +1165,25 @@ test('a legacy guest session cannot read or write private data after the upgrade
   assert.deepEqual((await request(handler, undefined, headers)).body, { role: null })
   assert.equal((await request(handler, order, headers)).status, 401)
   assert.deepEqual((await staff.send()).orders, [])
+
+  // A pre-upgrade room sign-in could even have a desk-approved device.
+  await db.batch([
+    {
+      sql: 'INSERT INTO sessions(tokenHash, guestId, expires) VALUES(?,?,?)',
+      args: ['mart:' + hash, id, Date.now() + 3600000],
+    },
+    { sql: "INSERT INTO martSessions(tokenHash,id,named) VALUES(?,'old-device',1)", args: ['mart:' + hash] },
+    "INSERT INTO deviceAccess(deviceId,createdAt,approved) VALUES('old-device',1,1)",
+    {
+      sql: "INSERT INTO pushSubscriptions VALUES ('old-push','old-device',?,'endpoint','key','auth')",
+      args: [id],
+    },
+  ], 'write')
+  assert.equal((await request(handler, undefined, headers)).body.role, null)
+  const coldStart = createService({ db, adminSecret })
+  assert.equal((await request(coldStart, undefined, headers)).body.role, null)
+  assert.equal((await db.execute("SELECT 1 FROM sessions WHERE tokenHash LIKE 'mart:%'")).rows.length, 0)
+  assert.equal((await db.execute("SELECT 1 FROM pushSubscriptions WHERE id='old-push'")).rows.length, 0)
 })
 
 test('only hospitality or the owner may approve a pending device for private records', async (t) => {
@@ -1123,8 +1198,8 @@ test('only hospitality or the owner may approve a pending device for private rec
   await staff.send({ action: 'saveStay', id, stay })
   const phone = client()
   const other = client()
-  const first = await phone.login('42')
-  const second = await other.login('42')
+  const first = await phone.send(guestLogin)
+  const second = await other.send(guestLogin)
   assert.deepEqual(first.guest.stay, roomInfo)
   assert.equal(first.deviceId, first.guest.id)
   assert.notEqual(first.guest.id, second.guest.id)
@@ -1136,6 +1211,7 @@ test('only hospitality or the owner may approve a pending device for private rec
     { id: first.guest.id, createdAt: pending.accessRequestedAt },
   ])
   assert.equal((await transport.send()).guests[0].accessRequests, undefined)
+  assert.equal((await transport.send()).guests[0].hasPassword, undefined)
   await phone.send(approve, 403)
   await transport.send(approve, 403)
   const before = await request(handler, undefined, { cookie: phone.cookie })
@@ -1147,13 +1223,13 @@ test('only hospitality or the owner may approve a pending device for private rec
   assert.equal(after.status, 200)
   assert.equal(after.body.guest.id, id)
   assert.equal(after.body.deviceId, first.deviceId)
-  assert.deepEqual(after.body.guest.stay, stay)
+  assert.deepEqual(after.body.guest.stay, { ...stay, mobile: guestLogin.mobile, shareContact: false })
   assert.ok(!after.body.roomOnly)
   await staff.send(approve, 409)
   assert.deepEqual((await other.send()).guest.stay, roomInfo)
   await phone.send()
   await phone.send({ action: 'logout' })
-  const fresh = await phone.login('42')
+  const fresh = await phone.send(guestLogin)
   assert.equal(fresh.roomOnly, true)
   assert.notEqual(fresh.deviceId, first.deviceId)
 })
@@ -1163,10 +1239,10 @@ test('a pending device expires after ten minutes, without ending room access', a
   t.mock.method(Date, 'now', () => now)
   const { staff, client } = await assignedRoom(t)
   const phone = client()
-  const { guest } = await phone.login('42')
+  const { guest } = await phone.send(guestLogin)
   await phone.send({ action: 'requestAccess' })
   const second = client()
-  await second.login('42')
+  await second.send(guestLogin)
   await second.send({ action: 'requestAccess' }, 409)
   now += 10 * 60_000 + 1
   await staff.send({ action: 'approveDevice', id: guest.id }, 409)
@@ -1182,7 +1258,7 @@ test('pending device approvals cannot follow a guest through logout or reassignm
   const { staff, client, id } = await assignedRoom(t)
   const phone = client()
   for (const change of ['logout', 'rename', 'move']) {
-    const { guest } = await phone.login('42')
+    const { guest } = await phone.send(guestLogin)
     await phone.send({ action: 'requestAccess' })
     if (change === 'logout') await phone.send({ action: 'logout' })
     else {
@@ -1213,14 +1289,14 @@ test('sharing is independent, guest controlled and revocable on room or number c
     shareRoom: true,
   }
   await staff.send({ action: 'saveStay', id, stay })
-  await approvedGuest(guest, staff, '42')
+  await approvedGuest(guest, staff)
   assert.equal((await guest.send()).guest.stay.rsvp, undefined)
   await guest.send({ action: 'rsvp', rsvp: 'yes' })
   await staff.send({ action: 'saveStay', id, stay: { wing: 'Upper', rsvp: 'no' } })
   assert.equal((await guest.send()).guest.stay.rsvp, 'yes')
-  await staff.send({ action: 'saveGuest', name: 'Guest two', room: '101' })
+  await staff.send({ action: 'saveGuest', name: 'Guest two', room: '101', ...provision(otherLogin) })
   const neighbor = client()
-  assert.deepEqual((await approvedGuest(neighbor, staff, '101')).directory, [])
+  assert.deepEqual((await approvedGuest(neighbor, staff, otherLogin)).directory, [])
   const listing = { action: 'listing', listed: true }
   await guest.send(listing)
   const publicEntry = { name: 'Guest one', ...profile }
@@ -1240,7 +1316,7 @@ test('sharing is independent, guest controlled and revocable on room or number c
   await staff.send({ action: 'saveGuest', name: 'Guest one', id, room: '101' })
   assert.deepEqual((await neighbor.send()).directory, [])
   assert.equal((await guest.send()).role, null)
-  await approvedGuest(guest, staff, '101', 'Guest one')
+  await approvedGuest(guest, staff)
   assert.equal((await guest.send()).guest.stay.shareRoom, false)
   assert.equal((await guest.send()).guest.stay.wifi, stay.wifi)
 })
@@ -1323,7 +1399,7 @@ test('each staff login sees only its own queue, fields and permitted actions', a
       assert.deepEqual(data.guests[0].stay, { arrival })
       assert.equal(data.guests[0].room, '')
     } else if (key === 'hospitality') {
-      assert.deepEqual(data.guests[0].stay, { wifi: 'Private' })
+      assert.deepEqual(data.guests[0].stay, { wifi: 'Private', mobile: guestLogin.mobile, shareContact: false })
     } else assert.deepEqual(data.guests, [])
   }
   const buggy = all.requests.find((r) => r.kind === 'buggy')
@@ -1349,8 +1425,9 @@ test('each staff login sees only its own queue, fields and permitted actions', a
     action: 'saveGuest',
     name: 'Roommate',
     room: 'Suite 42',
+    ...provision(otherLogin),
   })
-  const other = await approvedGuest(neighbor, hospitality, '42', 'Roommate')
+  const other = await approvedGuest(neighbor, hospitality, otherLogin)
   assert.deepEqual(other.requests, [])
   assert.deepEqual(other.orders, [])
   assert.ok(!JSON.stringify(other).includes(arrival.phone))
@@ -1484,14 +1561,15 @@ test('guests can sign in and order only after a room is assigned', async (t) => 
   const { client, staff, order } = await setup(t)
   const waiting = client()
   const name = 'Guest before check-in'
-  const added = await staff.send({ action: 'saveGuest', name, room: '' })
+  const added = await staff.send({ action: 'saveGuest', name, room: '', ...provision(otherLogin) })
   assert.equal(added.issuedCode, undefined)
   const { id } = added.guests.find((g) => g.name === name)
   await waiting.login('405', 401)
+  await waiting.send(otherLogin, 401)
   await waiting.login(name, 401)
   await waiting.send(order, 401)
   await staff.send({ action: 'saveGuest', name, id, room: '405' })
-  await waiting.login('405')
+  await waiting.send(otherLogin)
   const checkedIn = await waiting.send({ ...order, room: '405' })
   assert.equal(checkedIn.orders[0].destination, 'Room 405')
   assert.equal((await staff.send()).orders[0].name, name)
@@ -1518,7 +1596,7 @@ async function alertFixture(t, options = {}) {
   }
   const addPhone = async () => {
     const phone = f.client()
-    const session = await phone.login('42')
+    const session = await phone.send(guestLogin)
     const alerts = alertsFor(phone, session.guest.id)
     const subscription = testSubscription()
     const subscribe = () => alerts({ action: 'subscribe', subscription })

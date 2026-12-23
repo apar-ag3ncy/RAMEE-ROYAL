@@ -1,3 +1,4 @@
+import { fillLogin, loginData } from './guest-login.mjs'
 // Production bundle and disposable data. Requests stay on localhost.
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
@@ -118,7 +119,7 @@ const other = async (code, staff = true) => {
     actor = body.guest?.id ?? body.role
     return body
   }
-  await send({ action: 'login', code, staff })
+  await send(staff ? { action: 'login', code, staff } : loginData(code))
   return send
 }
 let usesInter = false
@@ -238,17 +239,17 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Sign in', exact: true }).count(), 1)
   await tap('Sign in')
   await page.waitForURL('**/#stay')
-  const code = label('Room number or access code')
-  await code.fill('204')
+  const code = label('Password')
+  await fillLogin(page, '204')
   assert.equal(await code.getAttribute('type'), 'password')
-  await tap('Show code')
+  await tap('Show password')
   assert.equal(await code.getAttribute('type'), 'text')
-  assert.equal(await code.inputValue(), '204')
-  await tap('Hide code')
+  assert.equal(await code.inputValue(), loginData('204').password)
+  await tap('Hide password')
   assert.equal(await code.getAttribute('type'), 'password')
   assert.equal(await page.locator('.rs-login img').count(), 0)
-  assert.equal(await page.locator('.rs-login input').count(), 1)
-  assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|mobile|one-time/i)
+  assert.equal(await page.locator('.rs-login input').count(), 2)
+  assert.doesNotMatch(await page.locator('.rs-login').innerText(), /private code|room number|one-time/i)
   await checkWidths('guest-login')
   await bodyFont('.rs-login input')
   const room = await write(() => tap('Sign in'))
@@ -289,7 +290,7 @@ try {
   assert.equal((await shared()).room, '204')
   assert.equal((await shared()).mobile, undefined)
   await toggle('Share my phone number')
-  assert.equal((await shared()).mobile, '+12025550104')
+  assert.equal((await shared()).mobile, '+919000000204')
   await toggle('Show me in the directory')
   assert.equal(await shared(), undefined)
   await tap('Groom’s side')
@@ -495,8 +496,8 @@ try {
   await tab('My Stay')
   await write(() => tap('Sign out'))
   await page.goto(url + '#directory')
-  await label('Room number or access code').waitFor()
-  assert.equal(await page.locator('.rs-login input').count(), 1)
+  await label('Mobile number').waitFor()
+  assert.equal(await page.locator('.rs-login input').count(), 2)
   assert.equal(await page.locator('.guest-rows').count(), 0)
   assert.deepEqual(errors, [])
   console.log('Guest journey passed on ' + engine.browserType().name())

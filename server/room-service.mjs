@@ -4,6 +4,7 @@ import { isRoomNumber, roomNumber } from '../src/service/room.mjs'
 import { orderLimit } from '../src/service/orderLimit.mjs'
 
 import { flag, requireValue, row, ServiceError, text } from './validation.mjs'
+import { guestLogin, setGuestPassword } from './guest-passwords.mjs'
 import { decodePhoto, validPhotoId } from './product-photos.mjs'
 import { canTestPush, phoneAlerts } from './push.mjs'
 import {
@@ -136,6 +137,10 @@ const schema = [
     id TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL,
     codeHash TEXT UNIQUE, active INTEGER NOT NULL DEFAULT 1, listed INTEGER NOT NULL DEFAULT 0
   )`,
+  `CREATE TABLE IF NOT EXISTS guestPasswords (
+    guestId TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
+    salt TEXT NOT NULL, verifier TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
     category TEXT NOT NULL, photo TEXT NOT NULL, price INTEGER NOT NULL,
@@ -263,14 +268,18 @@ const schema = [
     },
   ),
   ...weddingSchema,
+  // Retire guest devices signed in with a room number, including pending approvals.
+  `DELETE FROM pushSubscriptions WHERE deviceId IN (
+    SELECT id FROM martSessions WHERE tokenHash LIKE 'mart:%'
+  )`,
+  "DELETE FROM sessions WHERE tokenHash LIKE 'mart:%'",
 ]
 
 const photos = [...menuOrder.keys(), 'chai', 'towels', 'none']
 const stages = ['Placed', 'Preparing', 'On the way', 'Delivered']
 const digest = (value) => createHash('sha256').update(value).digest()
 
-// Keep wing letters, suffixes and leading zeroes. A key marked "Suite 42"
-// can be entered as 42. Equal keys always require disambiguation by name.
+// Detect duplicate guest records while preserving wing letters, suffixes and leading zeroes.
 function roomKey(value) {
   return roomNumber(value).replace(/[ -]/g, '')
 }
@@ -290,26 +299,6 @@ async function checkGuestIdentity(tx, { id, room, name }) {
   )
 }
 
-async function roomGuest(tx, code, name) {
-  const input = code.trim()
-  const key = roomKey(input)
-  if (!key) return
-  if (name !== undefined && (typeof name !== 'string' || name.length > 70)) return
-  const { rows } = await tx.execute("SELECT id,room,name FROM guests WHERE active=1 AND room<>''")
-  const matches = rows.filter((g) => roomKey(g.room) === key && g.name.trim())
-  // Also accept the exact room label the guest sees in My Stay. A different
-  // prefix (e.g. Villa 42 for Suite 42) must never match a numbered unit.
-  const labelMatches = (g) =>
-    roomNumber(input) === input.toUpperCase() ||
-    normalizeName(input) === normalizeName(g.room) ||
-    normalizeName(input) === 'room ' + normalizeName(g.room)
-  if (!matches.some(labelMatches)) return
-  if (matches.length > 1 && !name?.trim()) return { needsGuestName: true }
-  if (!name?.trim()) return matches[0]
-  const named = matches.filter((g) => normalizeName(g.name) === normalizeName(name))
-  if (named.length === 1 && labelMatches(named[0])) return { ...named[0], named: matches.length > 1 }
-}
-
 // libSQL may signal contention at transaction creation or at the first statement.
 // Only retry an explicit busy error, never an ambiguous network failure.
 async function retryBusy(start) {
@@ -325,8 +314,8 @@ async function retryBusy(start) {
 
 // Keep reads on one database snapshot. None of the client-provided role or
 // directory fields participate in access decisions.
-// Only room sessions can authenticate a guest. Older invitation or SMS
-// sessions have no martSessions row. An approval belongs to one device only.
+// Only device-bound sessions can authenticate a guest. An approval belongs
+// to one device only.
 const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS deviceId,
     CASE WHEN a.approved IS NOT 1 THEN m.id END AS martId, m.named, a.createdAt AS requestedAt,
     g.name, g.room, g.listed, g.active, st.profile, st.mobile,
@@ -407,7 +396,8 @@ export class RoomService {
 
   sessionKeys(token) {
     const hash = this.sessionHash(token)
-    return [hash, 'mart:' + hash]
+    // Sessions are valid only for the sign-in method used by this device.
+    return [hash, 'password:' + hash]
   }
 
   // This read never depends on a session, even when the browser sends a staff cookie.
@@ -468,7 +458,8 @@ export class RoomService {
           ORDER BY p.rowid`),
         query(`SELECT c.name FROM me CROSS JOIN martCategories c
           WHERE me.team IN ('owner','mart') ORDER BY c.position`),
-        query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile
+        query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile,
+          EXISTS(SELECT 1 FROM guestPasswords p WHERE p.guestId=g.id) AS hasPassword
         FROM me CROSS JOIN guests g LEFT JOIN stays st ON st.guestId=g.id
         WHERE me.team IN ('owner','hospitality') OR (me.team='transport' AND g.active=1)
           OR (me.guestId IS NOT NULL AND me.martId IS NULL AND g.listed=1 AND g.active=1)
@@ -541,6 +532,8 @@ export class RoomService {
           ...(canTestPush(actor) && { canTestPush: true }),
           guests: directory.rows.map((g) => {
             const data = guestData(g, actor.team)
+            if (['owner', 'hospitality'].includes(actor.team))
+              data.hasPassword = !!g.hasPassword
             const devices = requestsByGuest.get(g.id)
             if (devices)
               data.accessRequests = devices.map(({ deviceId, createdAt }) => ({ id: deviceId, createdAt }))
@@ -609,13 +602,17 @@ export class RoomService {
     return { seconds }
   }
 
-  async login({ code, staff: staffOnly, roomLogin, unified, name }, ipHash, token, previous) {
+  async login(data, ipHash, token, previous) {
+    if (data.mobile !== undefined || data.password !== undefined)
+      return guestLogin(this, data, ipHash, token, previous)
+    const { code, staff: staffOnly, roomLogin, unified, name } = data
     requireValue(typeof code === 'string' && code.length > 0 && code.length <= 256)
     // Pick a retry budget by format before checking credentials. A mistyped
     // staff code must count towards the same limit as the legacy staff form.
     const single = unified === true
-    const staffLogin = single ? !isRoomNumber(code.trim()) : staffOnly === true && roomLogin !== true
-    const mixed = single && (staffOnly !== undefined || roomLogin !== undefined)
+    const staffLogin = single ? !isRoomNumber(code.trim()) : staffOnly === true
+    const mixed = roomLogin !== undefined || name !== undefined ||
+      (single ? staffOnly !== undefined : unified !== undefined)
     const attemptKey = staffLogin ? 'staff:' + ipHash : ipHash
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
@@ -628,23 +625,11 @@ export class RoomService {
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
-      let guestLogin = !mixed && !staffLogin && !staffOnly
-      if (!mixed && (staffLogin || single)) {
+      if (staffLogin && !mixed) {
         const submitted = digest(code)
         const fullCode = timingSafeEqual(submitted, digest(this.secret))
         const credential = this.credentials.find((entry) => timingSafeEqual(submitted, entry.digest))
-        if (fullCode || credential) {
-          // A legacy team or owner secret resembling a room is ambiguous.
-          // Neither that code nor a shared-room name prompt may switch roles.
-          if (staffLogin && (!single || name === undefined))
-            return this.startSession(tx, token, previous, null, credential)
-          guestLogin = false
-        }
-      }
-      if (guestLogin) {
-        const room = await roomGuest(tx, code, name)
-        if (room?.needsGuestName) return room
-        if (room) return this.startSession(tx, token, previous, room.id, undefined, room)
+        if (fullCode || credential) return this.startSession(tx, token, previous, null, credential)
       }
       await tx.execute({
         sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
@@ -659,7 +644,7 @@ export class RoomService {
         ? 'Check your sign-in details or contact hospitality.'
         : staffLogin
           ? 'That access code is invalid or expired.'
-          : 'Check your room number and guest details, or contact hospitality.',
+          : 'Check your mobile number and password.',
       401,
     )
     return login
@@ -724,7 +709,7 @@ export class RoomService {
       if (me.guestId && data.action === 'order') return placeOrder(tx, me, data)
       if (me.guestId && data.action === 'request') return writeWedding(tx, me, data)
       if (data.action === 'requestAccess') {
-        requireValue(me.martId, 'Room sign-in required.', 403)
+        requireValue(me.martId, 'Guest sign-in required.', 403)
         return requestAccess(tx, me)
       }
       requireValue(!me.martId, 'Ask hospitality to confirm this device.', 403)
@@ -793,7 +778,7 @@ export class RoomService {
   }
 }
 
-// A room number grants service access only. For personal records the desk
+// Guest sign-in grants service access only. For personal records the desk
 // checks the specific phone in person. Never approve every device in a room.
 async function requestAccess(tx, me) {
   const now = Date.now()
@@ -951,6 +936,7 @@ async function saveGuest(tx, data, team) {
         args: [id, name, room],
       })
       if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
+      if (data.password !== undefined) await setGuestPassword(tx, id, data.password)
       return
     }
     const id = text(data.id, 64)
@@ -975,6 +961,7 @@ async function saveGuest(tx, data, team) {
       await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     }
     if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
+    if (data.password !== undefined) await setGuestPassword(tx, id, data.password)
     return
   }
   const id = text(data.id, 64)

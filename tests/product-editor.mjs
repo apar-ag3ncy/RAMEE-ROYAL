@@ -1,3 +1,4 @@
+import { fillLogin } from './guest-login.mjs'
 // Exercise the admin and guest views against a disposable localhost database.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -43,7 +44,7 @@ async function check(engine, width) {
       return (await response.json()).products
     }
     await admin.goto(base + '#admin')
-    await field('Room number or access code').fill('ROYAL-MART')
+    await fillLogin(admin, 'ROYAL-MART')
     await submit('Sign in')
     await tap('Products')
     await button('Add product').waitFor()

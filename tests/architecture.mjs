@@ -3,14 +3,15 @@
 import { webkit } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { world } from '../src/flight/registration.ts'
+import { terraceHeight, world } from '../src/flight/registration.ts'
 const url = new URL(process.env.PREVIEW_URL ?? 'http://127.0.0.1:5174')
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
 const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
-  amangiri: [469, 975, 0, -26, 60, 61],
+  amangiri: [469, 975, terraceHeight, -26, 60, 61],
+  upperGarden: [460, 1024, terraceHeight, -154, 56, 74],
   hallFront: [763, 714, 4.6, -69.7, 16, 60],
   poolDeck: [599, 1169, 2, -109, 22, 52],
   phone: [534, 997, 7, -99, 45, 28],

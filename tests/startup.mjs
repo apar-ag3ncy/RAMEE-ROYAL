@@ -7,7 +7,11 @@ const { server, requests, url } = await serveBuild(process.argv[2] ?? 'dist', Nu
 const gl = RENDERER === 'webgl'
 const browser = await (gl ? chromium : webkit).launch(
   gl
-    ? { executablePath: CHROMIUM, args: ['--enable-unsafe-swiftshader'] }
+    ? {
+        executablePath: CHROMIUM,
+        // Chromium may still select the hardware WebGPU adapter with SwiftShader enabled.
+        args: ['--enable-unsafe-swiftshader', '--disable-features=WebGPUService'],
+      }
     : { executablePath: WEBKIT },
 )
 try {
@@ -121,7 +125,10 @@ try {
         assert.equal(paths.filter((path) => path === '/flight/' + art + '.webp').length, 1)
       }
       if (timing.backend === 'webgpu') assert.ok(!paths.some((path) => path.includes('/webgl-')))
-      if (gl) assert.ok(!paths.some((path) => path.includes('/webgpu-')))
+      if (gl) {
+        assert.equal(timing.backend, 'webgl')
+        assert.ok(!paths.some((path) => path.includes('/webgpu-')))
+      }
       times.push(timing)
       if (i === 0) {
         const js = requests.filter(([path]) => path.endsWith('.js'))

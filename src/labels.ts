@@ -37,8 +37,11 @@ export function labelCenter(
   const start = clamp(x)
   // Leave space for an adjacent landmark when two wide labels share a row.
   // Both leaders must stay inside their own labels, even while rotating.
+  // Don't push Reception over the parking sign to reserve space for a
+  // label that would be hidden under the map tools on a short phone.
   if (next && Math.abs(next.y - y) < 34 && next.x > x + 44 && next.x < width - 19) {
-    const end = Math.min(width - next.r - 8, next.x + next.r - 10)
+    const limit = tools && next.y < tools.bottom + 52 ? tools.left - 7 : width - 8
+    const end = Math.min(limit - next.r, next.x + next.r - 10)
     const shifted = Math.min(start, end - r - next.r - 8)
     if (shifted >= left && x - shifted <= r - 10 && fits(shifted)) return shifted
   }
@@ -48,7 +51,7 @@ export function labelCenter(
   if (fits(clamp(x - d))) return clamp(x - d)
   // Blair's wider capitals sometimes need a little more room. Keep the
   // actual pin under the label, clear of its rounded corners.
-  const maxShift = r - 10
+  const maxShift = r - Math.min(10, r / 4)
   if (fits(clamp(x + maxShift))) return clamp(x + maxShift)
   if (fits(clamp(x - maxShift))) return clamp(x - maxShift)
   return null

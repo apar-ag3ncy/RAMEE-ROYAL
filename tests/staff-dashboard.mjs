@@ -1,3 +1,4 @@
+import { fillLogin, loginData } from './guest-login.mjs'
 // Exercise the real #admin entry with disposable local demo data.
 // Set PREVIEW=1 after a build or ENGINE=safari to use WebKit.
 import { createServer, preview } from 'vite'
@@ -82,7 +83,7 @@ const role = async (team, width = 320) => {
     await page.waitForURL('**/#stay')
     await page.setViewportSize({ width, height: 720 })
   } else await page.goto(base + '#admin')
-  await fill('Room number or access code', 'ROYAL-' + team.toUpperCase())
+  await fillLogin(page, 'ROYAL-' + team.toUpperCase())
   assert.equal(await page.locator('.rs-login input[type=password]').count(), 1)
   assert.equal(await page.getByRole('button', { name: /Try as/ }).count(), 0)
   const body = await save('Sign in')
@@ -131,7 +132,7 @@ try {
     actor = result.guest.id
     return result
   }
-  const guestData = await request({ action: 'login', code: '204', unified: true })
+  const guestData = await request(loginData('204'))
   assert.equal(guestData.roomOnly, true)
   assert.equal(guestData.guest.name, '')
   const { name, id } = guestData.products.find((p) => p.available)
@@ -195,10 +196,9 @@ try {
   await fill('Room or suite', 'Suite 126')
   await fill('Registered mobile', '+12025550112')
   await page.getByText(/Room Block B · First floor · Rear side/).waitFor()
-  await page.getByLabel('Room on map').selectOption('blockA')
-  await page.getByText(/Building mismatch/).waitFor()
-  await page.getByLabel('Room on map').selectOption('rooms')
-  await page.getByText(/Room Block B · First floor · Rear side/).waitFor()
+  await fill('Set password', 'two words 4')
+  assert.ok(await page.getByRole('button', { name: 'Save guest' }).isDisabled())
+  await fill('Set password', 'blue hills morning 4')
   await fits('guest')
   await page.getByText('Stay details', { exact: true }).tap()
   await fill('Wing', 'West')
@@ -209,6 +209,8 @@ try {
   const newGuest = await save('Save guest')
   assert.equal(newGuest.guests.find((g) => g.name === 'Test User').stay.family, 'Test')
   assert.equal(newGuest.issuedCode, undefined)
+  assert.equal(newGuest.guests.find((g) => g.name === 'Test User').hasPassword, true)
+  assert.ok(!JSON.stringify(newGuest).includes('blue hills morning'))
   await tap(/Test User/)
   assert.equal(await page.locator('.desk-issued').count(), 0)
   await page.getByText('Directory profile', { exact: true }).tap()

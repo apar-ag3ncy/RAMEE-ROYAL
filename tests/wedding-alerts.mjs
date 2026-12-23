@@ -1,3 +1,4 @@
+import { fillLogin } from './guest-login.mjs'
 // Run after npm run build. Keep subscriptions and simulated pushes on localhost.
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -36,14 +37,14 @@ try {
   assert.deepEqual([manifest.name, manifest.short_name], ['MaJaNiLife', 'MaJaNiLife'])
   await first.getByRole('checkbox', { name: 'Location' }).uncheck()
   await first.getByRole('button', { name: 'Allow notifications' }).tap()
-  await first.getByLabel('Room number or access code').waitFor()
+  await first.getByLabel('Mobile number').waitFor()
   await first.evaluate(async () => { await navigator.serviceWorker.ready })
   const worker = context.serviceWorkers()[0]
   const notices = () => worker.evaluate(async () =>
     (await self.registration.getNotifications()).map((item) => [item.tag, item.silent, item.renotify]))
   assert.deepEqual(await notices(), [], 'Accepting permission must be silent')
   await first.reload()
-  await first.getByLabel('Room number or access code').waitFor()
+  await first.getByLabel('Mobile number').waitFor()
   assert.deepEqual(await notices(), [], 'Reload must stay silent')
   assert.equal(writes.length, 0)
   await first.close()
@@ -67,7 +68,7 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true })
   const login = async (code, hash) => {
     await page.goto(server.resolvedUrls.local[0] + hash)
-    await page.getByLabel('Room number or access code').fill(code)
+    await fillLogin(page, code)
     await button('Sign in').tap()
   }
   const queued = []
@@ -98,12 +99,12 @@ try {
   assert.deepEqual(queued, [])
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await button('Sign out').tap()
-  await page.getByLabel('Room number or access code').waitFor()
+  await page.getByLabel('Mobile number').waitFor()
   await login('ROYAL-PLANNER', '#admin')
   await page.getByText('Wedding schedule', { exact: true }).waitFor()
   assert.equal(await page.getByText('Private sound check').count(), 0)
   await button('Sign out').tap()
-  await page.getByLabel('Room number or access code').waitFor()
+  await page.getByLabel('Mobile number').waitFor()
   await login('ROYAL-DESK', '#admin')
   await page.locator('.desk-tabs').getByRole('button', { name: 'Events' }).tap()
   await page.getByText('Private sound check').tap()

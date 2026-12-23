@@ -153,10 +153,22 @@ export const ResortMap = forwardRef<MapControls, MapProps>(function ResortMap(pr
             onClick={() => props.select(p)}
           >
             {room ? (
-              <span className="pin-label">
-                <RoomKey size={17} aria-hidden />
-                {room.title}
-              </span>
+              <>
+                <svg className="room-drop" width="30" height="38" viewBox="0 0 30 38" aria-hidden>
+                  <path
+                    d="M15 36.5C12 32 1.3 23.9 1.3 14.8a13.7 13.7 0 1 1 27.4 0c0 9.1-10.7 17.2-13.7 21.7Z"
+                    fill="#df243b"
+                    stroke="#fff"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="15" cy="15" r="5.4" fill="#fff" />
+                </svg>
+                <span className="pin-label">
+                  <RoomKey size={17} aria-hidden />
+                  {room.title}
+                </span>
+              </>
             ) : (
               <MapLabel place={p} />
             )}

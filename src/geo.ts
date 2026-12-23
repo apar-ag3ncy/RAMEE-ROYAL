@@ -1,3 +1,5 @@
+import { parkingPoints } from './parking.ts'
+
 // North-up working grid at zoom 19. NW pixel (369408*256, 225331*256).
 // GPS fixes, model geometry and outdoor paths use this grid directly.
 export type Point = [number, number]
@@ -12,7 +14,8 @@ export function grid(lat: number, lon: number): Point {
 export const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
 export const landmarks = {
   gate: [556, 235],
-  parking: [623, 361],
+  parking: [536, 351],
+  ...parkingPoints,
   lobby: [741, 529],
   checkin: [701, 450],
   kids: [652, 544],
@@ -83,9 +86,25 @@ export function inside([x, y]: Point) {
 // Approximate outdoor paths traced between visible entrances. No indoor routing.
 export const nodes: Record<string, Point> = {
   gate: [556, 235],
-  drive: [615, 275],
-  turn: [705, 316],
+  drive: [585, 246],
+  approach: [611, 237],
+  driveBend: [643, 251],
+  turn: [672, 278],
+  parkingBend: [696, 313],
+  parkingTurn: [712, 341],
   parking: [716, 386],
+  parkingOne: landmarks.parkingOne,
+  parkingTwo: landmarks.parkingTwo,
+  parkingThree: landmarks.parkingThree,
+  // The bus and car bays are outside the wall. Walk around the gate,
+  // along the back of the stalls, away from highway traffic.
+  gateReturn: [529, 246],
+  shoulder: [528, 287],
+  gateCars: [515, 316],
+  frontage: [511, 324],
+  coachTurn: [525, 344],
+  busParking: [512, 373],
+  golfCarts: [610, 515],
   arrival: [717, 421],
   reception: landmarks.checkin,
   forecourt: [669, 470],
@@ -128,10 +147,14 @@ export const nodes: Record<string, Point> = {
   cottageSouth: [549, 1086],
   deck: [481, 1131],
   car: [413, 1142],
+  cottageFork: [377, 1141],
   path: [379, 1155],
   lowerLanding: [388, 1181],
-  // Amangiri Bagh is behind the cottages. The rear lane wraps around
-  // their western end, beyond the steps down from the cottage terrace.
+  // Keep the upper walk inside the railing around the western cottage.
+  // From the pool there is also a lane up from the lower landing.
+  cottageWest: [349, 1128],
+  cottageTip: [324, 1108],
+  cottageRear: [320, 1091],
   laneFoot: [376, 1186],
   laneStart: [365, 1158],
   laneBend: [325, 1138],
@@ -172,10 +195,16 @@ export const nodes: Record<string, Point> = {
   steps: [670, 966],
 }
 const walks = [
-  'gate drive turn parking arrival reception forecourt west kids terrace lawnEntry',
+  'gate drive approach driveBend turn parkingBend parkingTurn parking arrival reception forecourt west kids terrace lawnEntry',
+  'drive parkingThree',
+  'turn parkingTwo',
+  'parkingBend parkingOne',
+  'gate gateReturn shoulder gateCars frontage coachTurn busParking',
+  'west golfCarts',
   'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
   'lawn palmTurn palm palmWalk westTurn westBend westWalk northWest terraceTurn lawnEntry',
-  'lawn stairFoot cottageEntry cottageBend cottageTurn cottage cottageSouth deck car path lowerLanding',
+  'lawn stairFoot cottageEntry cottageBend cottageTurn cottage cottageSouth deck car cottageFork path lowerLanding',
+  'cottageFork cottageWest cottageTip cottageRear laneRear',
   'lowerLanding laneFoot laneStart laneBend laneWest laneTurn laneRear laneEast gardenWest',
   'lowerLanding necklace westPool playArea southBend southTurn southWalk seating outerWalk end',
   'playArea sandPit',

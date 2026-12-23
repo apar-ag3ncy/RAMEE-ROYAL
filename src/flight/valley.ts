@@ -431,7 +431,9 @@ function ridgeMist(scene: T.Scene, night: boolean) {
   const o = new T.Object3D()
   let last = -1
   return (elapsed: number, distance: number) => {
-    material.opacity = (night ? 0.17 : 0.34) * smooth((distance - 125) / 137)
+    // The most distant views fit whole routes. Don't cover the endpoints.
+    const mist = smooth((distance - 125) / 137) * (1 - smooth((distance - 340) / 200))
+    material.opacity = (night ? 0.17 : 0.34) * mist
     banks.visible = material.opacity > 0.008
     if (!banks.visible || last === elapsed) return
     last = elapsed
