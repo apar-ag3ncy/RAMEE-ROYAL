@@ -8,7 +8,7 @@ import { normalizeName } from '../src/service/guestImport.mjs'
 import { guestLogin } from './guest-passwords.mjs'
 import { importGuests } from './guest-signups.mjs'
 import { decodePhoto, validPhotoId } from './product-photos.mjs'
-import { canTestPush, phoneAlerts } from './push.mjs'
+import { canTestPush, phoneAlerts, targetOrderPhones } from './push.mjs'
 import {
   assertAccess,
   canDeliver,
@@ -641,8 +641,10 @@ export class RoomService {
   async manageAlerts(token, data, expectedActor, enqueue) {
     requireValue(token, 'Please sign in again.', 401)
     // Keep the queue idempotency key and target time stable on a storage retry.
-    const check = data?.action === 'testSound' &&
-      { id: 'developer-sound-' + randomUUID(), scheduledFor: Date.now() + 15_000, enqueue }
+    const check = (data?.action === 'testSound' || data?.action === 'testOrder') && {
+      id: (data.action === 'testOrder' ? 'order-test-' : 'developer-sound-') + randomUUID(),
+      scheduledFor: Date.now() + 15_000, enqueue,
+    }
     const result = await this.transaction(async (tx) => {
       const me = this.validSession(await row(tx, sessionQuery, ...this.sessionKeys(token), Date.now()))
       requireValue(me, 'Please sign in again.', 401)
@@ -760,6 +762,16 @@ export class RoomService {
       }
       throw error
     })
+    // Only the successful insert returns notifyOrders. Neither a retried
+    // Blob write nor a guest replaying a receipt can ring the desk twice.
+    if (result?.notifyOrders) {
+      try {
+        await enqueue('order-' + result.orderId, Date.now())
+      } catch {
+        console.warn('MJ Mart order saved but phone alert unavailable')
+      }
+      return { orderId: result.orderId }
+    }
     if (validPhotoId(retired)) {
       try {
         await productPhotos.remove(retired)
@@ -1088,6 +1100,7 @@ async function placeOrder(tx, me, data) {
       args: [orderId, scheduledFor ?? null, Number(priority)],
     })
   }
+  if (await targetOrderPhones(tx, orderId, now)) return { orderId, notifyOrders: true }
   return { orderId }
 }
 

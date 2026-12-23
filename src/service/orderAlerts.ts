@@ -39,6 +39,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
   const orders = data?.role === 'admin' && (desk === 'owner' || desk === 'mart') ? data.orders : undefined
   const previous = useRef<Set<string> | undefined>(undefined)
   const audio = useRef<AudioContext | undefined>(undefined)
+  const [phoneEnabled, setPhoneEnabled] = useState(false)
   const [sound, setSound] = useState(preference)
   const [notice, setNotice] = useState<{ order: Order; count: number }>()
 
@@ -79,6 +80,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
       return
     }
     release()
+    setPhoneEnabled(false)
     setNotice(undefined)
     setSound(preference())
   }, [allowed, desk, prepare, release])
@@ -103,8 +105,9 @@ export function useOrderAlerts(data: Snapshot | undefined) {
     const fresh = orders.filter(o => o.status === 'Placed' && !seen.has(o.id))
     if (!fresh.length) return
     setNotice({ order: fresh[0], count: fresh.length })
-    if (audio.current?.state === 'running' && !document.hidden) ring(audio.current)
-  }, [orders])
+    // The OS already plays the notification sound on subscribed phones.
+    if (!phoneEnabled && audio.current?.state === 'running' && !document.hidden) ring(audio.current)
+  }, [orders, phoneEnabled])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(undefined), 10000)
@@ -120,5 +123,5 @@ export function useOrderAlerts(data: Snapshot | undefined) {
     } else prepare(true)
   }
 
-  return { sound, prepare, release, toggle, notice, dismiss: () => setNotice(undefined) }
+  return { phoneEnabled, setPhoneEnabled, sound, prepare, release, toggle, notice, dismiss: () => setNotice(undefined) }
 }

@@ -181,6 +181,22 @@ export function useService() {
       writing.current = false
     }
   }, [sync, actor])
+  useEffect(() => {
+    if (actor !== 'admin' || !navigator.serviceWorker) return
+    const receive = ({ data }: MessageEvent) => {
+      if (data?.type === 'open-orders') {
+        // Use the same route as a cold start. This also switches back to
+        // Orders when a staff member is working in another part of the app.
+        location.hash = '#admin?order=' + encodeURIComponent(data.orderId ?? 'test')
+        void sync()
+      } else if (data?.type === 'order-received' && !document.hidden) {
+        void sync()
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', receive)
+    return () => navigator.serviceWorker.removeEventListener('message', receive)
+  }, [actor, sync])
+
   return { data, busy, error, offline, sync, orderAlerts, dismiss: () => setError('') }
 }
 

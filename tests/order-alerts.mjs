@@ -26,16 +26,19 @@ try {
   const account = await post(loginData('204'))
   headers['X-Service-Actor'] = account.guest.id
   const products = account.products.filter(p => p.available && p.photo !== 'none')
+  const ids = new Map()
   const order = async (key, batch) => {
     const items = batch.map(({ id, name }, i) => ({ id, name, quantity: i ? 1 : 2, price: 0 }))
     const receipt = await post({ action: 'order', room: '204', destination: 'room', key, items, note: '' })
+    ids.set(key, receipt.orderId)
     return 'Order #' + receipt.orderId.slice(0, 6).toUpperCase()
   }
 
   const backlog = await order('before-desk-signin', products.slice(0, 3))
-  const page = await browser.newPage({
+  const staff = await browser.newContext({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Kolkata',
   })
+  const page = await staff.newPage()
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.setDefaultTimeout(15000)
@@ -125,8 +128,22 @@ try {
   await sound.tap()
   await page.waitForFunction(() => window.tones.length === 2)
   assert.equal(await sound.getAttribute('aria-pressed'), 'true')
+  // An order push can launch the app or focus a desk showing another tool.
+  // Exercise the actual routing and receipt selection using the worker's messages.
+  const orderId = ids.get('after-desk-signin')
+  await button('Products').tap()
+  await page.evaluate(orderId => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+    data: { type: 'open-orders', orderId },
+  })), orderId)
+  await card(incoming).locator('.desk-summary[aria-expanded=true]').waitFor()
+  assert.equal(new URL(page.url()).hash, '#admin')
+  const cold = await staff.newPage()
+  await cold.goto(base + '#admin?order=' + ids.get('incoming-while-muted'))
+  await cold.getByRole('article', { name: quiet, exact: true }).locator('.desk-summary[aria-expanded=true]').waitFor()
+  assert.equal(new URL(cold.url()).hash, '#admin')
+  await cold.close()
   assert.deepEqual(errors, [])
-  console.log(engine.name(), 'mobile order photos, new order chime, mute, status change and reload passed')
+  console.log(engine.name(), 'mobile order photos, new order chime, mute, reload, notification tap and cold start passed')
 } finally {
   await browser?.close()
   await server.close()

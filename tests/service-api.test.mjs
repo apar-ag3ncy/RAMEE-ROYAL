@@ -1646,8 +1646,10 @@ function testSubscription() {
 async function alertFixture(t, options = {}) {
   const queue = []
   const enqueue = async (id, at, hop = 0) => queue.push({ id, at, hop })
-  const f = await assignedRoom(t, { ...options, enqueue })
-  const store = new RoomService(f.db, f.adminSecret)
+  const f = await assignedRoom(t, { enqueue, ...options })
+  const store = new RoomService(
+    f.db, f.adminSecret, options.demo, options.teamSecrets, options.adminPin, options.staffCodes,
+  )
   const alertsFor = (client, actor) => async (data, status = 200) => {
     const result = await request(f.handler, data, {
       cookie: client.cookie, 'x-service-actor': actor,
@@ -1665,6 +1667,212 @@ async function alertFixture(t, options = {}) {
   }
   return { ...f, addPhone, alertsFor, ownerAlerts: alertsFor(f.staff, 'admin'), store, enqueue, queue }
 }
+
+function martOrder() {
+  return {
+    action: 'order', key: randomUUID(), room: 'Suite 42', note: 'Knock once',
+    items: [{ id: 'kurkure', name: 'Kurkure', quantity: 1, price: 0 }],
+  }
+}
+
+async function optIntoOrders(alerts, subscription = testSubscription()) {
+  const config = await alerts({ action: 'orderConfig' })
+  assert.equal(config.enabled, true)
+  assert.equal(Buffer.from(config.publicKey, 'base64url').length, 65)
+  assert.equal(config.privateKey, undefined)
+  assert.deepEqual(await alerts({ action: 'subscribeOrders', subscription }), { subscribed: true })
+  const status = () => alerts({ action: 'orderStatus', endpoint: subscription.endpoint })
+  assert.deepEqual(await status(), { subscribed: true })
+  return { subscription, endpoint: subscription.endpoint, status }
+}
+
+test('order alerts require order permissions and stay separate from guest announcements', async (t) => {
+  const planner = randomUUID()
+  const { staff, client, alertsFor, addPhone, ownerAlerts, queue } = await alertFixture(t, { teamSecrets: { planner } })
+  const guest = await addPhone()
+  const { endpoint } = guest.subscription
+  const account = client()
+  await account.staffLogin(planner)
+  for (const alerts of [guest.alerts, alertsFor(account, 'admin')]) {
+    for (const action of ['orderConfig', 'orderStatus', 'subscribeOrders', 'unsubscribeOrders', 'testOrder'])
+      await alerts({ action, endpoint, subscription: guest.subscription }, 403)
+  }
+  await guest.alerts()
+  await guest.subscribe()
+  await ownerAlerts({ action: 'orderConfig' })
+  await ownerAlerts({ action: 'subscribeOrders', subscription: guest.subscription }, 409)
+  await ownerAlerts({ action: 'subscribeOrders', subscription: { ...guest.subscription, endpoint: 'https://example.org/test' } }, 400)
+  const device = await optIntoOrders(ownerAlerts)
+  await ownerAlerts({ action: 'testOrder', endpoint }, 409)
+  const snapshot = await staff.send()
+  assert.equal(snapshot.pushSubscribers, 1)
+  assert.ok(!JSON.stringify(snapshot).includes(device.endpoint))
+  assert.deepEqual(queue, [])
+})
+
+test('one immediate high-priority push per signed-in order phone, even on checkout and queue retries', async (t) => {
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const mart = randomUUID(), adminPin = 'test-pin'
+  const { staff, client, alertsFor, addPhone, ownerAlerts, store, queue, enqueue } = await alertFixture(
+    t, { teamSecrets: { mart }, adminPin },
+  )
+  const guest = await addPhone()
+  await guest.alerts()
+  await guest.subscribe()
+  const backlog = martOrder()
+  await guest.phone.send(backlog)
+  const owner = await optIntoOrders(ownerAlerts)
+  await ownerAlerts({ action: 'subscribeOrders', subscription: owner.subscription })
+  const endpoints = [owner.endpoint]
+  for (const code of [mart, adminPin]) {
+    const admin = client()
+    await admin.staffLogin(code)
+    const alerts = alertsFor(admin, 'admin')
+    await alerts({ action: 'testOrder', endpoint: owner.endpoint }, 409)
+    endpoints.push((await optIntoOrders(alerts)).endpoint)
+  }
+  await guest.phone.send(backlog)
+  await guest.phone.send({ ...martOrder(), room: '99' }, 409)
+  assert.deepEqual(queue, [])
+
+  // A scheduled delivery should ring when the guest places the order.
+  const order = { ...martOrder(), scheduledFor: now + 3_600_000 }
+  const { orderId } = await guest.phone.send(order)
+  assert.equal((await guest.phone.send(order)).orderId, orderId)
+  assert.deepEqual(queue, [{ id: 'order-' + orderId, at: now, hop: 0 }])
+  assert.equal(queueOptions(queue[0].id, 0, now).delaySeconds, 0)
+  // Opting in after checkout should never replay an earlier receipt.
+  const later = client()
+  await later.staffLogin()
+  await optIntoOrders(alertsFor(later, 'admin'))
+  const sent = []
+  const send = async ({ endpoint }, payload, { TTL, urgency }) =>
+    sent.push({ endpoint, payload: JSON.parse(payload), TTL, urgency })
+  await deliverPush(store, queue[0], enqueue, send)
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.deepEqual(sent.map(s => s.endpoint).sort(), endpoints.sort())
+  for (const { payload, TTL, urgency } of sent) {
+    assert.deepEqual(payload, { id: orderId, order: true })
+    assert.ok(TTL > 0 && TTL <= 300)
+    assert.equal(urgency, 'high')
+  }
+  assert.deepEqual((await staff.send()).announcements, [])
+  assert.deepEqual((await guest.phone.send()).announcements, [])
+  assert.equal(queue.length, 1)
+})
+
+test('order phone tests are private to one subscribed device and ring only once after 15 seconds', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { ownerAlerts, client, alertsFor, store, queue, enqueue, staff } = await alertFixture(t)
+  const { endpoint } = await optIntoOrders(ownerAlerts)
+  const other = client()
+  await other.staffLogin()
+  await optIntoOrders(alertsFor(other, 'admin'))
+  const scheduledFor = now + 15_000
+  assert.deepEqual(await ownerAlerts({ action: 'testOrder', endpoint }), { scheduledFor })
+  assert.equal(queue.length, 1)
+  assert.match(queue[0].id, /^order-test-[\da-f-]{36}$/)
+  assert.equal(queueOptions(queue[0].id, 0, scheduledFor).delaySeconds, 15)
+  assert.equal(queue[0].at, scheduledFor)
+  const sent = []
+  const send = async ({ endpoint }, payload, { TTL }) => sent.push({ endpoint, payload: JSON.parse(payload), TTL })
+  now = scheduledFor
+  await deliverPush(store, queue[0], enqueue, send)
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.deepEqual(sent, [{ endpoint, payload: { orderTest: true }, TTL: 30 }])
+  assert.deepEqual((await staff.send()).announcements, [])
+})
+
+test('queued orders skip opted-out, signed-out, expired and revoked staff devices', async (t) => {
+  const mart = randomUUID()
+  const { client, staff, addPhone, alertsFor, ownerAlerts, db, adminSecret, queue, enqueue } = await alertFixture(
+    t, { teamSecrets: { mart } },
+  )
+  const { endpoint, status } = await optIntoOrders(ownerAlerts)
+  const second = client(), expired = client(), revoked = client()
+  await second.staffLogin()
+  await expired.staffLogin()
+  await revoked.staffLogin(mart)
+  for (const account of [second, expired, revoked]) await optIntoOrders(alertsFor(account, 'admin'))
+  const { phone } = await addPhone()
+  await phone.send(martOrder())
+  assert.equal(queue.length, 1)
+  await ownerAlerts({ action: 'unsubscribeOrders', endpoint })
+  assert.deepEqual(await status(), { subscribed: false })
+  await second.send({ action: 'logout' })
+  const store = new RoomService(db, adminSecret) // The mart credential has since been removed.
+  await db.execute({
+    sql: 'UPDATE sessions SET expires=0 WHERE tokenHash=?',
+    args: [store.sessionHash(expired.cookie.split('=')[1])],
+  })
+  const sent = []
+  await deliverPush(store, queue[0], enqueue, async s => sent.push(s.endpoint))
+  assert.deepEqual(sent, [])
+  assert.equal((await staff.send()).orders.length, 1)
+})
+
+test('cancelled, already packing and old orders never ring on a delayed queue delivery', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { ownerAlerts, store, addPhone, staff, queue, enqueue } = await alertFixture(t)
+  await optIntoOrders(ownerAlerts)
+  const { phone } = await addPhone()
+  const sent = []
+  for (const status of ['Cancelled', 'Preparing', null]) {
+    const { orderId: id } = await phone.send(martOrder())
+    if (status) await (status === 'Cancelled' ? phone : staff).send({ action: 'status', id, status })
+    else now += 301_000
+    assert.equal(queue.length, 1)
+    await deliverPush(store, queue.shift(), enqueue, async s => sent.push(s.endpoint))
+  }
+  assert.deepEqual(sent, [])
+  assert.deepEqual(queue, [])
+})
+
+test('order notifications retire gone endpoints and retry only transient delivery failures', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const { ownerAlerts, client, alertsFor, store, addPhone, queue, enqueue } = await alertFixture(t)
+  const gone = await optIntoOrders(ownerAlerts)
+  const other = client()
+  await other.staffLogin()
+  const retry = await optIntoOrders(alertsFor(other, 'admin'))
+  await (await addPhone()).phone.send(martOrder())
+  const sent = []
+  const send = async ({ endpoint }) => {
+    sent.push(endpoint)
+    if (endpoint === gone.endpoint) throw { statusCode: 410 }
+    if (sent.length <= 2) throw { statusCode: 503 }
+  }
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.deepEqual(await gone.status(), { subscribed: false })
+  assert.ok(queue[1].at > now)
+  now = queue[1].at + 1
+  await deliverPush(store, queue[1], enqueue, send)
+  await deliverPush(store, queue[0], enqueue, send)
+  assert.equal(sent.length, 3)
+  assert.equal(sent[2], retry.endpoint)
+  assert.deepEqual(await retry.status(), { subscribed: true })
+})
+
+test('a notification queue outage does not undo or duplicate an accepted order', async (t) => {
+  const attempted = []
+  const { ownerAlerts, addPhone, staff } = await alertFixture(t, {
+    enqueue: async id => {
+      attempted.push(id)
+      throw Error('Queue unavailable')
+    },
+  })
+  await optIntoOrders(ownerAlerts)
+  const { phone } = await addPhone()
+  const order = martOrder()
+  const { orderId } = await phone.send(order)
+  assert.equal((await phone.send(order)).orderId, orderId)
+  assert.deepEqual(attempted, ['order-' + orderId])
+  assert.deepEqual((await staff.send()).orders.map(o => o.id), [orderId])
+})
 
 test('Web Push binds a browser to its guest, keeps secrets private and respects opt-out and sign-out', async (t) => {
   const { handler, staff, addPhone } = await alertFixture(t)

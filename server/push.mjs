@@ -2,7 +2,7 @@ import { ECDH, randomUUID } from 'node:crypto'
 import { ServiceError, requireValue, row, text } from './validation.mjs'
 
 // The private signing key and subscriptions live only in the encrypted event
-// database. The phone can keep receiving alerts after its login expires.
+// database. Only guest announcements can outlive the login that opted in.
 export const pushSchema = [
   `CREATE TABLE IF NOT EXISTS pushKeys (
     id INTEGER PRIMARY KEY CHECK(id=1), publicKey TEXT NOT NULL, privateKey TEXT NOT NULL
@@ -10,6 +10,16 @@ export const pushSchema = [
   `CREATE TABLE IF NOT EXISTS pushSubscriptions (
     id TEXT PRIMARY KEY, deviceId TEXT NOT NULL UNIQUE, guestId TEXT NOT NULL REFERENCES guests(id),
     endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
+  )`,
+  // A staff endpoint belongs to a live login, never to the guest mailing list.
+  `CREATE TABLE IF NOT EXISTS orderPhones (
+    id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE REFERENCES sessions(tokenHash) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS orderAlerts (
+    jobId TEXT NOT NULL, phoneId TEXT NOT NULL REFERENCES orderPhones(id) ON DELETE CASCADE,
+    attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, expires INTEGER NOT NULL,
+    PRIMARY KEY(jobId,phoneId)
   )`,
   // Keep temporary developer targets out of the wedding subscriber list.
   `CREATE TABLE IF NOT EXISTS developerPushChecks (
@@ -60,22 +70,79 @@ export function canTestPush(me) {
   return me.team === 'owner' && me.verifier === null && me.guestId === null
 }
 
+async function publicKey(tx) {
+  const stored = await row(tx, 'SELECT publicKey FROM pushKeys WHERE id=1')
+  if (stored) return stored.publicKey
+  const { generateVAPIDKeys } = await import('web-push')
+  const keys = generateVAPIDKeys()
+  await tx.execute({
+    sql: 'INSERT INTO pushKeys(id,publicKey,privateKey) VALUES(1,?,?)',
+    args: [keys.publicKey, keys.privateKey],
+  })
+  return keys.publicKey
+}
+
+async function orderPhone(tx, me, data, check) {
+  requireValue(!me.guestId && (me.team === 'owner' || me.team === 'mart'), 'Order access required.', 403)
+  if (data.action === 'orderConfig') return { enabled: true, publicKey: await publicKey(tx) }
+  if (data.action === 'subscribeOrders') {
+    validateSubscription(data.subscription)
+    const { endpoint, keys } = data.subscription
+    requireValue(await row(tx, 'SELECT 1 FROM pushKeys'), 'Refresh to set up alerts.', 409)
+    requireValue(!await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE endpoint=?', endpoint),
+      'Guest devices cannot receive staff alerts.', 409)
+    const prior = await row(tx, 'SELECT * FROM orderPhones WHERE tokenHash=?', me.tokenHash)
+    if (prior?.endpoint !== endpoint || prior.p256dh !== keys.p256dh || prior.auth !== keys.auth) {
+      await tx.batch([
+        { sql: 'DELETE FROM orderPhones WHERE tokenHash=? OR endpoint=?', args: [me.tokenHash, endpoint] },
+        {
+          sql: 'INSERT INTO orderPhones(id,tokenHash,endpoint,p256dh,auth) VALUES (?,?,?,?,?)',
+          args: [randomUUID(), me.tokenHash, endpoint, keys.p256dh, keys.auth],
+        },
+      ])
+    }
+    return { subscribed: true }
+  }
+  const endpoint = text(data.endpoint, 2048)
+  const phone = await row(tx, 'SELECT id FROM orderPhones WHERE tokenHash=? AND endpoint=?', me.tokenHash, endpoint)
+  if (data.action === 'orderStatus') return { subscribed: !!phone }
+  if (data.action === 'unsubscribeOrders') {
+    if (phone) await tx.execute({ sql: 'DELETE FROM orderPhones WHERE id=?', args: [phone.id] })
+    return { subscribed: false }
+  }
+  requireValue(phone, 'Enable order alerts on this phone first.', 409)
+  const { id, scheduledFor, enqueue } = check
+  const prior = await row(tx, `SELECT due FROM orderAlerts WHERE phoneId=?
+    AND jobId LIKE 'order-test-%' AND due>?`, phone.id, Date.now())
+  if (prior) return { scheduledFor: prior.due }
+  await tx.execute({
+    sql: 'INSERT INTO orderAlerts(jobId,phoneId,due,expires) VALUES (?,?,?,?)',
+    args: [id, phone.id, scheduledFor, scheduledFor + 30_000],
+  })
+  await queueNotification(enqueue, id, scheduledFor)
+  return { scheduledFor }
+}
+
+// Capture recipients with the receipt. A new login must not inherit old alerts.
+export async function targetOrderPhones(tx, orderId, now) {
+  const result = await tx.execute({
+    sql: `INSERT INTO orderAlerts(jobId,phoneId,due,expires)
+      SELECT ?,p.id,?,? FROM orderPhones p JOIN sessions s ON p.tokenHash=s.tokenHash
+      WHERE s.guestId IS NULL AND s.expires>?`,
+    args: ['order-' + orderId, now, now + 300_000, now],
+  })
+  return result.rowsAffected > 0
+}
+
 export async function phoneAlerts(tx, me, data, check) {
+  if (['orderConfig', 'subscribeOrders', 'orderStatus', 'unsubscribeOrders', 'testOrder'].includes(data?.action))
+    return orderPhone(tx, me, data, check)
   const developer = canTestPush(me)
   const guest = me.guestId && me.deviceId
   requireValue(developer || guest, 'Phone alerts unavailable for this account.', 403)
   if (!data) {
-    let keys = await row(tx, 'SELECT publicKey FROM pushKeys WHERE id=1')
-    if (!keys) {
-      const { generateVAPIDKeys } = await import('web-push')
-      keys = generateVAPIDKeys()
-      await tx.execute({
-        sql: 'INSERT INTO pushKeys(id,publicKey,privateKey) VALUES(1,?,?)',
-        args: [keys.publicKey, keys.privateKey],
-      })
-    }
     const subscribed = guest && await row(tx, 'SELECT 1 FROM pushSubscriptions WHERE deviceId=?', me.deviceId)
-    return { enabled: true, publicKey: keys.publicKey, subscribed: !!subscribed }
+    return { enabled: true, publicKey: await publicKey(tx), subscribed: !!subscribed }
   }
   if (data.action === 'testSound') {
     requireValue(developer, 'Private owner access required.', 403)
@@ -116,6 +183,8 @@ export async function phoneAlerts(tx, me, data, check) {
     validateSubscription(data.subscription)
     const { endpoint, keys } = data.subscription
     requireValue(await row(tx, 'SELECT 1 FROM pushKeys'), 'Refresh to set up alerts.', 409)
+    requireValue(!await row(tx, 'SELECT 1 FROM orderPhones WHERE endpoint=?', endpoint),
+      'Sign out of staff alerts on this device first.', 409)
     const current = await row(tx, 'SELECT * FROM pushSubscriptions WHERE deviceId=?', me.deviceId)
     if (current?.endpoint === endpoint && current.auth === keys.auth && current.p256dh === keys.p256dh)
       return { subscribed: true }

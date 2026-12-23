@@ -938,6 +938,44 @@ dialog.rs:has(.desk) {
   background: #e8f1ff;
   color: var(--blue);
 }
+.desk-phone-alerts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+}
+.desk-phone-alerts > div {
+  flex: 1;
+}
+.desk-phone-alerts > div > strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 650;
+  color: var(--blue);
+}
+.desk-phone-alerts small {
+  display: block;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.desk-phone-alerts button {
+  flex: none;
+  padding-inline: 12px;
+}
+@container (min-width: 670px) {
+  .desk-phone-alerts > div {
+    display: flex;
+    align-items: baseline;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+  }
+}
+@container (max-width: 359px) {
+  .desk-phone-alerts button {
+    padding-inline: 8px;
+  }
+}
 .desk-arrival {
   padding: 6px var(--inset);
   background: white;

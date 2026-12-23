@@ -27,8 +27,9 @@ export function support() {
 }
 
 type Command =
-  | { action: 'subscribe' | 'testSound'; subscription: PushSubscriptionJSON }
-  | { action: 'status' | 'unsubscribe'; endpoint: string }
+  | { action: 'orderConfig' }
+  | { action: 'subscribe' | 'testSound' | 'subscribeOrders'; subscription: PushSubscriptionJSON }
+  | { action: 'status' | 'unsubscribe' | 'orderStatus' | 'testOrder' | 'unsubscribeOrders'; endpoint: string }
 
 export async function request(actor: string, command?: Command) {
   const response = await fetch('/api/push', {
@@ -39,7 +40,7 @@ export async function request(actor: string, command?: Command) {
     credentials: 'same-origin',
     signal: AbortSignal.timeout(15000),
   })
-  if (!response.ok) throw Error()
+  if (!response.ok) throw Error('Notification request failed', { cause: response.status })
   return response.json()
 }
 
@@ -64,13 +65,20 @@ export async function allowNotifications() {
 }
 
 export function settings(actor: string): Promise<Settings | null> {
-  return withTimeout(loadSettings(actor), 20000)
+  return withTimeout(loadSettings(actor, false), 20000)
 }
 
-async function loadSettings(actor: string): Promise<Settings | null> {
+export function orderSettings(): Promise<Settings | null> {
+  return withTimeout(loadSettings('admin', true), 20000)
+}
+
+async function loadSettings(actor: string, orders: boolean): Promise<Settings | null> {
   // Register again if the guide was opened offline. Wait for activation before
   // showing the button so permission can be requested directly from the tap.
-  const [config] = await Promise.all([request(actor), navigator.serviceWorker.register('/sw.js')])
+  const [config] = await Promise.all([
+    request(actor, orders ? { action: 'orderConfig' } : undefined),
+    navigator.serviceWorker.register('/sw.js'),
+  ])
   if (!config.enabled || !config.publicKey) return null
   const key = config.publicKey.replace(/-/g, '+').replace(/_/g, '/')
   const applicationServerKey = Uint8Array.from(atob(key), (char) => char.charCodeAt(0))
@@ -78,11 +86,13 @@ async function loadSettings(actor: string): Promise<Settings | null> {
   const subscription = await registration.pushManager.getSubscription()
   const current = { applicationServerKey, registration, subscription, active: false }
   // The private owner can check this device without joining the guest list.
-  if (actor === 'admin') return current
+  if (actor === 'admin' && !orders) return current
   // A device can stay subscribed beyond the guest's sign-in. Check the
   // endpoint as well as this session before showing the on/off state.
   if (subscription && Notification.permission === 'granted' && sameKey(current)) {
-    const saved = await request(actor, { action: 'status', endpoint: subscription.endpoint })
+    const saved = await request(actor, {
+      action: orders ? 'orderStatus' : 'status', endpoint: subscription.endpoint,
+    })
     current.active = saved.subscribed === true
   }
   return current

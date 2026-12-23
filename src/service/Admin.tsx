@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react'
 import { Bag, BellRinging, CalendarDays, Car, CaretRight, ServiceBell, UsersThree, line } from '../icons'
 import { GuestExcel } from './GuestExcel'
+import { OrderPhoneAlerts } from './OrderPhoneAlerts'
 import { guestIdentity as identity } from './guestImport.mjs'
 import { prepareProductPhoto } from './productPhoto'
 import { guestMobile } from './guestPassword.mjs'
@@ -32,6 +33,7 @@ import { Requests, Transfers, requestActive, teamLabels } from './DeskDispatch'
 import Planner from './DeskPlanner'
 import type { Team } from './weddingModel'
 import type { OrderAlerts } from './orderAlerts'
+import { orderFromHash } from '../guide'
 import './admin.css'
 
 const tools = { Orders, Products, Guests, Requests, Transfers, Events: Planner }
@@ -59,10 +61,25 @@ type Desk = Props & { alerts: OrderAlerts; target?: string }
 
 export default function Admin(props: Desk) {
   const { notice, dismiss } = props.alerts
-  const [jump, setJump] = useState<string>()
+  const [jump, setJump] = useState<{ target?: string; sequence: number }>()
   const team = props.data.team ?? 'owner'
   const tabs = permissions[team]
   const [selected, setTab] = useState<Tab>(tabs[0])
+  function openOrder(target?: string) {
+    setJump(last => ({ target, sequence: (last?.sequence ?? 0) + 1 }))
+    setTab('Orders')
+  }
+  useEffect(() => {
+    function handleLink() {
+      const id = orderFromHash(location.hash)
+      if (!id) return
+      history.replaceState(history.state, '', '#admin')
+      if (tabs.includes('Orders')) openOrder(id === 'test' ? undefined : id)
+    }
+    handleLink()
+    window.addEventListener('hashchange', handleLink)
+    return () => window.removeEventListener('hashchange', handleLink)
+  }, [tabs])
   const tab = tabs.includes(selected) ? selected : tabs[0]
   const Tool = tools[tab]
   const pane = useRef<HTMLElement>(null)
@@ -113,8 +130,7 @@ export default function Admin(props: Desk) {
         {notice && tabs.includes('Orders') && (
           <div className="desk-arrival" role="status">
             <button disabled={props.busy} onClick={() => {
-              setJump(notice.order.id)
-              setTab('Orders')
+              openOrder(notice.order.id)
               dismiss()
             }}>
               <BellRinging weight="fill" size={20} aria-hidden />
@@ -124,7 +140,7 @@ export default function Admin(props: Desk) {
           </div>
         )}
         <section key={team + tab} className="desk-scroll" aria-label={tab} ref={pane}>
-          <Tool key={jump} {...props} target={jump} />
+          <Tool key={jump?.sequence} {...props} target={jump?.target} />
         </section>
       </div>
     </div>
@@ -307,15 +323,18 @@ function Ticket({
 const Muted = line('M4 4l16 16M10 5a5 5 0 0 1 7 4v2l1 3M6 8l-.5 5L3 17h13m-6 3q2 2 4 0')
 
 function Orders({ data, send, busy, alerts, target }: Desk) {
+  const targetOrder = target ? data.orders.find(o => o.id === target) : undefined
   const focusOrder = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     focusOrder.current?.focus({ preventScroll: true })
     focusOrder.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
-  }, [target])
+  }, [targetOrder?.id])
   const soundOn = alerts.sound === 'on'
   const productPhotos = new Map(data.products.map(p => [p.id, p.photo]))
   const filters = ['Active', 'Scheduled', 'History'] as const
-  const [filter, setFilter] = useState<typeof filters[number]>('Active')
+  const [filter, setFilter] = useState<typeof filters[number]>(
+    targetOrder && !active(targetOrder) ? 'History' : 'Active',
+  )
   const [selected, select] = useState<string | null | undefined>(target)
   const history = filter === 'History'
   const [query, setQuery] = useState('')
@@ -345,13 +364,16 @@ function Orders({ data, send, busy, alerts, target }: Desk) {
           <h3>Orders</h3>
           <small role="status">{tickets.length} {tickets.length === 1 ? 'order' : 'orders'} found</small>
         </div>
-        <button className="desk-sound" aria-label="Order sound" aria-pressed={soundOn}
-          disabled={alerts.sound === 'unavailable'} onClick={alerts.toggle}>
-          {soundOn ? <BellRinging weight="fill" size={18} aria-hidden /> : <Muted size={18} aria-hidden />}
-          {{ on: 'Sound on', muted: 'Sound off', enable: 'Enable sound', unavailable: 'No audio' }[alerts.sound]}
-        </button>
+        {!alerts.phoneEnabled && (
+          <button className="desk-sound" aria-label="Order sound" aria-pressed={soundOn}
+            disabled={alerts.sound === 'unavailable'} onClick={alerts.toggle}>
+            {soundOn ? <BellRinging weight="fill" size={18} aria-hidden /> : <Muted size={18} aria-hidden />}
+            {{ on: 'Sound on', muted: 'Sound off', enable: 'Enable sound', unavailable: 'No audio' }[alerts.sound]}
+          </button>
+        )}
         <Search label="Search orders" value={query} change={setQuery} />
       </div>
+      <OrderPhoneAlerts setPhoneEnabled={alerts.setPhoneEnabled} />
       <div className="desk-filters" role="group" aria-label="Order filters">
         {filters.map(label => (
           <button

@@ -37,14 +37,14 @@ try {
   assert.deepEqual([manifest.name, manifest.short_name], ['MaJaNiLife', 'MaJaNiLife'])
   await first.getByRole('checkbox', { name: 'Location' }).uncheck()
   await first.getByRole('button', { name: 'Allow notifications' }).tap()
-  await first.getByLabel('Mobile number').waitFor()
+  await first.getByLabel('Mobile number', { exact: true }).waitFor()
   await first.evaluate(async () => { await navigator.serviceWorker.ready })
   const worker = context.serviceWorkers()[0]
   const notices = () => worker.evaluate(async () =>
     (await self.registration.getNotifications()).map((item) => [item.tag, item.silent, item.renotify]))
   assert.deepEqual(await notices(), [], 'Accepting permission must be silent')
   await first.reload()
-  await first.getByLabel('Mobile number').waitFor()
+  await first.getByLabel('Mobile number', { exact: true }).waitFor()
   assert.deepEqual(await notices(), [], 'Reload must stay silent')
   assert.equal(writes.length, 0)
   await first.close()
@@ -99,12 +99,12 @@ try {
   assert.deepEqual(queued, [])
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await button('Sign out').tap()
-  await page.getByLabel('Mobile number').waitFor()
+  await page.getByLabel('Mobile number', { exact: true }).waitFor()
   await login('ROYAL-PLANNER', '#admin')
   await page.getByText('Wedding schedule', { exact: true }).waitFor()
   assert.equal(await page.getByText('Private sound check').count(), 0)
   await button('Sign out').tap()
-  await page.getByLabel('Mobile number').waitFor()
+  await page.getByLabel('Mobile number', { exact: true }).waitFor()
   await login('ROYAL-DESK', '#admin')
   await page.locator('.desk-tabs').getByRole('button', { name: 'Events' }).tap()
   await page.getByText('Private sound check').tap()
@@ -165,7 +165,20 @@ try {
     ['announcement-now', 'BHAGO HALDI', '', false, false],
     ['announcement-scheduled', 'RUNNN ITS BAAARAT', '', false, false],
   ])
-  console.log('Silent guest alerts, owner-only sound checks and closed-page notifications passed in Chromium.')
+  // With the last tab closed, exercise the installed worker and Chromium's
+  // notification tray. A synthetic push keeps this test local.
+  const order = await worker.evaluate(async () => {
+    const id = 'c9e629b6-6ec6-4d22-9012-c3f08b500616'
+    const event = new PushEvent('push', { data: JSON.stringify({ order: true, id }) })
+    let done
+    event.waitUntil = work => { done = work }
+    self.dispatchEvent(event)
+    await done
+    const [notification] = await self.registration.getNotifications({ tag: 'mj-order-' + id })
+    return [notification.title, notification.silent, notification.data.orderId]
+  })
+  assert.deepEqual(order, ['MJ Mart · New order', false, 'c9e629b6-6ec6-4d22-9012-c3f08b500616'])
+  console.log('Staff orders, guest alerts and private sound checks passed in Chromium with closed-page notification delivery.')
 } finally {
   await context.close()
   await server.close()

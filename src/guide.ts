@@ -17,7 +17,11 @@ export const pages = [
   'admin',
 ] as const
 export type Page = (typeof pages)[number]
+export function orderFromHash(hash: string) {
+  return /^#admin\?order=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|test)$/i.exec(hash)?.[1]
+}
 export function pageFromHash(hash: string): Page {
+  if (orderFromHash(hash)) return 'admin'
   const key = hash.slice(1)
   if (key === 'service') return 'mart'
   if (key === 'explore') return 'map'

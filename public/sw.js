@@ -56,12 +56,49 @@ function alertTitle(body) {
   return cut.trimEnd() + '…'
 }
 
+function validOrderId(id) {
+  return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+}
+
+function isDesk(url) {
+  return url.pathname === '/' && /^#admin(?:\?|$)/.test(url.hash)
+}
+
+async function orderAlert(notice) {
+  const test = notice.orderTest === true
+  const orderId = !test && validOrderId(notice.id) ? notice.id : undefined
+  // The lock screen can be read by anyone. Show only a generic message,
+  // even if a future server sends extra order details in the payload.
+  await self.registration.showNotification(test ? 'MJ Mart · Test alert' : 'MJ Mart · New order', {
+    icon: '/icon-192.png',
+    body: test ? 'Order alerts are on for this phone.' : 'Tap to view the order.',
+    silent: false,
+    tag: test ? 'mj-order-test' : orderId ? 'mj-order-' + orderId : undefined,
+    renotify: test,
+    data: { orders: true, orderId },
+  })
+  if (!orderId) return
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  for (const client of windows) {
+    if (!isDesk(new URL(client.url))) continue
+    try {
+      client.postMessage({ type: 'order-received', orderId })
+    } catch {
+      // Losing a tab during delivery should not affect the other desks.
+    }
+  }
+}
+
 self.addEventListener('push', (event) => {
   let notice
   try {
     notice = event.data?.json()
   } catch {
     // A notification still needs to be visible if its payload cannot be read.
+  }
+  if (notice?.order === true || notice?.orderTest === true) {
+    event.waitUntil(orderAlert(notice))
+    return
   }
   const test = notice?.soundCheck === true
   event.waitUntil(
@@ -85,9 +122,24 @@ self.addEventListener('notificationclick', (event) => {
       const updates = event.notification.data?.updates === true
       const meal = !updates && event.notification.data?.meal === true
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (event.notification.data?.orders === true) {
+        const id = event.notification.data.orderId
+        const orderId = validOrderId(id) ? id : undefined
+        for (const client of windows) {
+          if (!isDesk(new URL(client.url))) continue
+          try {
+            await client.focus()
+            client.postMessage(orderId ? { type: 'open-orders', orderId } : { type: 'open-orders' })
+            return
+          } catch {
+            // The desk can close between finding it and focusing it.
+          }
+        }
+        return self.clients.openWindow(orderId ? '/#admin?order=' + orderId : '/#admin')
+      }
       const guide = windows.find((client) => {
         const url = new URL(client.url)
-        return url.pathname === '/' && url.hash !== '#admin'
+        return url.pathname === '/' && !isDesk(url)
       })
       if (guide) {
         try {
