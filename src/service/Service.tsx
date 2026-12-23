@@ -4,6 +4,7 @@ import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
 import { guestMobile } from './guestPassword.mjs'
 import { isRoomNumber } from './room.mjs'
+import { useOrderAlerts } from './orderAlerts'
 import './service.css'
 
 export function unavailable() {
@@ -73,6 +74,8 @@ function clearOtherBaskets(keep?: string, keepPublic = false) {
 export function useService() {
   const disconnected = 'You’re offline. Reconnect to use guest services.'
   const [data, setData] = useState<Snapshot>()
+  const orderAlerts = useOrderAlerts(data)
+  const { prepare: prepareSound, release: releaseSound } = orderAlerts
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -89,6 +92,8 @@ export function useService() {
         setOffline(true)
         return null
       }
+      const staffLogin = command?.action === 'login' && 'unified' in command
+      if (staffLogin) prepareSound()
       active.current?.abort()
       const controller = new AbortController()
       active.current = controller
@@ -122,6 +127,7 @@ export function useService() {
         return response.data
       } catch (err) {
         if (active.current !== controller) return null
+        if (staffLogin) releaseSound()
         const status = err instanceof RequestError ? err.status : 0
         if (status === 401 && actor && command?.action !== 'login') {
           revision.current = ''
@@ -155,7 +161,7 @@ export function useService() {
         }
       }
     },
-    [actor],
+    [actor, prepareSound, releaseSound],
   )
 
   useEffect(() => {
@@ -175,7 +181,7 @@ export function useService() {
       writing.current = false
     }
   }, [sync, actor])
-  return { data, busy, error, offline, sync, dismiss: () => setError('') }
+  return { data, busy, error, offline, sync, orderAlerts, dismiss: () => setError('') }
 }
 
 export type Session = ReturnType<typeof useService>
@@ -427,7 +433,7 @@ export default function Service({
             </div>
           }
         >
-          <Admin data={data} busy={busy} send={sync} />
+          <Admin data={data} busy={busy} send={sync} alerts={session.orderAlerts} />
         </Suspense>
       )}
     </dialog>

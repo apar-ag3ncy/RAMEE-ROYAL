@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Bag, CalendarDays, Car, CaretRight, ServiceBell, UsersThree, landmarkIcons, line } from '../icons'
+import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react'
+import { Bag, BellRinging, CalendarDays, Car, CaretRight, ServiceBell, UsersThree, line } from '../icons'
 import { GuestExcel } from './GuestExcel'
 import { guestIdentity as identity } from './guestImport.mjs'
 import { prepareProductPhoto } from './productPhoto'
@@ -31,6 +31,7 @@ import { Contacts, Hours, GuestDetails, guestStay } from './DeskSupport'
 import { Requests, Transfers, requestActive, teamLabels } from './DeskDispatch'
 import Planner from './DeskPlanner'
 import type { Team } from './weddingModel'
+import type { OrderAlerts } from './orderAlerts'
 import './admin.css'
 
 const tools = { Orders, Products, Guests, Requests, Transfers, Events: Planner }
@@ -54,7 +55,11 @@ const permissions: Record<Team | 'owner', Tab[]> = {
 }
 const active = (order: Order) => order.status !== 'Cancelled' && order.status !== 'Delivered'
 
-export default function Admin(props: Props) {
+type Desk = Props & { alerts: OrderAlerts; target?: string }
+
+export default function Admin(props: Desk) {
+  const { notice, dismiss } = props.alerts
+  const [jump, setJump] = useState<string>()
   const team = props.data.team ?? 'owner'
   const tabs = permissions[team]
   const [selected, setTab] = useState<Tab>(tabs[0])
@@ -81,7 +86,13 @@ export default function Admin(props: Props) {
                   key={t}
                   aria-pressed={tab === t}
                   disabled={props.busy}
-                  onClick={() => (tab === t ? pane.current?.scrollTo({ top: 0 }) : setTab(t))}
+                  onClick={() => {
+                    if (tab === t) pane.current?.scrollTo({ top: 0 })
+                    else {
+                      setJump(undefined)
+                      setTab(t)
+                    }
+                  }}
                 >
                   {t}
                   <Icon size={20} aria-hidden />
@@ -99,8 +110,21 @@ export default function Admin(props: Props) {
             <CaretRight size={15} aria-hidden />
           </button>
         )}
+        {notice && tabs.includes('Orders') && (
+          <div className="desk-arrival" role="status">
+            <button disabled={props.busy} onClick={() => {
+              setJump(notice.order.id)
+              setTab('Orders')
+              dismiss()
+            }}>
+              <BellRinging weight="fill" size={20} aria-hidden />
+              {notice.count > 1 ? notice.count + ' new orders' : 'New order · ' + notice.order.destination}
+              <span>View</span>
+            </button>
+          </div>
+        )}
         <section key={team + tab} className="desk-scroll" aria-label={tab} ref={pane}>
-          <Tool {...props} />
+          <Tool key={jump} {...props} target={jump} />
         </section>
       </div>
     </div>
@@ -150,8 +174,14 @@ function Assignment({ order, send, busy }: TicketProps) {
 
 const correctionWindow = 15 * 60_000
 function Ticket({
-  order, send, busy, now, expanded, toggle,
-}: TicketProps & { now: number; expanded: boolean; toggle: () => void }) {
+  order, send, busy, now, expanded, toggle, photos, summary,
+}: TicketProps & {
+  now: number
+  expanded: boolean
+  toggle: () => void
+  photos: Map<string, Product['photo']>
+  summary?: Ref<HTMLButtonElement>
+}) {
   const [confirm, setConfirm] = useState<'cancel' | 'early' | 'undo'>()
   const [reason, setReason] = useState('')
   const { id, status } = order
@@ -163,7 +193,7 @@ function Ticket({
   const undo = confirm === 'undo'
   return (
     <article className="desk-ticket desk-order" aria-label={'Order ' + code}>
-      <button className="desk-summary" aria-expanded={expanded} onClick={toggle} disabled={busy}>
+      <button ref={summary} className="desk-summary" aria-expanded={expanded} onClick={toggle} disabled={busy}>
         <span className="desk-id">{code}</span>
         <span className="desk-customer">{order.name}</span>
         <strong>{order.destination}</strong>
@@ -172,108 +202,121 @@ function Ticket({
         <span className="desk-state" data-state={status}>{stageLabel[status]}</span>
         <CaretRight size={16} aria-hidden />
       </button>
-      {expanded && (
-        <div className="desk-detail">
-          {order.destination !== roomLabel(order.room) && <p>{roomLabel(order.room)}</p>}
-          {order.scheduledFor && (
-            <div className="desk-request">
-              <time dateTime={new Date(order.scheduledFor).toISOString()}>
-                Requested for {time.format(order.scheduledFor)} IST
-              </time>
-            </div>
-          )}
-          <ul>
-            {order.items.map((item) => (
-              <li className="desk-row" key={item.id}>
-                {item.quantity} × {item.name}
-              </li>
-            ))}
-          </ul>
-          {order.note && <p className="desk-message">{order.note}</p>}
-          {order.cancelReason && <p className="desk-message">{order.cancelReason}</p>}
-          {next ? (
-            <Assignment key={order.assignee} order={order} send={send} busy={busy} />
-          ) : (
-            <>
-              {order.assignee && <small>Assigned to {order.assignee}</small>}
-              {order.updatedAt && <small>Closed · {time.format(order.updatedAt)}</small>}
-            </>
-          )}
-          {(next || canUndo) && (
-            <div className="desk-actions">
-              {confirm === 'early' && next ? (
-                <>
-                  <p>Requested for {time.format(order.scheduledFor)} IST. {next[1]} early?</p>
-                  <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
-                    Go back
+      <div className="desk-detail" data-compact={!expanded}>
+        <ul className="desk-items" aria-label="Ordered items">
+          {order.items.map(item => (
+            <li key={item.id} title={item.quantity + ' × ' + item.name}>
+              <Photo photo={photos.get(item.id) ?? 'none'} />
+              <span className="desk-units">{item.quantity}<span> × </span></span>
+              <span className="desk-item-name">{item.name}</span>
+            </li>
+          ))}
+        </ul>
+        {expanded && (
+          <div className="desk-fulfil">
+            {order.destination !== roomLabel(order.room) && <p>{roomLabel(order.room)}</p>}
+            {order.scheduledFor && (
+              <div className="desk-request">
+                <time dateTime={new Date(order.scheduledFor).toISOString()}>
+                  Requested for {time.format(order.scheduledFor)} IST
+                </time>
+              </div>
+            )}
+            {order.note && <p className="desk-message">{order.note}</p>}
+            {order.cancelReason && <p className="desk-message">{order.cancelReason}</p>}
+            {next ? (
+              <Assignment key={order.assignee} order={order} send={send} busy={busy} />
+            ) : (
+              <>
+                {order.assignee && <small>Assigned to {order.assignee}</small>}
+                {order.updatedAt && <small>Closed · {time.format(order.updatedAt)}</small>}
+              </>
+            )}
+            {(next || canUndo) && (
+              <div className="desk-actions">
+                {confirm === 'early' && next ? (
+                  <>
+                    <p>Requested for {time.format(order.scheduledFor)} IST. {next[1]} early?</p>
+                    <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
+                      Go back
+                    </button>
+                    <button
+                      className="desk-danger"
+                      disabled={busy || needsAssignee}
+                      onClick={() => send({ action: 'status', id, status: next[0], confirmEarly: true })}
+                    >
+                      Confirm early
+                    </button>
+                  </>
+                ) : confirm ? (
+                  <>
+                    <label>
+                      {undo ? 'Why reopen this delivery? · Staff only' : 'Cancellation reason for the guest'}
+                      <textarea
+                        rows={2}
+                        maxLength={180}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        required
+                      />
+                    </label>
+                    {undo && <p>The order will return to Out for delivery.</p>}
+                    <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
+                      Go back
+                    </button>
+                    <button
+                      className="desk-danger"
+                      disabled={busy || !reason.trim()}
+                      onClick={() => send(undo
+                        ? { action: 'status', id, status: 'On the way', correction: true, correctionReason: reason }
+                        : { action: 'status', id, status: 'Cancelled', cancelReason: reason })}
+                    >
+                      {undo ? 'Reopen delivery' : 'Yes, cancel'}
+                    </button>
+                  </>
+                ) : next ? (
+                  <>
+                    {needsAssignee && <p>Assign delivery before sending this scheduled order early.</p>}
+                    <button disabled={busy} onClick={() => setConfirm('cancel')}>
+                      Cancel order
+                    </button>
+                    <button
+                      className="desk-primary"
+                      disabled={busy || needsAssignee}
+                      onClick={() => early
+                        ? setConfirm('early')
+                        : send({ action: 'status', id, status: next[0] })}
+                    >
+                      {next[1]}
+                    </button>
+                  </>
+                ) : (
+                  <button className="desk-light" disabled={busy} onClick={() => setConfirm('undo')}>
+                    Undo delivery
                   </button>
-                  <button
-                    className="desk-danger"
-                    disabled={busy || needsAssignee}
-                    onClick={() => send({ action: 'status', id, status: next[0], confirmEarly: true })}
-                  >
-                    Confirm early
-                  </button>
-                </>
-              ) : confirm ? (
-                <>
-                  <label>
-                    {undo ? 'Why reopen this delivery? · Staff only' : 'Cancellation reason for the guest'}
-                    <textarea
-                      rows={2}
-                      maxLength={180}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      required
-                    />
-                  </label>
-                  {undo && <p>The order will return to Out for delivery.</p>}
-                  <button className="desk-light" disabled={busy} onClick={() => setConfirm(undefined)}>
-                    Go back
-                  </button>
-                  <button
-                    className="desk-danger"
-                    disabled={busy || !reason.trim()}
-                    onClick={() => send(undo
-                      ? { action: 'status', id, status: 'On the way', correction: true, correctionReason: reason }
-                      : { action: 'status', id, status: 'Cancelled', cancelReason: reason })}
-                  >
-                    {undo ? 'Reopen delivery' : 'Yes, cancel'}
-                  </button>
-                </>
-              ) : next ? (
-                <>
-                  {needsAssignee && <p>Assign delivery before sending this scheduled order early.</p>}
-                  <button disabled={busy} onClick={() => setConfirm('cancel')}>
-                    Cancel order
-                  </button>
-                  <button
-                    className="desk-primary"
-                    disabled={busy || needsAssignee}
-                    onClick={() => early
-                      ? setConfirm('early')
-                      : send({ action: 'status', id, status: next[0] })}
-                  >
-                    {next[1]}
-                  </button>
-                </>
-              ) : (
-                <button className="desk-light" disabled={busy} onClick={() => setConfirm('undo')}>
-                  Undo delivery
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </article>
   )
 }
 
-function Orders({ data, send, busy }: Props) {
+const Muted = line('M4 4l16 16M10 5a5 5 0 0 1 7 4v2l1 3M6 8l-.5 5L3 17h13m-6 3q2 2 4 0')
+
+function Orders({ data, send, busy, alerts, target }: Desk) {
+  const focusOrder = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    focusOrder.current?.focus({ preventScroll: true })
+    focusOrder.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [target])
+  const soundOn = alerts.sound === 'on'
+  const productPhotos = new Map(data.products.map(p => [p.id, p.photo]))
   const filters = ['Active', 'Scheduled', 'History'] as const
   const [filter, setFilter] = useState<typeof filters[number]>('Active')
-  const [selected, select] = useState<string | null>()
+  const [selected, select] = useState<string | null | undefined>(target)
   const history = filter === 'History'
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(Date.now)
@@ -285,7 +328,8 @@ function Orders({ data, send, busy }: Props) {
     (filter !== 'Scheduled' || (o.scheduledFor ?? 0) > now))
   const tickets = show
     .filter((o) =>
-      matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination, o.assignee ?? ''),
+      matches(query, '#' + o.id, o.name, roomLabel(o.room), o.destination, o.assignee ?? '',
+        ...o.items.map(item => item.name)),
     )
     .sort((a, b) =>
       history
@@ -301,6 +345,11 @@ function Orders({ data, send, busy }: Props) {
           <h3>Orders</h3>
           <small role="status">{tickets.length} {tickets.length === 1 ? 'order' : 'orders'} found</small>
         </div>
+        <button className="desk-sound" aria-label="Order sound" aria-pressed={soundOn}
+          disabled={alerts.sound === 'unavailable'} onClick={alerts.toggle}>
+          {soundOn ? <BellRinging weight="fill" size={18} aria-hidden /> : <Muted size={18} aria-hidden />}
+          {{ on: 'Sound on', muted: 'Sound off', enable: 'Enable sound', unavailable: 'No audio' }[alerts.sound]}
+        </button>
         <Search label="Search orders" value={query} change={setQuery} />
       </div>
       <div className="desk-filters" role="group" aria-label="Order filters">
@@ -338,7 +387,8 @@ function Orders({ data, send, busy }: Props) {
           {index === scheduledFrom && <h3 className="desk-day">Scheduled · {tickets.length - index}</h3>}
           <Ticket
             order={o} busy={busy} send={send} now={now}
-            expanded={expanded?.id === o.id}
+            expanded={expanded?.id === o.id} photos={productPhotos}
+            summary={target === o.id ? focusOrder : undefined}
             toggle={() => select(expanded?.id === o.id ? null : o.id)}
           />
         </div>
@@ -378,11 +428,12 @@ const Trash = line('M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-1
 
 function Photo({ photo, preview }: { photo: Product['photo']; preview?: string }) {
   const url = preview || photoUrl(photo)
-  return url ? (
-    <img className="desk-photo" src={url} alt="" loading="lazy" />
+  const [failed, setFailed] = useState('')
+  return url && url !== failed ? (
+    <img className="desk-photo" src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
   ) : (
     <span className="desk-photo">
-      <landmarkIcons.reception size={24} aria-hidden />
+      <Bag size={20} aria-hidden />
     </span>
   )
 }
