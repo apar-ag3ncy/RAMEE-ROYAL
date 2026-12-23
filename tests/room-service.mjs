@@ -107,7 +107,8 @@ async function login(page, key) {
   await fillLogin(page, key)
   assert.equal(await form.locator('input[type="password"]').count(), 1)
   assert.equal(await form.locator('input').count(), loginData(key).mobile ? 2 : 1)
-  assert.equal(await field(form, 'Room number').count(), loginData(key).mobile ? 1 : 0)
+  assert.equal(await field(form, 'Room number').count(), 0)
+  assert.equal(await field(form, 'Password').count(), loginData(key).mobile ? 1 : 0)
   assert.doesNotMatch(await form.innerText(), /one-time|try as staff|try as guest|sign up/i)
   await tap(form, 'Sign in')
 }
@@ -607,15 +608,17 @@ async function run() {
   await addOne(suite, 'Kurkure')
   await tap(suite, 'Sign in to order')
   await login(suite, '509')
-  await suite.locator('.rs-alert').waitFor()
+  await checkRoom(suite, 'Room delivery', 'Room pending')
+  assert.ok(await button(suite, 'Awaiting room assignment').isDisabled())
   assert.equal(await button(suite, 'Place order').count(), 0)
-  // A newly registered guest cannot sign in until the desk assigns this room.
+  // A newly registered guest keeps the same cart and session when the desk assigns a room.
   await tap(staff, /Test Guest/)
   await field(staff, 'Room or suite').fill('Suite 509')
   await tap(staff, 'Save guest')
   await button(staff, /Test Guest/).filter({ hasText: 'Suite 509' }).waitFor()
-  await login(suite, '509')
+  await refresh(suite)
   await checkRoom(suite, 'Room delivery', 'Suite 509')
+  await tap(suite, 'Confirm room')
   assert.ok(await button(suite, 'Place order').isEnabled())
   await tap(suite, 'Decrease Kurkure')
   await tap(suite, 'Add More Items')
@@ -962,8 +965,8 @@ async function run() {
   await fits(phone)
   await shot(phone, 'shared-room-login')
   assert.doesNotMatch(await phone.locator('.rs-login').innerText(), /Kabir Rao|Second Guest/)
-  // Both 307 residents can sign in. A mobile assigned to 204 must fail for 307.
-  await mobileField(phone).fill(loginData('204').mobile)
+  // The other resident's password cannot unlock the first 307 account.
+  await mobileField(phone).fill(loginData('307').mobile)
   await tap(phone, 'Sign in')
   await phone.locator('.rs-alert').waitFor()
   assert.equal(await button(phone, 'Place order').count(), 0)

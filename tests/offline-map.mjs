@@ -33,7 +33,7 @@ try {
   assert.ok(saved.some((key) => /^\/assets\/blair-medium-[\w-]+\.(woff2|ttf)$/.test(key)))
   assert.ok(saved.some((key) => /^\/assets\/inter-latin-[\w-]+\.woff2$/.test(key)))
   for (const theme of ['day', 'night']) assert.ok(saved.includes('/flight/first-' + theme + '.webp'))
-  for (const name of ['blockAEntry', 'blockBEntry', 'kids', 'sandPit', 'amphitheatre'])
+  for (const name of ['blockAEntry', 'blockBEntry', 'kids', 'amphitheatre', 'necklace'])
     assert.ok(saved.includes('/guide/' + name + '.webp'), name)
   assert.ok(!saved.some((key) => /^\/flight\/(royal|overhead)-/.test(key)))
   for (const name of ['aravalli-sky', 'scrub', 'neem']) {

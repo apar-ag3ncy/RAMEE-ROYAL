@@ -106,7 +106,7 @@ export type Snapshot = (
 export type Command =
   | WeddingCommand
   | { action: 'login'; unified: true; code: string }
-  | { action: 'login'; room: string; mobile: string }
+  | { action: 'login'; mobile: string; password: string }
   | { action: 'importGuests'; rows: import('./guestImport.mjs').GuestRow[] }
   | { action: 'logout' }
   | {
@@ -121,7 +121,7 @@ export type Command =
   | { action: 'removeCategory'; name: string; moveTo?: string }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
   | { action: 'requestAccess' }
-  | { action: 'approveDevice' | 'signOutGuest' | 'restore' | 'revoke'; id: string }
+  | { action: 'approveDevice' | 'signOutGuest' | 'resetGuestPassword' | 'restore' | 'revoke'; id: string }
   | { action: 'listing'; listed: boolean; shareRoom?: boolean }
   | {
       action: 'status'

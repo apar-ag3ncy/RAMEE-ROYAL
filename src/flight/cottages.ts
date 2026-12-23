@@ -14,7 +14,7 @@ type Block = {
   well?: boolean
 }
 export const cottageOrigin: Point = [480, 1050]
-// Roof contours are registered to the terrace and ponds. Keep the casements
+// Roof contours are registered to the terrace and fountains. Keep the casements
 // on the flatter parts of each bend so both jambs meet the plaster.
 export const cottageBlocks: Block[] = [
   {
@@ -205,13 +205,16 @@ export function row(curve: ReturnType<typeof outline>, divisions: Boundary[]) {
 }
 
 export type Court = ReturnType<typeof row>[number]
+export type CourtSide = 'front' | 'rear'
 
 // Rounded pool with a broader end at the room and a taper at the gate.
-export function poolRim(court: Court) {
+export function poolRim(court: Court, side: CourtSide) {
+  // Leave a clear line from the door to the gate even at the narrow north end.
+  const halfWidth = side === 'front' ? 0.14 : 0.164
   return Array.from({ length: 32 }, (_, i) => {
     const t = (i * Math.PI) / 16
     const round = (n: number) => Math.sign(n) * Math.abs(n) ** 0.58
     const depth = round(Math.sin(t))
-    return court.at(0.249 + (0.164 - 0.024 * depth) * round(Math.cos(t)), 0.515 + depth * 0.345)
+    return court.at(0.249 + (halfWidth - 0.024 * depth) * round(Math.cos(t)), 0.515 + depth * 0.345)
   })
 }

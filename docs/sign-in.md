@@ -4,21 +4,23 @@ Tap **Sign in** on Home. Staff choose **Use staff code** on the same form. The `
 
 ## Guest sign-in
 
-Enter your **Room number** as your user ID, including any letters and leading zeroes. Use your own registered **Mobile number** as the password. For India, enter ten digits. For other countries include the country code with a leading `+`. Guests sharing a room each use their own number.
+Enter your registered **Mobile number**. For India, use ten digits. For other countries include the country code with a leading `+`. Guests who share a room each use their own number.
 
-Tap **Sign in**. An active assignment opens **My Stay** with your room immediately. Signing in during checkout or from the room locator returns you to that task. First visits use the same two fields. If you have no room yet or sign-in fails, ask hospitality to check your registration and assignment.
+On the first visit, choose a **Password** and tap **Sign in**. Use that password on other devices or after signing out. The server stores a salted password hash. The sign-in cookie lasts up to 30 days. Sign out on shared devices.
 
-Anyone who knows both numbers can use room services. Keep the list private, confirm the recipient on delivery and leave sensitive details out of announcements. Sign-in lasts up to 72 hours and enables room directions, delivery, room requests, help and buggy requests. Guests can track activity from that sign-in.
+**My Stay** displays your assigned room immediately. If the room is pending, it appears when hospitality adds it. Signing in from checkout or the room locator returns you to that task.
+
+**First-use risk** — The first person to enter an unclaimed registered phone number can choose its password, see its room assignment and request room services. This flow does not verify ownership of the number. Keep the guest list private, encourage guests to sign in promptly and confirm the recipient on delivery. For account recovery, check the guest’s identity in person, open **Guests → Reset password** and have the guest set a new password immediately. Resetting ends their existing sessions.
 
 ### Set up new and existing guests
 
 1. Sign in as the owner or hospitality team. Open **Guests → Excel guest list → Download template**.
 2. Put up to 500 guests on the first sheet. Use **Name**, **Phone Number** and **Room Number** as column headings. Give each guest a unique mobile. Leave the room blank until assigned. Keep numbers as text to preserve country codes and leading zeroes.
 3. Select **Choose Excel file** and open the filled .xlsx or CSV. Check the preview and correct any flagged rows before choosing **Confirm import**. Identical records are skipped. Imports can fill missing assignments or phone numbers. Edit conflicting details in **Guests** first.
-4. To set up one guest, choose **Add guest** or open an existing record. Check the name, **Registered mobile** and **Room or suite**, then **Save guest**. Verify the map location against the room assignment. Sign-in works as soon as both numbers are saved and the guest is active.
-5. Search **Guests** by name, room or phone. **Export guest list** downloads the list with sign-in details. Restrict access to the file and remove unused copies.
+4. To set up one guest, choose **Add guest** or open an existing record. Check the name, **Registered mobile** and **Room or suite**, then **Save guest**. Verify the map location against the room assignment. An active guest with a registered phone can sign in before a room is assigned.
+5. Search **Guests** by name, room or phone. **Export guest list** downloads names, phone numbers and rooms. Restrict access to the file and remove unused copies.
 
-When moving from the old password system, previous guest sessions end. Existing guest records and order history remain. Guests should sign in with their assigned room and registered phone and recheck **Wedding alerts** if needed.
+The switch from room and phone sign-in ends previous guest sessions. Guest records and order history remain. Guests choose their password on their next visit and can recheck **Wedding alerts**.
 
 ## Private information
 
@@ -28,11 +30,11 @@ The directory, personal transfers, Wi-Fi and previous activity require an in-per
 2. On the staff dashboard, under **Guests**, open that guest’s record. Check their identity and match the time on their phone to the pending request in India time.
 3. Tap **Approve device** and **Confirm approval**. Only that signed-in device receives access. Unconfirmed requests expire after ten minutes.
 
-Use **Sign out devices** to end all sessions. Changing a name, assigned room or registered phone also signs the guest out on all devices. After a room change, sign in with the new room and the same mobile number. Resolve open orders before moving a guest. Revoke access at checkout and create a new guest profile for the next occupant. Use **Restore access** to reactivate a revoked profile.
+Use **Sign out devices** to end all sessions. Changing a name, assigned room or registered phone also signs the guest out on all devices. A room change keeps the password. Changing the mobile number clears the password for the new number. Resolve open orders before moving a guest. Revoke access at checkout and create a new guest profile for the next occupant. Use **Restore access** to reactivate a revoked profile.
 
 ## Local testing
 
-Run `npm run dev` and open the printed localhost URL. Local data lives in `.room-service/local.db`. The default preview provides one fictional guest login for Room 204. Enter `204` and `9000000204`. These credentials are for localhost only. To test a shared room, add a second guest to Room 204 with a different fictional mobile number, then sign in from a separate browser profile.
+Run `npm run dev` and open the printed localhost URL. Local data lives in `.room-service/local.db`. The default preview provides one fictional guest login for Room 204. Enter `9000000204` and choose a test password. On later visits use that same password. This number is for localhost only. To test a shared room, add a second guest to Room 204 with a different fictional mobile number, then sign in from a separate browser profile.
 
 - In a separate browser profile, choose **Sign in → Use staff code** on Home and enter `ROYAL-DESK` for owner access. Use `ROYAL-PLANNER`, `ROYAL-HOSPITALITY`, `ROYAL-HOTEL`, `ROYAL-MART`, `ROYAL-TRANSPORT` or `ROYAL-MEDICAL` to check individual team permissions.
 - Run `node --test tests/service-api.test.mjs tests/blob-orders.test.mjs` for room assignments, storage, delivery, access controls and concurrent requests.

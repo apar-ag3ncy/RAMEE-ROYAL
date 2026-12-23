@@ -25,7 +25,7 @@ const walk = outlinePoints(outline(terrace, cottageOrigin))
 const groups = cottageBlocks.flatMap((block, i) =>
   ['front', 'rear'].map((side) => ({
     label: 'Block ' + (i + 1) + ' ' + side,
-    pool: side === 'rear',
+    side,
     courts: row(curves(block), block[side]),
   })),
 )
@@ -70,19 +70,19 @@ test('every pair of adjacent cottages shares a divider with independent doors', 
   assert.equal(count, 17)
 })
 test('all plunge pool rims stay clear of masonry and leave a path to the gate', () => {
-  let count = 0
-  for (const { courts, label, pool } of groups)
-    if (pool)
-      for (const c of courts) {
-        count++
-        const walls = [...c.rear, c.front(1), c.front(0)]
-        for (const p of poolRim(c)) {
-          const margin = clearance(p, walls)
-          assert.ok(margin > 0.23, label + ' wall clearance ' + margin)
-          assert.ok(gap(p, c.facade(0.51), c.gate) > 0.44, label + ' blocked path')
-        }
+  const count = { front: 0, rear: 0 }
+  for (const { courts, label, side } of groups) {
+    count[side] += courts.length
+    for (const c of courts) {
+      const walls = [...c.rear, c.front(1), c.front(0)]
+      for (const p of poolRim(c, side)) {
+        const margin = clearance(p, walls)
+        assert.ok(margin > 0.23, label + ' wall clearance ' + margin)
+        assert.ok(gap(p, c.facade(0.51), c.gate) > 0.44, label + ' blocked path')
       }
-  assert.equal(count, 7)
+    }
+  }
+  assert.deepEqual(count, { front: 10, rear: 7 })
 })
 test('courtyard walls, stair treads and planters stay on the terrace', () => {
   for (const { courts, label } of groups)

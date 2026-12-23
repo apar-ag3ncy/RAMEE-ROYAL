@@ -8,7 +8,7 @@ The supplied [resort pin](https://www.google.com/maps/search/?api=1&query=24.494
 
 ## Visual references
 
-The supplied resort layout PDF locates the venues, garden walks, gazebos and circular ponds by the two room blocks. The supplied Apple Maps satellite views show the open lawn and perimeter planting at Amangiri Bagh, the cottage lane and the outlines of the buildings. The exterior and pool photographs inform the hall’s arched windows, portico, terrace pergola, balcony railings and pool furniture. Outdoor routes end near the estimated entrances. The home preview, opening frames and directory images are renders of the same local 3D model.
+The supplied resort layout PDF locates the venues, garden walks, gazebos and two circular water features by the room blocks. The site owner identified both as fountains and located Necklace Garden on the round cottage terrace. The supplied Apple Maps satellite views show the open lawn and perimeter planting at Amangiri Bagh, the cottage lane and the outlines of the buildings. The exterior and pool photographs inform the hall’s arched windows, portico, terrace pergola, balcony railings and pool furniture. Outdoor routes end near the estimated entrances. The home preview, opening frames and directory images are renders of the same local 3D model.
 
 The original Google Maps aerial screenshot supplied with the project shows the curved reception, main lawn, guest wing and surrounding hills. [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) provides a north-up reference for building footprints and paths. The guest map does not request satellite imagery.
 

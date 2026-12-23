@@ -2,7 +2,7 @@
 
 ## Try both sides locally
 
-Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Sign in**. Enter `9000000204` and `blue lake garden 7` for the Room 204 demo guest. In a second tab, open [Home](http://localhost:5174/), choose **Sign in → Use staff code** and enter `ROYAL-DESK`. The two hostnames keep the cookies separate. A separate browser profile also works.
+Run `npm ci`, then `npm run dev -- --host 127.0.0.1 --port 5174 --strictPort` using Node 24. Open [MJ Mart](http://127.0.0.1:5174/#mart) and choose **Sign in**. Enter `9000000204` and choose a test password for the Room 204 demo guest. Use the same password on return visits. In a second tab, open [Home](http://localhost:5174/), choose **Sign in → Use staff code** and enter `ROYAL-DESK`. The two hostnames keep the cookies separate. A separate browser profile also works.
 
 Local sample credentials work only on the loopback API. Fictional assignments, products and orders live in the ignored `.room-service/local.db` SQLite database. Changes survive restarts. Use only fictional data here. The hosted handler has no sample logins, records or automatic staff access. The GPS simulator is a separate development-only tool.
 
@@ -10,19 +10,19 @@ Local sample credentials work only on the loopback API. Fictional assignments, p
 
 - Tap **MJ Mart** in the navigation bar or **Open MJ Mart** in Meals. The map and itinerary remain accessible without signing in.
 - Open MJ Mart to browse the available items, search, save favourites and build a cart without signing in.
-- Choose **Sign in to order** and enter your assigned room number and registered mobile number. Each guest in a shared room has their own sign-in. Check your assigned room and items before you tap **Place order**. The menu also has a **Sign in** option.
-- The same sign-in works across the guide. Orders and requests initially show only activity from this session. For the directory, transfers, Wi-Fi and past activity, tap **Request access** in My Stay and show this device to hospitality. A session lasts up to 72 hours. Sign out on shared phones.
+- Choose **Sign in to order** and enter your registered mobile number and password. Choose a password on your first visit. Each guest in a shared room has their own sign-in. Check your assigned room and items before you tap **Place order**. The menu also has a **Sign in** option.
+- The same sign-in works across the guide. Orders and requests initially show only activity from this session. For the directory, transfers, Wi-Fi and past activity, tap **Request access** in My Stay and show this device to hospitality. A session lasts up to 30 days. Sign out on shared phones.
 - Browse **Snacks**, **Drinks**, **Chocolates** and **Essentials** in the left column. Additional categories appear below these when they have available items. Tap a photo for details, the heart to save an item, or **+** to add it. **Buy Again** shows available items from your previous orders, excluding cancellations. Favourites are stored separately for each sign-in on this browser.
 - Find Band-Aid, Crocin, ORS and Powerbank in **Essentials**. For medical assistance, use **My Stay**.
 - Tap **View cart** above the tabs to review and adjust quantities. Each order can have up to 2 of each product and 8 items in total, including repeats. The tab remembers product selections. Closing the panel clears your scheduled time and notes.
 - **Schedule** offers half-hour slots in Udaipur time over the next 24 hours. The default is as soon as possible. Scheduled times are subject to availability.
-- MJ Mart delivers only to your assigned room. If your assignment is incorrect, contact hospitality. A room change signs you out. Use your new room and registered mobile number to see your new room. Notes are for item preferences. The server checks your registration, room, stock and delivery hours.
+- MJ Mart delivers only to your assigned room. If your assignment is incorrect, contact hospitality. A room change signs you out. Sign in again with the same mobile number and password. Notes are for item preferences. The server checks your registration, room, stock and delivery hours.
 - **Orders** shows your own requests and their status. A newly placed request can be cancelled until preparation begins. If a connection drops, check Orders or retry without changing the cart. The server recognizes repeat submissions of the same request.
 - In **My Stay → Guest directory**, verified guests can opt into listing their name and introduction. Room and phone sharing are separate, both off by default. Removing the listing turns off both permissions.
 
 ## Service desk
 
-Only an active guest with a registered mobile number and assigned room can sign in to order. Confirm the recipient on delivery. For a shared room, register each guest separately. If two names match, confirm distinct full names with the guests and update the records. Revoke the previous guest at checkout.
+Active guests can sign in with a registered mobile number. Ordering needs an assigned room. Read the [first-use risk and password reset steps](sign-in.md#guest-sign-in) before inviting guests. Confirm the recipient on delivery. For a shared room, register each guest separately. If two names match, confirm distinct full names with the guests and update the records. Revoke the previous guest at checkout.
 
 1. Choose **Sign in → Use staff code** on Home and enter the assigned team credential. The owner credential and shared admin code have access to every tab. See [guest and team setup](sign-in.md). Staff sessions last eight hours.
 2. Under **Guests**, open an existing record or select **Add guest**. Enter the guest’s name, room and unique **Registered mobile**. Confirm the location shown for the room. Choose **Save guest**. See [Excel import and guest setup](sign-in.md#set-up-new-and-existing-guests) to load a full guest list. You can register a guest before check-in and assign the room later. **Sign out devices** invalidates current sessions. Use **Revoke access** on departure. Resolve outstanding requests before changing rooms. Editing a guest’s name or room removes the shared listing until the guest opts in again.

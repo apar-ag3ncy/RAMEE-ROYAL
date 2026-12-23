@@ -935,6 +935,10 @@ function Products({ data, send, busy }: Props) {
 }
 
 const accessActions = {
+  resetGuestPassword: [
+    'Have you checked the guest’s identity? This signs out all devices. Have the guest set a new password immediately.',
+    'Reset password',
+  ],
   signOutGuest: [
     'Sign this guest out on all devices? They can sign in again later.',
     'Sign out all',
@@ -1031,7 +1035,7 @@ function GuestForm({
               ? 'Enter a room number such as 204 or Suite 42.'
               : assigned
                 ? 'This room is used for directions and deliveries.'
-                : 'Assign a room to enable guest sign-in.'}
+                : 'Add a room now or later for directions and deliveries.'}
           </small>
           {guest?.room && guest.room !== assigned && (
             <label className="desk-check">
@@ -1057,7 +1061,7 @@ function GuestForm({
           <small className={invalidPhone ? 'desk-error' : undefined}>
             {invalidPhone
               ? 'Enter 10 digits for India or include a country code.'
-              : 'Guests sign in with the room number as their ID and this mobile number as their password.'}
+              : 'Guests use this number and choose a password on first sign-in.'}
           </small>
           <GuestDetails guest={guest} room={assigned} onEdit={() => setStayEdited(true)} />
           {latest?.listed && guest && (name !== guest.name || room !== guest.room) && (
@@ -1137,6 +1141,15 @@ function GuestForm({
                 >
                   {guest.active ? 'Sign out devices' : 'Restore access'}
                 </button>
+                {guest.active && guest.stay?.mobile && (
+                  <button
+                    disabled={busy}
+                    className="desk-light"
+                    onClick={() => setConfirm('resetGuestPassword')}
+                  >
+                    Reset password
+                  </button>
+                )}
                 {guest.active && (
                   <button
                     disabled={busy}

@@ -10,6 +10,9 @@ const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
+  necklace: [471, 1169, terraceHeight - 0.48, 5, 54, 32],
+  blockAFountain: [646, 1098, 1, -47, 36, 22],
+  blockBFountain: [604, 1308, 1, -47, 36, 22],
   southSurvey: [594, 1173, 0, 126, 89.9, 173],
   southBirdseye: [577, 1175, 4, 126, 55, 171],
   guestCourt: [562, 1165, 4, -152, 37, 104],
@@ -30,9 +33,16 @@ const views = {
   cottageWell: [391, 1099, 12, 39, 57, 22],
   cottageRear: [494, 1051, gardenLevel + 1, -149, 28, 35],
   cottageGates: [511, 1104, terraceHeight + 1.4, 21, 17, 31],
-  westSteps: [389, 1166, 2.5, 32, 29, 18],
-  spaSteps: [601, 1055, 2.5, 42, 26, 17],
-  northSteps: [613, 926, 2.5, 164, 28, 19],
+  lowerPools: [497, 1102, terraceHeight + 0.55, 24, 62, 22],
+  westWall: [389, 1166, 2.5, 32, 29, 18],
+  westJunction: [386, 1184, 1, -104, 47, 28],
+  westLane: [370, 1158, 2.5, -96, 74, 57],
+  spaWall: [601, 1055, 2.5, 42, 26, 17],
+  spaCorner: [602, 1054, 2.5, -13, 55, 22],
+  northRoad: [613, 926, 4, -115, 58, 21],
+  northEntry: [611, 931, 4, 164, 30, 30],
+  northCorner: [615, 930, 4, 24, 89, 64],
+  spaDrive: [620, 943, 4, 123, 34, 42],
   westPassage: [452, 1103, terraceHeight + 3, 26, 46, 25],
   eastPassage: [554, 1028, terraceHeight + 3, 53, 53, 28],
   cottageOverhead: [480, 1060, 6, 0, 89.9, 80],
@@ -43,6 +53,7 @@ const views = {
   westLanding: [447, 1084, gardenLevel, -162, 56, 23],
   eastLanding: [527, 1017, gardenLevel, -116, 55, 24],
   westBend: [339, 1094, 7, -74, 35, 40],
+  westCurve: [340, 1098, 7, -46, 43, 39],
   rearBend: [563, 949, 8, 164, 38, 39],
   amangiri: [469, 975, gardenLevel, -26, 60, 61],
   upperGarden: [460, 1024, gardenLevel, -154, 56, 85],
@@ -96,21 +107,63 @@ try {
   await page.goto(new URL('/__survey', url).href)
   const stats = await page.evaluate(async (night) => {
     const { makeBuildings } = await import('/src/flight/buildings.ts')
-    const { stairs, terraceHeight } = await import('/src/flight/registration.ts')
+    const { gardenLevel, terraceHeight, world } = await import('/src/flight/registration.ts')
+    const { cottageBlocks, cottageOrigin, curves, row } = await import('/src/flight/cottages.ts')
+    const { route } = await import('/src/geo.ts')
     const { Raycaster, Vector3 } = await import('/@id/three')
     const group = makeBuildings(night)
     group.updateMatrixWorld()
-    // Probe the assembled model so a wall across the top steps, a rail in
-    // the opening or a missing tread fails even if the plan is correct.
     const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
-    for (const { head, x, z, c, s, treads } of stairs) {
-      for (const { back, front, top } of treads) {
-        const run = (back + front) / 2
-        for (const side of [-0.9, 0, 0.9]) {
-          ray.ray.origin.set(x + s * run + c * side, terraceHeight + 1.25, z + c * run - s * side)
+    // Probe the assembled water surface, including the downstairs patios.
+    const [ox, oz] = world(cottageOrigin)
+    for (const block of cottageBlocks) {
+      const curve = curves(block)
+      for (const side of ['front', 'rear']) {
+        const base = side === 'front' ? terraceHeight : gardenLevel
+        for (const court of row(curve, block[side])) {
+          const [u, v] = court.at(0.25, 0.5)
+          ray.ray.origin.set(ox + u, base + 1.5, oz + v)
           const hit = ray.intersectObject(group).find(({ object }) => !object.material.transparent)
-          if (!hit || Math.abs(hit.point.y - top) > 0.01)
-            throw Error(`Stair ${head} obstructed at ${run}, ${side}: ${hit?.point.y} vs ${top}`)
+          if (hit?.object.name !== 'Buildings • water' || Math.abs(hit.point.y - base - 0.516) > 0.01)
+            throw Error(`Missing ${side} plunge pool at ${u}, ${v}`)
+        }
+      }
+    }
+    // Probe the former tread footprints and the handrails over the closed openings.
+    for (const { name, head, foot } of [
+      { name: 'west', head: [389.79, 1156.35], foot: [387, 1189] },
+      { name: 'spa', head: [589.97, 1051.03], foot: [621, 1062] },
+    ]) {
+      const [x, z] = world(head)
+      const [u, v] = world(foot)
+      ray.ray.direction.set(0, -1, 0)
+      for (const t of [0.15, 0.4, 0.65, 0.9]) {
+        ray.ray.origin.set(x + (u - x) * t, terraceHeight + 1.25, z + (v - z) * t)
+        const hit = ray.intersectObject(group).find(({ object, point }) =>
+          !object.material.transparent && point.y > 0.1)
+        if (hit) throw Error(`Unexpected ${hit.object.name} below ${name} terrace at ${t}, height ${hit.point.y}`)
+      }
+      ray.ray.direction.set(x - u, 0, z - v).normalize()
+      ray.ray.origin.set(x, terraceHeight + 0.96, z).sub(ray.ray.direction)
+      if (!ray.intersectObject(group).some(({ distance }) => Math.abs(distance - 1) < 0.1))
+        throw Error('Missing handrail at ' + name + ' terrace')
+    }
+    ray.ray.direction.set(0, -1, 0)
+    // The mapped road at 1101 must be open across its width. Cast from
+    // above railing height, checking the assembled walls as well as treads.
+    const road = route('lawn', 'cottageBend').path.map(world)
+    for (let i = 1; i < road.length; i++) {
+      const [x, z] = road[i - 1], [u, v] = road[i]
+      const dx = u - x, dz = v - z, length = Math.hypot(dx, dz)
+      // Allow 3 m on the drive. The walk narrows beyond the paved landing.
+      const halfWidth = i === road.length - 1 ? 1.2 : 1.5
+      for (let k = 0; k <= 6; k++) {
+        for (const side of [-halfWidth, 0, halfWidth]) {
+          ray.ray.origin.set(x + dx * k / 6 + side * dz / length, terraceHeight + 1.25,
+            z + dz * k / 6 - side * dx / length)
+          const hit = ray.intersectObject(group).find(({ object }) => !object.material.transparent)
+          if (hit && hit.point.y > terraceHeight + 0.01)
+            throw Error(`Obstruction on north cottage road at segment ${i}, sample ${k}, side ${side}`)
         }
       }
     }

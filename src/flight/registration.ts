@@ -1,4 +1,4 @@
-import { meterPerPixel, nodes, type Landmark, type Point } from '../geo.ts'
+import { landmarks, meterPerPixel, type Landmark, type Point } from '../geo.ts'
 import { passageEast, passageRise, passages, passageWest } from './passagePlan.ts'
 
 // Keep fractional pixels from GPS and path snapping in the north-up grid.
@@ -7,7 +7,7 @@ export function world([u, v]: Point): [number, number] {
 }
 
 // Room blocks A and B, in survey pixels measured to the water's edge.
-export const roomPonds = [
+export const roomFountains = [
   [646, 1098, 12],
   [604, 1308, 10],
 ] as const
@@ -18,11 +18,11 @@ export const roomPonds = [
 // high as the refreshment counter. Elevations are estimates in metres.
 export const terraceHeight = 5.05
 export const gardenLevel = terraceHeight + passageRise
-export const roundGarden: Point = [471, 1169]
+export const roundGarden: Point = landmarks.necklace
 export const lawnRadius = 5.46
 export const lawnDrop = 0.48
 export const terraceFront: Point[] = [
-  [312, 1101],
+  [317, 1115],
   [326, 1125],
   [385, 1156],
   [436, 1151],
@@ -38,11 +38,15 @@ export const terraceFront: Point[] = [
   [577, 1080],
   [595, 1035],
   [604, 978],
-  [613, 942],
-  [590, 926],
+  [612, 938],
 ]
 export const terrace: Point[] = [
   ...terraceFront,
+  // The road rounds the spa at the end of the 1101 courtyard.
+  [594, 928],
+  [587, 932],
+  [585, 942],
+  [580, 947],
   // The paved apron meets the lane all the way round the rear gates.
   [545, 922],
   [521, 937],
@@ -53,44 +57,11 @@ export const terrace: Point[] = [
   [456, 1037],
   [425, 1043],
   [381, 1050],
-  [340, 1071],
+  // Round the lower paving back into the bank at the level landing.
+  [358, 1096],
+  [339, 1106],
+  [322, 1109],
 ]
-// Pool approaches. Keep the head and the intermediate landing level, then
-// use the same rise and horizontal run for both the treads and the GPS line.
-export const railOffset = 1.17
-export const stairs = [
-  [nodes.path, nodes.lowerLanding],
-  [nodes.terraceSteps, nodes.terraceFoot],
-  [nodes.cottageEntry, nodes.stairFoot],
-].map(([head, foot]) => {
-  const [x, z] = world(head)
-  const dx = (foot[0] - head[0]) * meterPerPixel
-  const dz = (foot[1] - head[1]) * meterPerPixel
-  const length = Math.hypot(dx, dz)
-  const yaw = Math.atan2(dx, dz)
-  const start = 0.38, landing = 1.14
-  const upperCount = 14, lowerCount = 15
-  const rise = terraceHeight / (upperCount + lowerCount)
-  const going = (length - start - landing) / (upperCount + lowerCount - 2)
-  const mid = start + (upperCount - 1) * going
-  const lower = mid + landing
-  const level = lowerCount * rise
-  // The apron overlaps the terrace to cover the curved edge of the wall.
-  const edges = [-0.34]
-  for (let i = 0; i < upperCount; i++) edges.push(start + i * going)
-  for (let i = 0; i < lowerCount; i++) edges.push(lower + i * going)
-  const treads = edges.slice(1).map((front, i) => ({
-    back: edges[i], front, top: terraceHeight - i * rise,
-  }))
-  function height(run: number) {
-    if (run <= start) return terraceHeight
-    if (run < mid) return terraceHeight - (terraceHeight - level) * ((run - start) / (mid - start))
-    if (run <= lower) return level
-    if (run >= length - 1e-6) return 0
-    return level * ((length - run) / (length - lower))
-  }
-  return { head, foot, x, z, c: dz / length, s: dx / length, yaw, start, mid, lower, length, treads, height }
-})
 const [lawnX, lawnZ] = world(roundGarden)
 const boundary = terrace.map(world)
 function signedDistance(x: number, z: number, outline: Point[]) {
@@ -111,8 +82,11 @@ function signedDistance(x: number, z: number, outline: Point[]) {
 // Carry the lower shoulder around the two tips of the paved walk.
 const upperGarden: Point[] = [
   [268, 1100],
-  [302, 1116],
-  [336, 1092],
+  [307, 1120],
+  [325, 1118],
+  [345, 1109],
+  [357, 1101],
+  [360, 1093],
   [383, 1067],
   [445, 1065],
   [515, 1036],
@@ -174,22 +148,49 @@ const passageGrades = passages.map(({ path, levels, width }) => {
 // Keep the bank underneath the two flights. The steep part of the rise
 // stays within the buildings. At the far bend it eases out into the lane.
 const plateau: Point[] = [
-  [287, 1051], [319, 1063], [349, 1068], [389, 1061], [428, 1052],
+  [287, 1051], [319, 1057], [349, 1067], [389, 1061], [428, 1052],
   [451, 1048], [483, 1036], [502, 1018], [516, 993], [531, 955],
   [552, 938], [572, 936], [567, 894], [520, 869], [483, 882], [385, 978],
 ]
 const smooth = (t: number) => t * t * (3 - 2 * t)
-export const gardenBounds = { west: 210, east: 606, north: 835, south: 1175 }
+const ease = (t: number) => smooth(Math.min(1, Math.max(0, t)))
+export const gardenBounds = { west: 210, east: 685, north: 810, south: 1175 }
+
+function cottageDrive(u: number, v: number) {
+  if (u < 555 || u >= 682 || v >= 955) return 0
+  // The lawn drive runs south then turns east around a quarter circle.
+  // Grade it along the bend, keeping the two sides level across the lane.
+  // The straight at the palms continues tangentially into the same curve.
+  const dx = 682 - u, dz = v - 866
+  const radius = Math.hypot(dx, Math.max(0, dz))
+  const along = dz < 0 ? dz : 71 * Math.atan2(dz, dx)
+  // Keep the long centre of each incline linear, rounding off only
+  // the first and last fifth so cars do not crest a steep hump.
+  function ramp(t: number) {
+    const end = Math.max(0, Math.min(t, 1 - t))
+    const rise = end < 0.2 ? end * end / 0.32 : (end - 0.1) / 0.8
+    return t < 0.5 ? rise : 1 - rise
+  }
+  const loop = 0.75 * ramp(Math.min((along + 52) / 90, (104 - along) / 56))
+  // Just beyond the fork, the last quarter of the rise runs outward to
+  // the landing by 1101. Taper the verges before the spa and lawn.
+  const fork = 1 - ease((Math.abs(along - 47) - 13) / 14)
+  const turn = 31 * Math.atan2(v - 936, Math.max(0, 636 - u))
+  const landing = fork * (0.75 + 0.25 * ramp((turn + 31) / 24))
+  const grade = loop + (landing - loop) * ease((radius - 76) / (18 - 9 * fork))
+  return grade * ease((radius - 29) / 29) * ease((955 - v) / 15) * ease((u - 555) / 25)
+}
+
 export function gardenHeight(u: number, v: number) {
   const { west, east, north, south } = gardenBounds
   if (u <= west || u >= east || v <= north || v >= south) return 0
-  // Shorten the shoulder at the north staircase and the Aravali approach.
+  // Keep the garden bank behind the cottage buildings.
   const slope = 1 + signedDistance(u, v, upperGarden) / 56
-  const t = Math.max(0, Math.min(1, slope, (east - u) / 11, (v - north) / 25))
-  const shoulder = Math.min(1, Math.max(0, (405 - u) / 70))
+  const t = Math.max(0, Math.min(1, slope, (606 - u) / 11, (v - 835) / 25))
+  const shoulder = Math.min(1, Math.max(0, (387 - u) / 80))
   const bank = 1 + signedDistance(u, v, plateau) / (14 + 39 * shoulder)
   const upper = Math.max(0, Math.min(1, bank, (585 - u) / 14, t))
-  return terraceHeight * smooth(t) + passageRise * smooth(upper)
+  return terraceHeight * Math.max(smooth(t), cottageDrive(u, v)) + passageRise * smooth(upper)
 }
 
 export function groundHeight(x: number, z: number): number {
@@ -205,14 +206,6 @@ export function groundHeight(x: number, z: number): number {
   // Blend over the wall edge so a noisy fix cannot jump a whole storey.
   const signed = signedDistance(x, z, boundary)
   const grade = Math.max(0, Math.min(1, 0.5 + signed / 1.5))
-  for (const stair of stairs) {
-    const dx = x - stair.x,
-      dz = z - stair.z
-    const across = Math.abs(dx * stair.c - dz * stair.s)
-    const run = dx * stair.s + dz * stair.c
-    if (across <= railOffset + 0.15 && run >= -2 && run <= stair.length + 0.1)
-      return stair.height(run)
-  }
   return Math.max(garden, terraceHeight * grade)
 }
 
@@ -238,6 +231,7 @@ const raised: Partial<Record<Landmark, number>> = {
   endWing: 21.25,
   recreation: 17,
   emeraldHall: 17,
+  necklace: terraceHeight - lawnDrop + 0.5,
   amphitheatre: 1.6,
   entryWing: 1.8,
   bend: 4.8,

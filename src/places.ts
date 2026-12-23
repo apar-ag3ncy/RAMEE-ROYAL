@@ -129,8 +129,8 @@ add(
   landmarkIcons.rooms,
   'northWing',
   'blockAEntry',
-  'First pond · Spa end',
-  'Enter by the pond nearest the spa. The entrance is in the middle of Block A.',
+  'First fountain · Spa end',
+  'Enter by the fountain nearest the spa. The entrance is in the middle of Block A.',
   1,
 )
 add(
@@ -140,8 +140,8 @@ add(
   landmarkIcons.rooms,
   'endWing',
   'blockBEntry',
-  'Second pond · Santorini Garden',
-  'Enter at the second pond, opposite Santorini Garden. Follow the signs inside Block B.',
+  'Second fountain · Santorini Garden',
+  'Enter at the second fountain, opposite Santorini Garden. Follow the signs inside Block B.',
   1,
 )
 add(
@@ -278,7 +278,7 @@ add(
   'emeraldHall',
   'blockBEntry',
   'Room Block B · Ground floor',
-  'Enter by the pond opposite Santorini Garden. Follow the ground floor towards the far end of Block B for Emerald Hall.',
+  'Enter by the fountain opposite Santorini Garden. Follow the ground floor towards the far end of Block B for Emerald Hall.',
 )
 add(
   'pearl',
@@ -329,8 +329,8 @@ add(
   Flower,
   'necklace',
   'necklace',
-  'Poolside gardens',
-  'Follow the path below the cottage terrace. Necklace Garden wraps around the pool towards Santorini Garden.',
+  'Poolside cottage terrace',
+  'Follow the cottage walk to the circular lawn overlooking the pool. Three shallow steps lead into the garden.',
 )
 add(
   'kids',
@@ -350,17 +350,7 @@ add(
   'amphitheatre',
   'amphitheatre',
   'Santorini Garden',
-  'The curved tiers face the fountain. Follow the outer garden path past the sand pit to reach the seating.',
-)
-add(
-  'sandPit',
-  'Sand Pit & Slides',
-  'Leisure',
-  landmarkIcons.garden,
-  'sandPit',
-  'sandPit',
-  'Necklace Garden',
-  'Look for the slides along the outer path between the Necklace Garden gazebo and the amphitheatre.',
+  'The curved tiers face the fountain. Follow the outer garden path to reach the seating.',
 )
 add(
   'fitness',

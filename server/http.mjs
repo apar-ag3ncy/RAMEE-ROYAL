@@ -117,7 +117,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       }
       let result
       if (['requestOtp', 'verifyOtp', 'signup', 'approveSignup', 'rejectSignup'].includes(data?.action))
-        return send(res, 400, { error: 'Sign in with your room number and registered mobile number.' })
+        return send(res, 400, { error: 'Sign in with your mobile number and password.' })
       if (data?.action === 'login') {
         const ip = demo
           ? req.socket.remoteAddress

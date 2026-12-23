@@ -705,8 +705,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                         ? focusedRoom.cottage
                           ? 'Follow the terrace signs from the end of the path.'
                           : focusedRoom.id === 'blockA'
-                            ? 'Enter by the pond nearest the spa, then follow the room signs.'
-                            : 'Enter by the second pond, then follow the room signs.'
+                            ? 'Enter by the fountain nearest the spa, then follow the room signs.'
+                            : 'Enter by the second fountain, then follow the room signs.'
                         : 'Estimated outdoor path. Confirm access with the resort.'}
                     </small>
                   </>
@@ -719,8 +719,8 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                           : focusedRoom.section +
                             '. ' +
                             (focusedRoom.id === 'blockA'
-                              ? 'Enter by the pond nearest the spa.'
-                              : 'Enter by the second pond.')}
+                              ? 'Enter by the fountain nearest the spa.'
+                              : 'Enter by the second fountain.')}
                       </p>
                     ) : scheduled ? (
                       <p className="venue-note">

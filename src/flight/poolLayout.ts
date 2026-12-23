@@ -2,7 +2,7 @@ import * as T from 'three'
 import { meterPerPixel, type Point } from '../geo.ts'
 import { world } from './registration.ts'
 
-// Clockwise from the cottage wall. The two round ponds at the room blocks
+// Clockwise from the cottage wall. The two round fountains at the room blocks
 // register the rotated aerial view to the north-up grid. Leave clearance
 // around the raised lawn where the narrow end turns back on itself.
 const shoreline: Point[] = [

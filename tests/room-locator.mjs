@@ -70,9 +70,10 @@ async function check(engine, width, height, number, title, area) {
   const mobile = offset => '+91900000' + (1000 + width + offset)
   const addGuest = (name, room, offset = 0) =>
     desk({ action: 'saveGuest', name, room, stay: { mobile: mobile(offset) } })
-  const login = async (room, offset = 0) => {
+  const login = async (offset = 0) => {
     await tap('Sign in')
-    await fillLogin(page, { room, mobile: mobile(offset) })
+    await fillLogin(page, { mobile: mobile(offset), password: 'map-' + offset })
+    assert.equal(await page.locator('.rs-login input[name=room]').count(), 0)
     await shot('login')
     await tap('Sign in')
   }
@@ -87,7 +88,7 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('.room-prompt').waitFor()
     assert.equal(await page.locator('.room-pin').count(), 0)
     await shot('anonymous')
-    await login(number)
+    await login()
     await page.locator('.room-pin').waitFor()
     assert.equal(await page.locator('.room-detail h2').textContent(), title)
     assert.match(await page.locator('.room-detail').innerText(), area)
@@ -184,7 +185,7 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('.room-prompt').getByRole('button', { name: 'Sign in' }).waitFor()
     await tap('Home')
     await tap('Find my room')
-    await login('9' + width)
+    await login()
     await page.getByText(/isn’t on the resort plan/).waitFor()
     assert.equal(await page.locator('.room-prompt a[href^="tel:"]').count(), 0)
     assert.equal(await page.locator('.room-pin').count(), 0)
@@ -195,7 +196,7 @@ async function check(engine, width, height, number, title, area) {
     await addGuest('Second Guest', suite, 2)
     await tap('Explore')
     await tap('Room Number')
-    await login(suite, 2)
+    await login(2)
     assert.equal(await page.getByLabel('Guest name', { exact: true }).count(), 0)
     await page.locator('.room-pin').waitFor()
     assert.deepEqual(await page.locator('.pin:visible').allTextContents(), ['Suite ' + suite])

@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, Raycaster, Vector3 } from 'three'
 import { landmarks, meterPerPixel, nodes } from '../src/geo.ts'
-import { gardenEdge, gardenLevel, groundHeight, world } from '../src/flight/registration.ts'
-import { between } from '../src/flight/cottages.ts'
+import {
+  gardenEdge, gardenLevel, groundHeight, terrace, terraceFront, terraceHeight, world,
+} from '../src/flight/registration.ts'
+import { between, cottageOrigin } from '../src/flight/cottages.ts'
+import { outline } from '../src/flight/contours.ts'
 import { W, H } from '../src/flight/soil.ts'
 import { resortTerrain } from '../src/flight/terrain.ts'
 
@@ -35,6 +38,46 @@ test('the entire curved rear of the cottage walk meets the upper garden', () => 
   }
 })
 
+test('both cottage road entrances meet the paving across the full opening', () => {
+  const walk = outline(terrace, cottageOrigin)
+  const [u, v] = world(cottageOrigin)
+  const north = terraceFront.length - 1
+  for (const [start, end] of [[-3, 0.5], [north, north + 2]]) {
+    for (let i = start * walk.steps; i <= end * walk.steps; i++) {
+      const { x, z } = walk.station((walk.count + i) / walk.steps)
+      const gap = terraceHeight - sample(u + x, v + z)
+      assert.ok(gap >= 0 && gap < 0.03, `Cottage paving gap at ${i} is ${gap} m`)
+    }
+  }
+})
+
+test('guest directions follow the road surface at the north junction', () => {
+  for (const start of [nodes.palmTurn, nodes.southWest]) {
+    const road = [start, nodes.lawn, nodes.cottageApproach, nodes.cottageEntry]
+    for (let i = 1; i < road.length; i++) {
+      for (let j = 0; j <= 12; j++) {
+        const point = world(between(road[i - 1], road[i], j / 12))
+        assert.ok(Math.abs(groundHeight(...point) - sample(...point)) < 0.05)
+      }
+    }
+  }
+})
+
+test('the north drive stays level across a car width through both turns', () => {
+  // Survey stations and transverse directions on the curved paving.
+  for (const [u, v, dx, dz] of [
+    [611, 858, 1, 0], [615, 889, 1, -0.41], [626, 906, 1, -0.85],
+    [636, 917, 1, -1.12], [645, 925, 0.61, -1], [655, 930, 0.4, -1],
+    [618, 911, 0.7, 1], [611, 917, 1, 0.75], [608, 924, 1, 0.3], [605, 932, 1, 0],
+  ]) {
+    const [x, z] = world([u, v])
+    const offset = 1.5 / Math.hypot(dx, dz)
+    const levels = [-offset, 0, offset].map(k => sample(x + k * dx, z + k * dz))
+    const tilt = Math.max(...levels) - Math.min(...levels)
+    assert.ok(tilt < 0.12, 'Road tilts ' + tilt + ' m across the lane at ' + [u, v])
+  }
+})
+
 test('the lawn, turning circle and rear lane stay level while the pool stays below', () => {
   for (const point of [
     landmarks.gardenWest, nodes.gardenWest, nodes.laneRear, nodes.laneEast,
@@ -44,7 +87,7 @@ test('the lawn, turning circle and rear lane stay level while the pool stays bel
     assert.equal(groundHeight(x, z), gardenLevel)
     assert.ok(Math.abs(sample(x, z) - gardenLevel) < 0.025)
   }
-  for (const point of [nodes.lowerLanding, nodes.terraceFoot, nodes.stairFoot, landmarks.pool]) {
+  for (const point of [nodes.laneJunction, nodes.terraceFoot, nodes.south, landmarks.pool]) {
     const [x, z] = world(point)
     assert.ok(Math.abs(sample(x, z)) < 0.001)
   }

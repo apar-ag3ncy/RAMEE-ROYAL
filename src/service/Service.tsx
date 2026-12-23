@@ -3,7 +3,6 @@ import { ServiceBell, X, Phone, Profile, line } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
 import { guestMobile } from './guestPassword.mjs'
-import { isRoomNumber } from './room.mjs'
 import { useOrderAlerts } from './orderAlerts'
 import './service.css'
 
@@ -139,7 +138,7 @@ export function useService() {
           setError(
             status === 401 && command?.action === 'login'
               ? 'mobile' in command
-                ? 'Check your room number and registered mobile number. If your room changed, use the new number.'
+                ? 'Check your mobile number and password. For a reset, contact hospitality.'
                 : 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
@@ -219,9 +218,9 @@ function Login({
   dismiss: () => void
 }) {
   const [staff, setStaff] = useState(false)
-  const [issue, setIssue] = useState<'room' | 'mobile' | 'code'>()
+  const [issue, setIssue] = useState<'mobile' | 'password' | 'code'>()
   const [visible, setVisible] = useState(false)
-  const label = staff ? 'Staff code' : 'Mobile number'
+  const label = staff ? 'Staff code' : 'Password'
   function clearIssue() {
     setIssue(undefined)
     dismiss()
@@ -236,10 +235,10 @@ function Login({
           if (busy) return
           // Read the native fields so browser autofill works without an input event.
           const fields = new FormData(e.currentTarget)
-          const room = String(fields.get('room') ?? '').trim()
+          const password = String(fields.get('password') ?? '')
           const mobile = guestMobile(String(fields.get('mobile') ?? ''))
           const code = String(fields.get('code') ?? '').trim()
-          const invalid = staff ? !code && 'code' : !isRoomNumber(room) ? 'room' : !mobile && 'mobile'
+          const invalid = staff ? !code && 'code' : !mobile ? 'mobile' : !password.trim() && 'password'
           clearIssue()
           if (invalid) {
             setIssue(invalid)
@@ -248,42 +247,42 @@ function Login({
           }
           setVisible(false)
           if (staff) void send({ action: 'login', unified: true, code })
-          else void send({ action: 'login', room, mobile })
+          else void send({ action: 'login', mobile, password })
         }}
       >
         <h3>{staff ? 'Staff sign-in' : 'Guest sign-in'}</h3>
         {!staff && (
           <>
-            <p className="rs-login-hint">Use the mobile number registered for your room.</p>
-            <label htmlFor="rs-room">Room number <span aria-hidden="true">User ID</span></label>
+            <p className="rs-login-hint">First time? Choose a password now and use it again next time.</p>
+            <label htmlFor="rs-mobile">Mobile number <span aria-hidden="true">User ID</span></label>
             <input
-              id="rs-room"
-              aria-label="Room number"
-              name="room"
+              id="rs-mobile"
+              aria-label="Mobile number"
+              name="mobile"
+              type="tel"
+              inputMode="tel"
               autoComplete="username"
-              autoCapitalize="characters"
               enterKeyHint="next"
               required
               autoFocus
               readOnly={busy}
               maxLength={32}
-              placeholder="e.g. 204"
-              aria-invalid={issue === 'room'}
-              aria-describedby={issue === 'room' ? 'rs-room-help' : undefined}
+              placeholder="Registered mobile number"
+              aria-invalid={issue === 'mobile'}
+              aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : undefined}
             />
-            {issue === 'room' && (
-              <small id="rs-room-help" role="alert">Enter the room number from your assignment.</small>
+            {issue === 'mobile' && (
+              <small id="rs-mobile-help" role="alert">Enter 10 digits for India or include + and your country code.</small>
             )}
           </>
         )}
-        <label htmlFor="rs-code">{label}{!staff && <span aria-hidden="true">Password</span>}</label>
+        <label htmlFor="rs-code">{label}</label>
         <div className="rs-code">
           <input
             id="rs-code"
             aria-label={label}
-            name={staff ? 'code' : 'mobile'}
+            name={staff ? 'code' : 'password'}
             type={visible ? 'text' : 'password'}
-            inputMode={staff ? 'text' : 'tel'}
             autoComplete={staff ? 'off' : 'current-password'}
             autoCapitalize="none"
             autoCorrect="off"
@@ -291,11 +290,11 @@ function Login({
             enterKeyHint="go"
             autoFocus={staff}
             required
-            maxLength={staff ? 256 : 32}
-            placeholder={staff ? 'Enter staff code' : 'Registered mobile number'}
+            maxLength={256}
+            placeholder={staff ? 'Enter staff code' : 'Enter your password'}
             readOnly={busy}
-            aria-invalid={issue === 'mobile' || issue === 'code'}
-            aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : issue === 'code' ? 'rs-code-help' : undefined}
+            aria-invalid={issue === 'password' || issue === 'code'}
+            aria-describedby={issue === 'password' ? 'rs-password-help' : issue === 'code' ? 'rs-code-help' : undefined}
           />
           <button
             type="button"
@@ -306,9 +305,7 @@ function Login({
             {visible ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
           </button>
         </div>
-        {issue === 'mobile' && (
-          <small id="rs-mobile-help" role="alert">Enter 10 digits for India or include + and your country code.</small>
-        )}
+        {issue === 'password' && <small id="rs-password-help" role="alert">Enter a password.</small>}
         {issue === 'code' && <small id="rs-code-help" role="alert">Enter your staff code.</small>}
         <button className="rs-action" type="submit" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}

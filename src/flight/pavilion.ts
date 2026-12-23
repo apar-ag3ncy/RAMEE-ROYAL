@@ -1,7 +1,7 @@
 import type { Point } from '../geo.ts'
 
 // North-up survey grid. The scallops face the garden. The straight back
-// of the pavilion clears the terrace rail and the top of the pool stairs.
+// of the pavilion faces the continuous terrace wall across the spa drive.
 export const spaOrigin: Point = [620, 1002]
 export const doorStation = 1.5
 export const columnStations = [2, 4, 5.5, 6.33, 7, 8, 9.33, 10.67]

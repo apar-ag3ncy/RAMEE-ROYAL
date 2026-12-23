@@ -99,7 +99,7 @@ function client() {
   }
 }
 
-const signIn = { action: 'login', room: '204', mobile: '+919000000204' }
+const signIn = { action: 'login', mobile: '+919000000204', password: 'guest choice' }
 const provision = { stay: { mobile: signIn.mobile } }
 
 test('simultaneous cold starts initialize one store and retain both logins', async () => {
@@ -138,8 +138,29 @@ test('concurrent mobile assignments cannot grant access to two rooms across cold
   assert.equal(guests.length, 1)
   const room = guests[0].room
   await phone(instance(), { ...signIn, room: room === '204' ? '205' : '204' }, 401)
-  assert.equal((await phone(instance(), { ...signIn, room })).guest.room, room)
+  assert.equal((await phone(instance(), signIn)).guest.room, room)
   assert.equal((await phone(instance())).guest.room, room)
+})
+
+test('two devices setting different first passwords across workers get only one winner', async () => {
+  const { instance, adminSecret, store } = fixture()
+  const desk = client()
+  await desk(instance(), { action: 'login', staff: true, code: adminSecret })
+  await desk(instance(), { action: 'saveGuest', name: 'Invited guest', room: '204', ...provision })
+  const phones = [client(), client()]
+  const workers = [instance(), instance()]
+  const logins = [signIn, { ...signIn, password: 'second choice' }]
+  await Promise.all(phones.map((phone, i) => phone(workers[i])))
+  raceNextWrites(store)
+  const results = await Promise.all(phones.map((phone, i) => phone(workers[i], logins[i], [200, 401])))
+  assert.equal(store.conflicts, 1)
+  assert.equal(results.filter(r => r.role === 'guest').length, 1)
+  const winner = results.findIndex(r => r.role === 'guest')
+  const loser = 1 - winner
+  assert.equal((await phones[winner](instance())).guest.room, '204')
+  assert.deepEqual(await phones[loser](instance()), { role: null })
+  await client()(instance(), logins[loser], 401)
+  assert.equal((await client()(instance(), logins[winner])).guest.room, '204')
 })
 
 test('encrypted storage preserves room checkout and isolates receipts across sign-ins', async () => {
@@ -148,10 +169,9 @@ test('encrypted storage preserves room checkout and isolates receipts across sig
   await desk(instance(), { action: 'login', staff: true, code: adminSecret })
   await desk(instance(), { action: 'saveGuest', name: 'Kept private', room: 'A-007', ...provision })
   const phone = client()
-  const login = { ...signIn, room: 'A-007' }
   await phone(instance(), { action: 'login', roomLogin: true, code: 'a007' }, 401)
-  await phone(instance(), { ...login, room: '007' }, 401)
-  const { guest, products } = await phone(instance(), login)
+  await phone(instance(), { ...signIn, room: '007' }, 401)
+  const { guest, products } = await phone(instance(), signIn)
   assert.equal(guest.room, 'A-007')
   const { id, name, price } = products[0]
   const result = await phone(instance(), {
@@ -169,7 +189,7 @@ test('encrypted storage preserves room checkout and isolates receipts across sig
   assert.equal(current.orders[0].status, 'Preparing')
   assert.ok(!JSON.stringify(current).includes(ticket.name))
   await phone(instance(), { action: 'logout' })
-  assert.deepEqual((await phone(instance(), login)).orders, [])
+  assert.deepEqual((await phone(instance(), signIn)).orders, [])
   assert.equal((await desk(instance())).orders[0].id, ticket.id)
 })
 
@@ -187,7 +207,7 @@ test('the first free order and later menu edits survive a cold start of the encr
     ...provision,
   })
   assert.equal(saved.issuedCode, undefined)
-  const { products } = await guest(instance(), { ...signIn, room: '101' })
+  const { products } = await guest(instance(), signIn)
   assert.deepEqual(products, signedIn.products)
   const items = products.map(({ id, name, price }) => ({ id, name, price, quantity: 1 }))
   assert.equal(items.length, 21)
@@ -241,7 +261,7 @@ test('concurrent guest orders survive a version conflict and stay private across
     const send = client()
     const mobile = '+919000000' + room
     await staff(handler, { action: 'saveGuest', name, room, stay: { mobile } })
-    await send(handler, { action: 'login', mobile, room })
+    await send(handler, { ...signIn, mobile })
     const order = {
       action: 'order',
       key: randomUUID(),
@@ -347,7 +367,7 @@ test('private stay records and per-device approvals persist across Blob workers'
   const second = instance()
   const a = client()
   const b = client()
-  const login = { action: 'login', mobile, room: '101' }
+  const login = { ...signIn, mobile }
   const { guest: pending } = await a(first, login)
   await b(second, login)
   await a(second, { action: 'requestAccess' })

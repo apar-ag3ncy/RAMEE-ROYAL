@@ -11,6 +11,7 @@ import {
   poolRim,
   row,
   type Court,
+  type CourtSide,
 } from './cottages'
 import { basin, ribbon, flagstones } from './masonry'
 import { fieldstone, joinery, mineralWash, plungeWater, roofDeck } from './finishes'
@@ -19,7 +20,7 @@ import { cottagePassages } from './cottagePassages'
 import { passages as passagePlans } from './passagePlan'
 import { columnInset, columnStations, doorStation, spaCanopy, spaOrigin, spaRoof, spaWater } from './pavilion'
 import {
-  gardenLevel, lawnDrop, lawnRadius, railOffset, roundGarden, stairs, terrace, terraceFront,
+  gardenLevel, lawnDrop, lawnRadius, roundGarden, terrace, terraceFront,
   terraceHeight, upperWalk,
 } from './registration'
 
@@ -1542,11 +1543,8 @@ export function makeBuildings(night: boolean): T.Group {
 
   site(...origin, 0, () => {
     const walk = outline(terrace, origin)
-    // The stone continues into the bank. End each rail where the paving
-    // becomes level with the ground again.
-    const wallEnd = (terraceFront.length - 1) * walk.steps + 2
+    const wallEnd = (terraceFront.length - 1) * walk.steps
     const railStart = walk.steps / 2
-    const railEnd = wallEnd - 1
     function poolSide(geometry: T.BufferGeometry) {
       geometry.setIndex(new T.BufferAttribute(geometry.index!.array.slice(0, wallEnd * 6), 1))
       return geometry
@@ -1583,94 +1581,30 @@ export function makeBuildings(night: boolean): T.Group {
       }
     }
 
-    // Intersect the actual wall segments with the two side rails of each
-    // flight. A circular cut misses one end of an oblique or curved landing.
-    const openings = stairs.map(({ head, c, s }) => ({
-      x: (head[0] - origin[0]) * metre,
-      z: (head[1] - origin[1]) * metre,
-      c, s,
-      joins: [0, 0],
-    }))
-    for (let i = railStart; i < railEnd; i++) {
+    // The rail follows only the exposed edge. Both ends run out onto
+    // the road where the bank reaches the same level as the paving.
+    for (let i = railStart; i < wallEnd; i++) {
       const a = walk.station(i / walk.steps)
       const b = walk.station((i + 1) / walk.steps)
       const start: Point = [a.x, a.z], end: Point = [b.x, b.z]
-      const span = Math.hypot(a.x - b.x, a.z - b.z)
-      function railing(lo: number, hi: number) {
-        const width = (hi - lo) * span
-        if (width <= 0.005) return
-        const [x, z] = between(start, end, (lo + hi) / 2)
-        frame(x, z, direction(start, end), () => {
-          box(0, base + 0.043, 0, width + 0.023, 0.136, 0.29, '#ece4d4', 'stone')
-          for (const h of [0.19, 0.96])
-            box(0, base + h, 0, width + 0.035, 0.048, 0.045, cobalt, 'metal')
-          const bars = Math.ceil(width / 0.34)
-          for (let k = 0; k < bars; k++)
-            box(width * (k / bars - 0.5), base + 0.52, 0, 0.035, 0.89, 0.035, indigo, 'metal')
-        })
-      }
-      let from = 0
-      for (const { x, z, s, c, joins } of openings) {
-        const depth = (a.x - x) * s + (a.z - z) * c
-        if (Math.abs(depth) > span + 0.6) continue
-        const left = (a.x - x) * c - (a.z - z) * s
-        const delta = (b.x - a.x) * c - (b.z - a.z) * s
-        if (Math.abs(left) > railOffset + span || Math.abs(delta) < 1e-8) continue
-        const cuts = [-railOffset, railOffset].map((side, k) => {
-          const t = (side - left) / delta
-          if (t >= 0 && t <= 1)
-            joins[k] = depth + t * ((b.x - a.x) * s + (b.z - a.z) * c)
-          return Math.min(1, Math.max(0, t))
-        })
-        railing(0, Math.min(...cuts))
-        from = Math.max(...cuts)
-        break
-      }
-      railing(from, 1)
+      const width = Math.hypot(a.x - b.x, a.z - b.z)
+      const [x, z] = between(start, end, 0.5)
+      frame(x, z, direction(start, end), () => {
+        box(0, base + 0.043, 0, width + 0.023, 0.136, 0.29, '#ece4d4', 'stone')
+        for (const h of [0.19, 0.96])
+          box(0, base + h, 0, width + 0.035, 0.048, 0.045, cobalt, 'metal')
+        const bars = Math.ceil(width / 0.34)
+        for (let k = 0; k < bars; k++)
+          box(width * (k / bars - 0.5), base + 0.52, 0, 0.035, 0.89, 0.035, indigo, 'metal')
+      })
     }
-    for (const i of [railStart, railEnd]) {
+    for (const i of [railStart, wallEnd]) {
       const { x, z } = walk.station(i / walk.steps)
       box(x, base + 0.52, z, 0.084, 0.95, 0.084, cobalt, 'metal')
     }
 
-    // The pool stair treads head out from a short, level apron. Change the
-    // pitch of the coping and both handrails together at the rest landing.
-    stairs.forEach(({ yaw, start, mid, lower, length, treads, height }, j) => {
-      const { x, z, joins } = openings[j]
-      frame(x, z, yaw, () => {
-        const width = railOffset * 2 - 0.18
-        for (const { back, front, top: h } of treads) {
-          const depth = front - back
-          const center = (front + back) / 2
-          box(0, h / 2 - 0.04, center, width, h, depth, '#234d91')
-          box(0, h - 0.02, center + 0.01, width, 0.046, depth + 0.02, '#f7f2e9', 'paving')
-        }
-        joins.forEach((join, k) => {
-          const offset = (k ? 1 : -1) * railOffset
-          const stations = [join, start, mid, lower, length]
-          const path: Point[] = stations.map((d) => [offset, d])
-          const level = (t: number) => height(stations[Math.round(t * (stations.length - 1))])
-          surface(ribbon(path, 0.24, -0.045, (t) => level(t) + 0.11), 0, lime, 'stone')
-          surface(ribbon(path, 0.27, (t) => level(t) + 0.105, (t) => level(t) + 0.16), 0, cream)
-          for (const h of [0.27, 0.96])
-            surface(ribbon(path, 0.05, (t) => level(t) + h - 0.024, (t) => level(t) + h + 0.024), 0, cobalt, 'metal')
-          for (let n = 1; n < stations.length; n++) {
-            const a = stations[n - 1], b = stations[n]
-            const count = Math.ceil((b - a) / 0.31)
-            for (let p = 0; p < count; p++) {
-              const d = a + (b - a) * p / count
-              const size = p === 0 || p % 5 === 0 ? 0.064 : 0.032
-              box(offset, height(d) + 0.55, d, size, 0.85, size, indigo, 'metal')
-            }
-          }
-          box(offset, 0.5, length, 0.07, 0.98, 0.07, cobalt, 'metal')
-        })
-        shadow(0, length, width + 1, 1.15, 0.018)
-      })
-    })
-
     // The curved stone refreshment counter sits against the retaining wall,
-    // between the lower flight and the pool. Keep the service hatch in shade.
+    // between the spa forecourt and pool. Keep the service hatch in shade.
     const kiosk = walk.station(12.83)
     frame(kiosk.x, kiosk.z, kiosk.yaw, () => {
       const mass = outline(
@@ -1822,11 +1756,13 @@ export function makeBuildings(night: boolean): T.Group {
     )
   }
 
-  function plunge(c: Court, y: number) {
-    const rim = poolRim(c)
+  function plunge(c: Court, y: number, courtSide: CourtSide) {
+    const rim = poolRim(c, courtSide)
     const water = basin(rim, c.at(0.249, 0.51), c.yaw)
     surface(water, y + 0.036, '#ffffff', 'water')
     surface(ribbon([...rim, rim[0]], 0.148, 0, 0.108), y, '#bf8065')
+    // The smaller downstairs patios keep their tiled deck clear of furniture.
+    if (courtSide === 'front') return
     const lawn: Point[] = []
     for (let j = 0; j <= 9; j++)
       lawn.push(c.at(0.607 + 0.046 * sin((j * PI) / 9), 0.14 + 0.076 * j))
@@ -1862,8 +1798,9 @@ export function makeBuildings(night: boolean): T.Group {
     })
   }
 
-  function courtyard(c: Court, pool: boolean, first: boolean) {
-    const base = pool ? gardenLevel : terraceHeight
+  function courtyard(c: Court, courtSide: CourtSide, first: boolean) {
+    const gardenSide = courtSide === 'rear'
+    const base = gardenSide ? gardenLevel : terraceHeight
     const y = base + patioHeight
     const { gate, yaw, width, rear, facade, front } = c
     // A continuous tiled floor follows the wall arc up to the threshold.
@@ -1918,7 +1855,7 @@ export function makeBuildings(night: boolean): T.Group {
     })
     onWall(0.51 - 1.48 / c.span, () => windowBay(1.84, 1.17, base))
     onWall(0.51 + 0.91 / c.span, () => lamp(0, base + 2.51, 0.036, 1.24))
-    if (pool) plunge(c, y)
+    plunge(c, y, courtSide)
     const [dx, dz] = facade(0.51)
     const face = direction(facade(0.43), facade(0.58))
     frame(dx, dz, face, () => {
@@ -1932,7 +1869,7 @@ export function makeBuildings(night: boolean): T.Group {
       const tangent = direction(path[1], path[3]) + (side < 0 ? PI : 0)
       frame(x, z, tangent, () => {
         lamp(0, y + 1.41, 0.165, 0.92)
-        if (pool)
+        if (gardenSide)
           frame(0, -0.145, PI, () => {
             piece(gateShape, 0, y + 0.69, 0.008, 0.65, 0.526, 1, lime)
             piece(gateShape, 0, y + 0.735, 0.014, 0.49, 0.44, 1, '#ae9275')
@@ -2127,8 +2064,8 @@ export function makeBuildings(night: boolean): T.Group {
             frame(0, 0.092, 0, () => windowBay(5.31, 1.21))
         }),
       )
-      for (const pool of [false, true]) {
-        row(curve, pool ? spec.rear : spec.front).forEach((c, i) => courtyard(c, pool, i === 0))
+      for (const side of ['front', 'rear'] as const) {
+        row(curve, spec[side]).forEach((c, i) => courtyard(c, side, i === 0))
       }
       // Small glazed drops in triangular groups on the flowing plaster bands.
       const dropShape = new T.Shape()
@@ -2161,7 +2098,7 @@ export function makeBuildings(night: boolean): T.Group {
   )
 
   // The spa sits below the cottage rail. Its glazed entry and canopy
-  // follow separate curves around the recessed pool at the foot of the steps.
+  // follow separate curves around the recessed pool beside the forecourt.
   site(...spaOrigin, 0, () => {
     const spaBasin = outline(spaWater, spaOrigin)
     surface(spaBasin.slab(), 0.18, '#ffffff', 'water')

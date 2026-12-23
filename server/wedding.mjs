@@ -257,6 +257,7 @@ export async function patchStay(tx, id, stay, team) {
         await tx.batch([
           { sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] },
           { sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] },
+          { sql: 'DELETE FROM guestLogins WHERE guestId=?', args: [id] },
           {
             sql: `INSERT INTO stays(guestId,mobile,profile) VALUES (?,?,'{}')
               ON CONFLICT(guestId) DO UPDATE SET mobile=excluded.mobile`,

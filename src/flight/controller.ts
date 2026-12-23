@@ -30,11 +30,10 @@ const focusViews: Partial<Record<Landmark, FocusView>> = {
   recreation: { yaw: -84, pitch: 32, distance: 74 },
   emeraldHall: { yaw: -115, pitch: 32, distance: 72 },
   kids: { yaw: -84, pitch: 52, distance: 43 },
-  sandPit: { yaw: 36, pitch: 54, distance: 41 },
   amphitheatre: { yaw: 137, pitch: 46, distance: 58 },
   spa: { yaw: 36, pitch: 53, distance: 56 },
   gardenEast: { yaw: 148, pitch: 58, distance: 78 },
-  necklace: { yaw: 5 },
+  necklace: { yaw: 5, pitch: 54, distance: 32 },
   pool: { yaw: 284 },
   fountain: { yaw: 324 },
   lawn: { yaw: 6, distance: 126 },
@@ -253,13 +252,17 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
         )
       } else {
         const view = focusViews[state.active.location]
+        // Centre the raised circular lawn in the close-up, above the venue card.
+        const pitch = view?.pitch ?? 38
+        const yaw = view?.yaw ?? nav.getPose().yaw
+        const shift = state.active.location === 'necklace' ? groundHeight(...point) / Math.tan(pitch * rad) : 0
         nav.flyTo(
           {
-            x: point[0],
-            z: point[1],
+            x: point[0] - Math.sin(yaw * rad) * shift,
+            z: point[1] - Math.cos(yaw * rad) * shift,
             distance: view?.distance ?? 106,
-            pitch: view?.pitch ?? 38,
-            yaw: view?.yaw ?? nav.getPose().yaw,
+            pitch,
+            yaw,
           },
           instant ? 0 : 0.6,
         )

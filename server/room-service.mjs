@@ -139,6 +139,12 @@ const schema = [
     id TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL,
     codeHash TEXT UNIQUE, active INTEGER NOT NULL DEFAULT 1, listed INTEGER NOT NULL DEFAULT 0
   )`,
+  // Separate from retired, staff-issued passwords which may still be present
+  // in older stores and were not bound to the current phone number.
+  `CREATE TABLE IF NOT EXISTS guestLogins (
+    guestId TEXT PRIMARY KEY REFERENCES guests(id) ON DELETE CASCADE,
+    salt TEXT NOT NULL, verifier TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL,
     category TEXT NOT NULL, photo TEXT NOT NULL, price INTEGER NOT NULL,
@@ -268,9 +274,9 @@ const schema = [
   ...weddingSchema,
   // Retire old guest sign-in methods. Staff sessions have no prefix.
   `DELETE FROM pushSubscriptions WHERE deviceId IN (
-    SELECT id FROM martSessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%')
+    SELECT id FROM martSessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%' OR tokenHash LIKE 'room-mobile:%')
   )`,
-  "DELETE FROM sessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%')",
+  "DELETE FROM sessions WHERE (tokenHash LIKE 'mart:%' OR tokenHash LIKE 'password:%' OR tokenHash LIKE 'room-mobile:%')",
 ]
 
 const photos = [...menuOrder.keys(), 'chai', 'towels', 'none']
@@ -388,7 +394,7 @@ export class RoomService {
   sessionKeys(token) {
     const hash = this.sessionHash(token)
     // Sessions are valid only for the sign-in method used by this device.
-    return [hash, 'room-mobile:' + hash]
+    return [hash, 'guest-login:' + hash]
   }
 
   // This read never depends on a session, even when the browser sends a staff cookie.
@@ -559,7 +565,7 @@ export class RoomService {
   }
 
   async startSession(tx, token, previous, guestId, credential, room) {
-    const seconds = guestId ? 72 * 3600 : 8 * 3600
+    const seconds = guestId ? 30 * 24 * 3600 : 8 * 3600
     const hash = this.sessionKeys(token)[room ? 1 : 0]
     const now = Date.now()
     await tx.batch([
@@ -632,7 +638,7 @@ export class RoomService {
         ? 'Check your sign-in details or contact hospitality.'
         : staffLogin
           ? 'That access code is invalid or expired.'
-          : 'Check your room number and registered mobile number.',
+          : 'Check your mobile number and password.',
       401,
     )
     return login
@@ -742,7 +748,7 @@ export class RoomService {
         assertAccess(me, 'hospitality')
         return importGuests(tx, data.rows, me.team, saveGuest)
       }
-      if (['saveGuest', 'restore', 'revoke', 'signOutGuest'].includes(data.action)) {
+      if (['saveGuest', 'restore', 'revoke', 'signOutGuest', 'resetGuestPassword'].includes(data.action)) {
         assertAccess(me, 'hospitality')
         await saveGuest(tx, data, me.team)
         return
@@ -927,7 +933,7 @@ async function editProduct(tx, data, upload) {
 
 async function saveGuest(tx, data, team) {
   if (data.action === 'saveGuest') {
-    requireValue(data.password === undefined, 'Use the registered mobile number. Refresh the guest form.')
+    requireValue(data.password === undefined, 'Guests choose their own password at sign-in.')
     const name = text(data.name, 70)
     const room = text(data.room, 32, false)
     requireValue(
@@ -960,7 +966,9 @@ async function saveGuest(tx, data, team) {
       sql: 'UPDATE guests SET name=?,room=?,listed=CASE WHEN room=? AND name=? THEN listed ELSE 0 END WHERE id=?',
       args: [name, room, room, name, id],
     })
-    if (name !== guest.name || room !== guest.room) {
+    // Initial allocation should appear on the guest's signed-in device.
+    // Changing a previous room or the guest's identity still revokes access.
+    if (name !== guest.name || (guest.room && room !== guest.room)) {
       await resetSharing(tx, id)
       await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] })
       await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
@@ -975,7 +983,10 @@ async function saveGuest(tx, data, team) {
     await checkGuestIdentity(tx, guest)
   }
   await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] })
-  if (data.action === 'signOutGuest') {
+  if (data.action === 'resetGuestPassword') {
+    await tx.execute({ sql: 'DELETE FROM guestLogins WHERE guestId=?', args: [id] })
+  }
+  if (data.action === 'signOutGuest' || data.action === 'resetGuestPassword') {
     await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
     return
   }

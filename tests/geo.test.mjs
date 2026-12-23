@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grid, inside, landmarks, position, nodes, route, distance } from '../src/geo.ts'
-import { gardenLevel, groundHeight, roomPonds, terraceHeight, world } from '../src/flight/registration.ts'
+import { gardenLevel, groundHeight, roomFountains, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('supplied pin and landmarks stay on the same north-up grid', () => {
   const p = grid(24.4941136, 73.654232)
@@ -63,22 +63,22 @@ function checkWalk(start, stop, verify) {
   }
 }
 
-test('the upper garden is reached without descending the pool stairs', () => {
+test('the upper garden is reached around the end cottage', () => {
   const { path } = route('reception', 'gardenWest')
-  assert.ok(!path.includes(nodes.lowerLanding))
+  assert.ok(!path.includes(nodes.laneJunction))
   assert.ok(path.includes(nodes.cottageRear))
   assert.ok(distance(path.at(-1), landmarks.gardenWest) < 80)
   checkClimb('path', terraceHeight)
 })
 
-function checkClimb(start, initial) {
+function checkClimb(start, initial, stop = 'gardenWest', end = gardenLevel) {
   let previous = initial
-  checkWalk(start, 'gardenWest', (point) => {
+  checkWalk(start, stop, (point) => {
     const height = groundHeight(...world(point))
-    assert.ok(height >= previous && height - previous < 0.15)
+    assert.ok(height >= previous && height - previous < 0.15, 'Uneven grade at ' + point)
     previous = height
   })
-  assert.equal(previous, gardenLevel)
+  assert.equal(previous, end)
 }
 
 test('the outer lane climbs gradually from the pool to the upper garden', () => {
@@ -87,13 +87,44 @@ test('the outer lane climbs gradually from the pool to the upper garden', () => 
   checkClimb('laneStart', 0)
 })
 
-test('the spa and room-block approaches clear the two circular ponds', () => {
+test('the west cottage approach rounds the bank without crossing the retaining wall', () => {
+  for (const start of ['gardenLane', 'laneJunction', nodes.laneJunction]) {
+    const { path } = route(start, 'path')
+    assert.deepEqual(path.slice(-4), [nodes.laneWest, nodes.cottageTip, nodes.cottageWest, nodes.path])
+    let last = 0
+    checkWalk(start, 'path', (point) => {
+      const level = groundHeight(...world(point))
+      assert.ok(Math.abs(level - last) < 0.15, 'Abrupt change at ' + point)
+      last = level
+    })
+    assert.equal(last, terraceHeight)
+  }
+})
+
+test('walking from the spa to the cottages goes around the terrace wall', () => {
+  for (const start of ['spa', nodes.spa]) {
+    const { path } = route(start, 'cottage')
+    assert.ok(path.includes(nodes.roomTurn))
+    assert.ok(path.includes(nodes.cottageEntry))
+  }
+  checkWalk('spa', 'south', (point) => assert.equal(groundHeight(...world(point)), 0))
+})
+
+test('both arms of the lawn road meet the 1101 walk without a step', () => {
+  for (const start of ['palm', 'south']) {
+    assert.deepEqual(route(start, 'cottageBend').path.slice(-4),
+      [nodes.lawn, nodes.cottageApproach, nodes.cottageEntry, nodes.cottageBend])
+    checkClimb(start, 0, 'cottageBend', terraceHeight)
+  }
+})
+
+test('the spa and room-block approaches clear both entrance fountains', () => {
   assert.ok(distance(nodes.spa, landmarks.spa) < 60)
   assert.ok(route('pool', 'fountain').path.includes(nodes.blockB))
   for (const stop of ['fountain', 'blockAEntry', 'blockBEntry']) {
     checkWalk('spa', stop, (point) => {
       assert.equal(groundHeight(...world(point)), 0)
-      for (const [x, y, r] of roomPonds) assert.ok(distance(point, [x, y]) > r + 5)
+      for (const [x, y, r] of roomFountains) assert.ok(distance(point, [x, y]) > r + 5)
     })
   }
   for (const [stop, entrance] of [
@@ -105,10 +136,9 @@ test('the spa and room-block approaches clear the two circular ponds', () => {
   }
 })
 
-test('the outer garden route avoids the seating, sand pit and gazebo', () => {
-  checkWalk('necklace', 'fountain', (point) => {
+test('the outer garden route avoids the seating and gazebo', () => {
+  checkWalk('gardenLane', 'fountain', (point) => {
     assert.ok(distance(point, [512, 1331]) > 61)
     assert.ok(distance(point, [557, 1376]) > 13)
-    assert.ok(distance(point, [436, 1328]) > 19)
   })
 })
