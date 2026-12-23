@@ -210,6 +210,25 @@ test('staff-only login rejects guest codes and preserves the guest session until
 const roomLogin = { action: 'login', roomLogin: true, code: '42', name: 'Guest one' }
 const unifiedLogin = (code, name) => ({ action: 'login', unified: true, code, name })
 
+test('guest registration and login use the same complete mobile number across phone formats', async (t) => {
+  const { client } = fixture(t)
+  const desk = client()
+  await desk.staffLogin()
+  const guest = { action: 'saveGuest', name: 'Phone formats', room: '307', password: otherLogin.password }
+  const saved = await desk.send({ ...guest, stay: { mobile: '090000 00307' } })
+  assert.equal(saved.guests[0].stay.mobile, '+919000000307')
+  await desk.send({ ...guest, name: 'Duplicate', stay: { mobile: '0091 90000.00307' } }, 409)
+  for (const mobile of ['9000000307', '91 90000-00307', '09000000307', '0091 90000.00307', '+91\u00a090000\u202f00307']) {
+    const phone = client()
+    const result = await phone.send({ ...otherLogin, mobile })
+    assert.equal(result.guest.room, '307')
+    assert.equal((await phone.send()).guest.id, result.guest.id)
+  }
+  for (const mobile of ['9000000307x', '1239000000307', '+1 9000000307', '0091 90000003070']) {
+    await client().send({ ...otherLogin, mobile }, 401)
+  }
+})
+
 test('a guest’s mobile and password resolve only their assigned room and preserve device privacy', async (t) => {
   const { client, staff, id, handler } = await assignedRoom(t)
   const phone = client()
@@ -1848,4 +1867,92 @@ test('a queue admission failure rolls back the message and allows a clean retry'
   const admin = await staff.send()
   assert.deepEqual(admin.announcements, [])
   assert.deepEqual(admin.scheduledAnnouncements, [])
+})
+
+const signup = { ...otherLogin, action: 'signup', name: 'New Guest' }
+
+test('first-time signup grants no guest privileges until the desk confirms the assignment', async (t) => {
+  const teamSecrets = { hospitality: randomUUID(), mart: randomUUID() }
+  const { client } = fixture(t, { teamSecrets })
+  const phone = client(), owner = client(), desk = client(), mart = client()
+  await owner.staffLogin()
+  await phone.send({ ...signup, room: '204' }, 400)
+  await phone.send({ ...signup, password: 'two words 4' }, 400)
+  const pending = await phone.send(signup)
+  const { id } = pending.signup
+  assert.ok(id)
+  assert.equal(pending.role, null)
+  for (const field of ['guest', 'guests', 'directory', 'orders', 'signups'])
+    assert.equal(pending[field], undefined)
+  assert.equal((await phone.send()).signup.id, id)
+  await phone.send({ action: 'order', room: '204' }, 401)
+  await phone.send({ action: 'requestAccess' }, 401)
+  const returning = client()
+  await returning.send({ ...otherLogin, password: 'wrong pass phrase 1' }, 401)
+  assert.equal((await returning.send(otherLogin)).signup.id, id)
+  const { signups, guests } = await owner.send()
+  assert.equal(guests.length, 0)
+  assert.equal(signups.length, 1)
+  assert.ok(signups[0].createdAt > 0)
+  assert.deepEqual(signups[0], { id, mobile: '+919000000307', name: signup.name, createdAt: signups[0].createdAt })
+  assert.deepEqual((await desk.staffLogin(teamSecrets.hospitality)).signups, signups)
+  assert.equal((await mart.staffLogin(teamSecrets.mart)).signups, undefined)
+  const approve = { action: 'approveSignup', id, guestId: null, room: '204' }
+  await mart.send(approve, 403)
+  await mart.send({ action: 'rejectSignup', id }, 403)
+  const approved = await desk.send(approve)
+  assert.equal(approved.guests.length, 1)
+  assert.equal(approved.guests[0].hasPassword, true)
+  assert.equal(approved.signups?.length ?? 0, 0)
+  await owner.send(approve, 409)
+  for (const guest of [await returning.send(), await client().send(otherLogin)]) {
+    assert.equal(guest.role, 'guest')
+    assert.equal(guest.roomOnly, true)
+    assert.equal(guest.guest.room, '204')
+    assert.deepEqual(guest.directory, [])
+    assert.equal(guest.signup, undefined)
+  }
+})
+
+test('signup links the exact preassigned mobile and does not restore a signed-out session', async (t) => {
+  const { staff, client, handler, id: unrelatedId } = await assignedRoom(t)
+  const { guests } = await staff.send({
+    action: 'saveGuest', name: 'Registered Guest', room: '307', stay: { mobile: signup.mobile },
+  })
+  const guestId = guests.find((g) => g.id !== unrelatedId).id
+  const phone = client()
+  const { signup: { id } } = await phone.send(signup)
+  const approve = { action: 'approveSignup', id, guestId, room: '307' }
+  await staff.send({ ...approve, guestId: unrelatedId }, 409)
+  await staff.send({ ...approve, guestId: null }, 409)
+  await staff.send({ ...approve, room: '409' }, 409)
+  const cookie = phone.cookie
+  await phone.send({ action: 'logout' })
+  assert.equal((await request(handler, undefined, { cookie })).body.signup, undefined)
+  const saved = await staff.send(approve)
+  assert.equal(saved.guests.length, 2)
+  assert.equal(saved.guests.find((g) => g.id === guestId).name, 'Registered Guest')
+  assert.equal((await request(handler, undefined, { cookie })).body.role, null)
+  assert.equal((await phone.send(otherLogin)).guest.room, '307')
+})
+
+test('signup cannot replace a password or reactivate a revoked guest, and rejection ends pending access', async (t) => {
+  const { client, staff, id: guestId } = await assignedRoom(t)
+  const phone = client()
+  const { signup: { id } } = await phone.send({ ...signup, mobile: guestLogin.mobile })
+  const approve = { action: 'approveSignup', id, guestId, room: 'Suite 42' }
+  await staff.send(approve, 409)
+  assert.equal((await client().send(guestLogin)).guest.room, 'Suite 42')
+  await staff.send({ action: 'rejectSignup', id })
+  assert.equal((await phone.send()).signup, undefined)
+  await phone.send({ ...guestLogin, password: signup.password }, 401)
+  await staff.send(approve, 409)
+  const saved = await staff.send({
+    action: 'saveGuest', name: signup.name, room: '307', stay: { mobile: signup.mobile },
+  })
+  const revoked = saved.guests.find((g) => g.id !== guestId).id
+  await staff.send({ action: 'revoke', id: revoked })
+  const pending = await phone.send(signup)
+  await staff.send({ ...approve, id: pending.signup.id, guestId: revoked, room: '307' }, 409)
+  assert.equal((await phone.send()).role, null)
 })

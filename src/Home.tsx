@@ -9,6 +9,7 @@ type HomeProps = {
   connecting: boolean
   guest?: GuestSnapshot
   staff: boolean
+  pending: boolean
   go: (view: Page) => void
   locateRoom: () => void
   night: boolean
@@ -18,12 +19,12 @@ type HomeProps = {
 }
 
 export function Home({
-  guest, staff, go, locateRoom, night, now, unread, alerts, setup, connecting,
+  guest, staff, pending, go, locateRoom, night, now, unread, alerts, setup, connecting,
 }: HomeProps) {
   const date = inUdaipur(now).slice(0, 10)
   const map = night ? '/guide/map-night' : '/guide/map-day'
   const name = guest?.guest.name
-  const account = staff ? 'Dashboard' : guest ? roomLabel(guest.guest.room) : 'Sign in'
+  const account = staff ? 'Dashboard' : guest ? roomLabel(guest.guest.room) : pending ? 'My stay' : 'Sign in'
   return (
     <div className="guide-page guide-home">
       <div className="home-masthead">

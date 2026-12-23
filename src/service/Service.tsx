@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { ServiceBell, X, Phone, Profile, line } from '../icons'
 import { desk } from '../places'
 import type { Command, Send, Snapshot } from './model'
-import { guestMobile } from './guestPassword.mjs'
+import { guestMobile, validGuestPassword } from './guestPassword.mjs'
 import './service.css'
 
 export function unavailable() {
@@ -130,7 +130,7 @@ export function useService() {
           setError(
             status === 401 && command?.action === 'login'
               ? 'mobile' in command
-                ? 'Check your mobile number and password.'
+                ? 'Check your number and password. New here? Choose Sign up. For a reset, ask hospitality.'
                 : 'Check your staff access code and try again.'
               : err instanceof RequestError
                 ? err.message
@@ -194,27 +194,64 @@ function Login({
   dismiss: () => void
 }) {
   const [staff, setStaff] = useState(false)
-  const [phone, setPhone] = useState('')
-  const [secret, setSecret] = useState('')
+  const [signup, setSignup] = useState(false)
+  const [issue, setIssue] = useState<'mobile' | 'password' | 'code'>()
   const [visible, setVisible] = useState(false)
-  const mobile = guestMobile(phone)
-  const ready = !!secret.trim() && (staff || !!mobile)
   const label = staff ? 'Staff code' : 'Password'
+  function clearIssue() {
+    setIssue(undefined)
+    dismiss()
+  }
   return (
     <div className="rs-login">
       <form
+        key={label}
+        onInput={clearIssue}
         onSubmit={(e) => {
           e.preventDefault()
-          if (!ready || busy) return
+          if (busy) return
+          // Autofill can update the native inputs without firing a React change.
+          const fields = new FormData(e.currentTarget)
+          const mobile = guestMobile(String(fields.get('mobile') ?? ''))
+          const secret = String(fields.get(staff ? 'code' : 'password') ?? '')
+          const invalid = staff ? (!secret.trim() && 'code')
+            : !mobile ? 'mobile' : !validGuestPassword(secret) && 'password'
+          clearIssue()
+          if (invalid) {
+            setIssue(invalid)
+            e.currentTarget.querySelector<HTMLInputElement>(`input[name="${invalid}"]`)?.focus()
+            return
+          }
           setVisible(false)
-          void send(staff
-            ? { action: 'login', unified: true, code: secret.trim() }
-            : { action: 'login', mobile, password: secret })
+          if (staff) void send({ action: 'login', unified: true, code: secret.trim() })
+          else if (signup) void send({
+            action: 'signup', name: String(fields.get('name') ?? '').trim(), mobile, password: secret,
+          })
+          else void send({ action: 'login', mobile, password: secret })
         }}
       >
-        <h3>Welcome</h3>
+        <h3>{staff ? 'Staff sign-in' : signup ? 'Guest sign-up' : 'Guest sign-in'}</h3>
         {!staff && (
           <>
+            <button
+              className="rs-signup-link"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                clearIssue()
+                setVisible(false)
+                setSignup(!signup)
+              }}
+            >
+              {signup ? 'Already registered? Sign in' : 'First time here? Sign up'}
+            </button>
+            {signup && (
+              <>
+                <label htmlFor="rs-name">Full name</label>
+                <input id="rs-name" name="name" autoComplete="name" autoFocus required
+                  maxLength={70} placeholder="Name on your invitation" readOnly={busy} />
+              </>
+            )}
             <label htmlFor="rs-mobile">Mobile number</label>
             <input
               id="rs-mobile"
@@ -226,27 +263,23 @@ function Login({
               required
               enterKeyHint="next"
               maxLength={32}
-              placeholder="Registered mobile number"
-              value={phone}
+              placeholder={signup ? 'Your mobile number' : 'Registered mobile number'}
               readOnly={busy}
-              onChange={(e) => {
-                dismiss()
-                setPhone(e.target.value)
-              }}
+              aria-invalid={issue === 'mobile'}
+              aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : undefined}
             />
-            {phone.trim() && !mobile && (
-              <small role="status">Enter 10 digits for India, or include your country code.</small>
+            {issue === 'mobile' && (
+              <small id="rs-mobile-help" role="alert">Enter 10 digits for India, or use + and your country code.</small>
             )}
           </>
         )}
         <label htmlFor="rs-code">{label}</label>
         <div className="rs-code">
           <input
-            key={label}
             id="rs-code"
             name={staff ? 'code' : 'password'}
             type={visible ? 'text' : 'password'}
-            autoComplete={staff ? 'off' : 'current-password'}
+            autoComplete={staff ? 'off' : signup ? 'new-password' : 'current-password'}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -254,13 +287,10 @@ function Login({
             autoFocus={staff}
             required
             maxLength={staff ? 256 : 128}
-            placeholder={staff ? 'Enter staff code' : '3 words and a number'}
-            value={secret}
+            placeholder={staff ? 'Enter staff code' : signup ? 'Choose a password' : 'Enter your password'}
             readOnly={busy}
-            onChange={(e) => {
-              dismiss()
-              setSecret(e.target.value)
-            }}
+            aria-invalid={issue === 'password' || issue === 'code'}
+            aria-describedby={issue && issue !== 'mobile' ? 'rs-code-help' : signup ? 'rs-new-password' : undefined}
           />
           <button
             type="button"
@@ -271,24 +301,56 @@ function Login({
             {visible ? <EyeOff size={21} aria-hidden /> : <Eye size={21} aria-hidden />}
           </button>
         </div>
-        <button className="rs-action" type="submit" disabled={busy || !ready}>
-          {busy ? 'Signing in…' : 'Sign in'}
+        {issue && issue !== 'mobile' && (
+          <small id="rs-code-help" role="alert">
+            {staff ? 'Enter your staff code.' : 'Use at least three words and a digit. Check the spaces.'}
+          </small>
+        )}
+        {signup && (
+          <p id="rs-new-password">Use at least three words and a digit. Hospitality confirms your room.</p>
+        )}
+        <button className="rs-action" type="submit" disabled={busy}>
+          {signup ? (busy ? 'Creating account…' : 'Sign up') : (busy ? 'Signing in…' : 'Sign in')}
         </button>
         <button
           type="button"
           className="rs-switch-login"
           disabled={busy}
           onClick={() => {
-            dismiss()
+            clearIssue()
+            setSignup(false)
             setStaff(!staff)
             setVisible(false)
-            setSecret('')
-            setPhone('')
           }}
         >
           {staff ? 'Use mobile number' : 'Use staff code'}
         </button>
       </form>
+    </div>
+  )
+}
+
+function PendingSignup({ id, session }: { id: string; session: Session }) {
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState(false)
+  const { sync, busy } = session
+  return (
+    <div className="rs-login">
+      <div className="rs-pending">
+        <h3>Room pending</h3>
+        <p>You’re signed in. Show this reference to the hospitality team so they can confirm your mobile number and room.</p>
+        <strong>{id.slice(0, 8).toUpperCase()}</strong>
+        <p role="status">{checked ? 'Still waiting for confirmation.' : 'Your room will appear here automatically.'}</p>
+        <button className="rs-action" disabled={busy || checking} onClick={async () => {
+          setChecking(true)
+          const result = await sync()
+          setChecked(result?.role === null && !!result.signup)
+          setChecking(false)
+        }}>{checking ? 'Checking…' : 'Check status'}</button>
+        <button className="rs-switch-login" disabled={busy || checking} onClick={() => sync({ action: 'logout' })}>
+          Sign out
+        </button>
+      </div>
     </div>
   )
 }
@@ -311,7 +373,11 @@ export default function Service({
   const staff = data?.role === 'admin'
   const shopping = mart && data && !staff
   const login = data?.role === null && (
-    <Login busy={busy} send={sync} dismiss={dismiss} />
+    data.signup ? (
+      <PendingSignup id={data.signup.id} session={session} />
+    ) : (
+      <Login busy={busy} send={sync} dismiss={dismiss} />
+    )
   )
   useLayoutEffect(() => {
     const el = dialog.current!
@@ -320,7 +386,7 @@ export default function Service({
     el.querySelector('h2')?.focus({ preventScroll: true })
     return () => el.close()
   }, [staff])
-  const title = staff ? 'Wedding team' : label
+  const title = staff ? 'Wedding team' : data?.role === null && data.signup ? 'My stay' : label
   const Symbol = title === 'Sign in' ? Profile : ServiceBell
   return (
     <dialog

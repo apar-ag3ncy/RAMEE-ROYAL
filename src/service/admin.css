@@ -702,6 +702,15 @@
   gap: 10px;
   min-height: 44px;
 }
+.desk-signup fieldset {
+  margin-top: 12px;
+}
+.desk-signup .desk-actions {
+  margin-top: 0;
+}
+.desk-signup .desk-check input {
+  flex: none;
+}
 .desk-check input {
   min-height: 0;
   width: 20px;

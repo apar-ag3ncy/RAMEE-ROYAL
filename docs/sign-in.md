@@ -4,7 +4,14 @@ Tap **Sign in** on Home. Guests enter their registered mobile number and passwor
 
 ## Guest sign-in
 
-Each guest needs an active account with a unique mobile number, a password and one assigned room. Guests sharing a room use separate accounts. Enter ten digits for an Indian mobile number or include the country code with a leading `+`. Type the password exactly as provided by hospitality, including spaces and capital letters.
+Guests sharing a room use separate accounts. Enter ten digits for an Indian mobile number or include the country code with a leading `+`. Type the password exactly as you chose it or received it from hospitality, including spaces and capital letters.
+
+### First visit
+
+1. Select **First time here? Sign up**. Enter the name on the invitation, a mobile number and a password with at least three words and one digit. If hospitality has already set a password, use **Sign in** instead. Sign-up cannot reset an existing password.
+2. Show the **Room pending** reference to hospitality on your phone. Keep your password private. The request is valid for 72 hours. The latest phone signed in with this password will receive the room when approved.
+3. The owner or hospitality team opens **Guests → Pending sign-ups**. Verify the guest's identity and phone ownership in person against the invitation list, then match the reference displayed on their device. A matching mobile keeps the existing guest record and room. For a new guest or missing assignment, enter the assigned room. If details differ, resolve the mismatch before approving. Dismiss incorrect requests.
+4. Tap **Approve sign-up**. My Stay refreshes automatically, or the guest can tap **Check status**. Approval enables the same limited room access as password sign-in. Private details still require the separate device check below.
 
 Guest sign-in lasts up to 72 hours. It enables room directions, delivery, room requests, help and buggy requests. Guests can track their own activity on the same device. Confirm the recipient before delivering items or sharing sensitive information. Do not put private details in announcements.
 

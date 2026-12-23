@@ -1,4 +1,4 @@
-import { fillLogin, loginData } from './guest-login.mjs'
+import { loginData } from './guest-login.mjs'
 // Production bundle and disposable data. Requests stay on localhost.
 import { preview } from 'vite'
 import { chromium, webkit } from 'playwright'
@@ -240,7 +240,19 @@ try {
   await tap('Sign in')
   await page.waitForURL('**/#stay')
   const code = label('Password')
-  await fillLogin(page, '204')
+  const mobile = label('Mobile number')
+  await mobile.fill('90000')
+  await code.fill('two words 1')
+  await tap('Sign in')
+  await page.locator('#rs-mobile-help').waitFor()
+  await mobile.fill('090000 00204')
+  await tap('Sign in')
+  await page.locator('#rs-code-help').waitFor()
+  // Some password managers populate both fields without dispatching input.
+  await page.locator('.rs-login form').evaluate((form, password) => {
+    form.elements.mobile.value = '0091\u202f90000.00204'
+    form.elements.password.value = password
+  }, loginData('204').password)
   assert.equal(await code.getAttribute('type'), 'password')
   await tap('Show password')
   assert.equal(await code.getAttribute('type'), 'text')

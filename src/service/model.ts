@@ -79,7 +79,9 @@ export type PublishedAnnouncement = Announcement & {
 }
 export type AdminSnapshot = Omit<Shared, 'announcements'> & {
   role: 'admin'
+  signups?: Array<{ id: string; name: string; mobile: string; createdAt: number }>
   categories: string[]
+  demo?: boolean
   team?: Team | 'owner'
   canTestPush?: boolean
   guests: Guest[]
@@ -98,7 +100,7 @@ export type GuestSnapshot = Shared & {
 export type Snapshot = (
   | AdminSnapshot
   | GuestSnapshot
-  | { role: null; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
+  | { role: null; signup?: { id: string }; settings?: WeddingData['settings']; updates?: WeddingData['updates'] }
 ) & {
   demo?: boolean
   orderId?: string
@@ -107,6 +109,9 @@ export type Command =
   | WeddingCommand
   | { action: 'login'; unified: true; code: string }
   | { action: 'login'; mobile: string; password: string }
+  | { action: 'signup'; name: string; mobile: string; password: string }
+  | { action: 'approveSignup'; id: string; guestId: string | null; room: string }
+  | { action: 'rejectSignup'; id: string }
   | { action: 'logout' }
   | {
       action: 'saveProduct'

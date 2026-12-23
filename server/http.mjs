@@ -117,7 +117,7 @@ export function createService({ db, adminSecret, adminPin, demo, teamSecrets, st
       let result
       if (data?.action === 'requestOtp' || data?.action === 'verifyOtp')
         return send(res, 400, { error: 'Sign in with your mobile number and password.' })
-      if (data?.action === 'login') {
+      if (data?.action === 'login' || data?.action === 'signup') {
         const ip = demo
           ? req.socket.remoteAddress
           : req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress

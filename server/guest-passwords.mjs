@@ -58,12 +58,14 @@ export async function guestLogin(store, data, ipHash, token, previous) {
     sql: 'SELECT ipHash,failures FROM attempts WHERE ipHash IN (?,?) AND expires>?',
     args: [ipHash, account, Date.now()],
   })
-  const lookup = {
-    sql: `SELECT g.id,p.salt,p.verifier FROM stays s JOIN guests g ON g.id=s.guestId
-      JOIN guestPasswords p ON p.guestId=g.id WHERE s.mobile=? AND g.active=1 AND g.room<>''`,
-    args: [mobile],
-  }
-  const [attempts, result] = await store.db.batch([limits(), lookup], 'read')
+  const lookup = () => ({
+    sql: `SELECT g.id,p.salt,p.verifier,0 AS pending FROM stays s JOIN guests g ON g.id=s.guestId
+      JOIN guestPasswords p ON p.guestId=g.id WHERE s.mobile=? AND g.active=1 AND g.room<>''
+      UNION ALL SELECT id,salt,verifier,1 AS pending FROM guestSignups
+      WHERE mobile=? AND expires>? ORDER BY pending LIMIT 1`,
+    args: [mobile, mobile, Date.now()],
+  })
+  const [attempts, result] = await store.db.batch([limits(), lookup()], 'read')
   checkLimits(attempts, ipHash)
   const guest = result.rows[0]
   // Do the same work for unknown numbers, outside the database write lock.
@@ -79,7 +81,7 @@ export async function guestLogin(store, data, ipHash, token, previous) {
     const [, attempts, current] = await tx.batch([
       { sql: 'DELETE FROM attempts WHERE expires<=?', args: [now] },
       limits(),
-      lookup,
+      lookup(),
     ])
     checkLimits(attempts, ipHash)
     if (
@@ -89,6 +91,14 @@ export async function guestLogin(store, data, ipHash, token, previous) {
       current.rows[0].verifier === guest.verifier
     ) {
       await tx.execute({ sql: 'DELETE FROM attempts WHERE ipHash=?', args: [account] })
+      if (guest.pending) {
+        // Only the latest device waiting for this request can be promoted.
+        await tx.execute({
+          sql: 'UPDATE guestSignups SET tokenHash=? WHERE id=?',
+          args: [store.sessionKeys(token)[1], guest.id],
+        })
+        return { seconds: 72 * 3600 }
+      }
       return store.startSession(tx, token, previous, guest.id, undefined, { named: false })
     }
     await tx.batch(

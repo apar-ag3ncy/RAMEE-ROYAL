@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Bag, CaretRight, landmarkIcons, line } from '../icons'
+import { roomLocation } from '../roomLocations'
 import { prepareProductPhoto } from './productPhoto'
 import { validGuestPassword, guestMobile } from './guestPassword.mjs'
 import { isRoomNumber, roomNumber } from './room.mjs'
@@ -54,7 +55,9 @@ export default function Admin(props: Props) {
   const urgent = props.data.requests?.filter((r) => r.kind === 'medical' && requestActive(r)).length
   const counts: Partial<Record<Tab, number>> = {
     Orders: props.data.orders.filter(active).length,
-    Guests: props.data.guests.filter((g) => g.accessRequests?.length).length,
+    Guests:
+      props.data.guests.filter((g) => g.accessRequests?.length).length +
+      (props.data.signups?.length ?? 0),
     Requests: props.data.requests?.filter(requestActive).length,
   }
   return (
@@ -1076,6 +1079,113 @@ function GuestForm({
   )
 }
 
+type Signup = NonNullable<Props['data']['signups']>[number]
+
+function SignupRequest({
+  signup, guest, duplicates, busy, send,
+}: Pick<Props, 'busy' | 'send'> & {
+  signup: Signup
+  guest?: Guest
+  duplicates: Map<string, string[]>
+}) {
+  const [input, setInput] = useState('')
+  const [verified, setVerified] = useState(false)
+  const [dismissing, setDismissing] = useState(false)
+  const room = guest?.room || input.trim().replace(/\s+/g, ' ')
+  const valid = isRoomNumber(room)
+  const duplicate = duplicates
+    .get(identity(guest?.name ?? signup.name, room))
+    ?.some((id) => id !== guest?.id)
+  const blocked = guest && (!guest.active || guest.hasPassword)
+  const reference = signup.id.slice(0, 8).toUpperCase()
+  return (
+    <article className="desk-ticket desk-signup" aria-label={'Sign-up ' + reference}>
+      <div className="desk-row">
+        <small>{time.format(signup.createdAt)} IST</small>
+        <strong className="desk-state">Ref {reference}</strong>
+      </div>
+      <h3>{signup.name}</h3>
+      <p>{signup.mobile}</p>
+      <p className="desk-request">
+        {guest
+          ? 'On file · ' + guest.name + ' · ' + roomLabel(guest.room)
+          : 'New guest · No record for this number'}
+      </p>
+      {dismissing ? (
+        <div className="desk-actions">
+          <p>Dismiss this request? Existing guest details will stay unchanged.</p>
+          <button className="desk-light" disabled={busy} onClick={() => setDismissing(false)}>
+            Cancel
+          </button>
+          <button
+            className="desk-danger"
+            disabled={busy}
+            onClick={() => send({ action: 'rejectSignup', id: signup.id })}
+          >
+            Confirm dismissal
+          </button>
+        </div>
+      ) : (
+        <fieldset disabled={busy}>
+          {blocked ? (
+            <p>{guest.active ? 'This guest already has a password.' : 'Guest access is revoked.'}</p>
+          ) : (
+            <>
+              {!guest?.room && (
+                <label>
+                  Room or suite
+                  <input
+                    required
+                    autoComplete="off"
+                    maxLength={32}
+                    value={input}
+                    aria-invalid={!!room && (!valid || !!duplicate)}
+                    onChange={(e) => {
+                      setInput(e.target.value)
+                      setVerified(false)
+                    }}
+                  />
+                </label>
+              )}
+              {room && (!valid || duplicate || !roomLocation(room).point) && (
+                <small className="desk-error" role="status">
+                  {!valid ? 'Enter a room such as 204 or Suite 42.'
+                    : duplicate ? 'This name already has this room. Check the guest record first.'
+                    : 'No pin for this room. Check the resort plan before approving.'}
+                </small>
+              )}
+              <label className="desk-check">
+                <input
+                  type="checkbox"
+                  checked={verified}
+                  onChange={(e) => setVerified(e.target.checked)}
+                />
+                I verified the phone owner in person and matched the reference.
+              </label>
+            </>
+          )}
+          <div className="desk-actions">
+            <button className="desk-light" onClick={() => setDismissing(true)}>
+              Dismiss request
+            </button>
+            {!blocked && (
+              <button
+                className="desk-primary"
+                disabled={!verified || !valid || !!duplicate}
+                onClick={() =>
+                  send({ action: 'approveSignup', id: signup.id, room, guestId: guest?.id ?? null })
+                }
+              >
+                Approve sign-up
+              </button>
+            )}
+          </div>
+        </fieldset>
+      )}
+    </article>
+  )
+}
+
 function Guests({ data, send, busy }: Props) {
   const listHeading = useDeskListPosition()
   const [query, setQuery] = useState('')
@@ -1102,6 +1212,14 @@ function Guests({ data, send, busy }: Props) {
   const list = data.guests.filter((g) =>
     matches(query, g.name, roomLabel(g.room), g.stay?.mobile ?? '', g.stay?.family ?? ''),
   ).sort((a, b) => Number(!!b.accessRequests?.length) - Number(!!a.accessRequests?.length))
+  const signups = (data.signups ?? []).filter((s) => matches(query, s.name, s.mobile, s.id.slice(0, 8)))
+  const byMobile = new Map<string, Guest>()
+  if (signups.length) {
+    for (const guest of data.guests) {
+      const phone = guestMobile(guest.stay?.mobile ?? '')
+      if (phone) byMobile.set(phone, guest)
+    }
+  }
   return (
     <>
       <div className="desk-bar" ref={listHeading}>
@@ -1114,7 +1232,22 @@ function Guests({ data, send, busy }: Props) {
         <Contacts data={data} send={send} busy={busy} />
         <Search label="Find a guest or room" value={query} change={setQuery} />
       </div>
-      {!list.length && (
+      {!!signups.length && <h3>Pending sign-ups · {signups.length}</h3>}
+      {signups.map((signup) => {
+        const guest = byMobile.get(guestMobile(signup.mobile))
+        // Reset the verification when polling picks up a changed assignment.
+        return (
+          <SignupRequest
+            key={JSON.stringify([signup.id, guest?.id, guest?.name, guest?.room, guest?.active, guest?.hasPassword])}
+            signup={signup}
+            guest={guest}
+            duplicates={duplicates}
+            send={send}
+            busy={busy}
+          />
+        )
+      })}
+      {!list.length && !signups.length && (
         <Empty query={query} message="Add a guest with a mobile, password and room." />
       )}
       {list.map((g) => (

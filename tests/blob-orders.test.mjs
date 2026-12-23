@@ -118,6 +118,29 @@ test('simultaneous cold starts initialize one store and retain both logins', asy
   assert.equal(store.writes, writes, 'Reading an initialized database must not rewrite it')
 })
 
+test('signup survives a cold start and concurrent approval cannot assign two rooms', async () => {
+  const { instance, adminSecret, store } = fixture()
+  const phone = client(), first = client(), second = client()
+  const login = { action: 'login', staff: true, code: adminSecret }
+  await first(instance(), login)
+  await second(instance(), login)
+  const { signup } = await phone(instance(), { ...signIn, action: 'signup', name: 'Invited guest' })
+  assert.equal((await phone(instance())).signup.id, signup.id)
+  const a = instance(), b = instance()
+  await Promise.all([first(a), second(b)])
+  const approve = { action: 'approveSignup', id: signup.id, guestId: null }
+  raceNextWrites(store)
+  const results = await Promise.all([
+    first(a, { ...approve, room: '204' }, [200, 409]),
+    second(b, { ...approve, room: '205' }, [200, 409]),
+  ])
+  assert.equal(results.filter(r => r.role === 'admin').length, 1)
+  const { guests } = await first(instance())
+  assert.equal(guests.length, 1)
+  assert.equal((await phone(instance())).guest.room, guests[0].room)
+  assert.equal((await client()(instance(), signIn)).guest.room, guests[0].room)
+})
+
 test('encrypted storage preserves room checkout and isolates receipts across sign-ins', async () => {
   const { instance, adminSecret } = fixture()
   const desk = client()
