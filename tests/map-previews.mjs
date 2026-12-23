@@ -20,7 +20,7 @@ try {
     const views = await page.evaluate(async (night) => {
       const { startWorld } = await import('/src/flight/start.ts')
       const { overview } = await import('/src/flight/projection.ts')
-      const { groundHeight, world } = await import('/src/flight/registration.ts')
+      const { world } = await import('/src/flight/registration.ts')
       const shots = {}
       const light = night ? 'night' : 'day'
       const ctrl = new AbortController()
@@ -96,7 +96,7 @@ try {
             'hall-front': [773, 706, -70, 20, 48],
             kids: [652, 544, -84, 42, 26],
             lawn: [695, 762, -110, 48, 123],
-            necklace: [471, 1169, 5, 48, 34],
+            necklace: [442, 1244, -92, 52, 44],
             parking: [613, 353, -114, 56, 84],
             pool: [553, 1178, 93, 38, 63],
             reception: [738, 529, -144, 37, 79],
@@ -106,10 +106,7 @@ try {
             wing: [683, 1220, -99, 32, 139],
           }
       for (const [name, [u, v, yaw, pitch, distance]] of Object.entries(angles)) {
-        const target = world([u, v])
-        const shift = name === 'necklace' ? groundHeight(...target) / Math.tan(pitch * Math.PI / 180) : 0
-        const x = target[0] - shift * Math.sin(yaw * Math.PI / 180)
-        const z = target[1] - shift * Math.cos(yaw * Math.PI / 180)
+        const [x, z] = world([u, v])
         const size = name === 'aerial' || name === 'evening' ? 300 : 144
         await render('guide/' + name, size, size, { x, z, yaw, pitch, distance })
       }

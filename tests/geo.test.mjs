@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grid, inside, landmarks, position, nodes, route, distance } from '../src/geo.ts'
+import { passageEast, passageWest } from '../src/flight/passagePlan.ts'
 import { gardenLevel, groundHeight, roomFountains, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('supplied pin and landmarks stay on the same north-up grid', () => {
@@ -63,11 +64,17 @@ function checkWalk(start, stop, verify) {
   }
 }
 
-test('the upper garden is reached around the end cottage', () => {
-  const { path } = route('reception', 'gardenWest')
-  assert.ok(!path.includes(nodes.laneJunction))
-  assert.ok(path.includes(nodes.cottageRear))
-  assert.ok(distance(path.at(-1), landmarks.gardenWest) < 80)
+test('both cottage stairs connect the promenade and garden in both directions', () => {
+  for (const [start, stair] of [['cottage', passageEast], ['car', passageWest]]) {
+    const { path } = route(start, 'gardenWest')
+    const i = path.indexOf(stair[0])
+    assert.ok(i >= 0)
+    assert.deepEqual(path.slice(i, i + stair.length), stair)
+    assert.deepEqual(route('gardenWest', start).path, [...path].reverse())
+    checkClimb(start, terraceHeight)
+  }
+  assert.ok(route('reception', 'gardenWest').path.includes(passageEast[0]))
+  assert.ok(route('path', 'gardenWest').path.includes(nodes.cottageRear))
   checkClimb('path', terraceHeight)
 })
 

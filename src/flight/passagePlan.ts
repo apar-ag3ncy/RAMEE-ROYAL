@@ -3,15 +3,15 @@ import type { Point } from '../geo.ts'
 // Survey pixels, from the pool-side promenade up to the rear garden.
 export const passageRise = 5.07
 export const passageWest: Point[] = [
-  [457, 1119],
-  [458.2, 1111],
+  [456.8, 1122],
+  [457.7, 1112],
   [456.6, 1105],
   [453.95, 1099],
   [450.25, 1091.5],
   [447, 1084],
 ]
 export const passageEast: Point[] = [
-  [574, 1040],
+  [577, 1040.5],
   [565, 1038],
   [556, 1032],
   [550, 1026.6],
@@ -40,7 +40,11 @@ export const passages = [
   {
     path: passageWest,
     levels: profile([16, 13]),
-    width: (t: number) => 1.12 + 0.9 * (2 * t - 1) ** 2,
+    // The 1107–08 entrance fans out toward the road. The second run
+    // opens more gently after the narrow landing between the cottages.
+    width: (t: number) => t < 0.56
+      ? 1.12 + 1.45 * (1 - t / 0.56) ** 3
+      : 1.12 + 0.48 * ((t - 0.56) / 0.44) ** 2,
     returns: [0.24, 0.24],
   },
   {

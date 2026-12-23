@@ -4,7 +4,7 @@ import { CatmullRomCurve3, Mesh, Raycaster, Vector3 } from 'three'
 import { distance, meterPerPixel } from '../src/geo.ts'
 import { outline } from '../src/flight/contours.ts'
 import { cottagePassages } from '../src/flight/cottagePassages.ts'
-import { passageEast, passageRise, passageWest } from '../src/flight/passagePlan.ts'
+import { passageEast, passageRise, passageWest, passages as passagePlans } from '../src/flight/passagePlan.ts'
 import { terrace } from '../src/flight/registration.ts'
 import {
   advance,
@@ -102,6 +102,7 @@ test('courtyard walls, stair treads and planters stay on the terrace', () => {
 const passages = cottagePassages()
 test('both cottage stairs climb from the promenade to the garden with the drawn landings', () => {
   const paving = new Mesh(passages.nosings)
+  const edges = new Mesh(passages.steps)
   const down = new Vector3(0, -1, 0)
   for (const [path, count, landings] of [
     [passageWest, 29, [16]],
@@ -114,23 +115,31 @@ test('both cottage stairs climb from the promenade to the garden with the drawn 
         (z - cottageOrigin[1]) * meterPerPixel,
       )),
     )
-    // Probe the rendered surface every few centimetres, including both
-    // edges of the five-foot run. One ordinary tread spans about 30 cm.
+    // Probe both edges, including the flare beside 1107 and 1108.
+    const { width } = passagePlans.find((plan) => plan.path === path)
+    if (path === passageWest) {
+      assert.ok(width(0) > width(1))
+      assert.ok(width(1) > width(0.56))
+    } else assert.equal(width(0), 5 * 0.3048)
     const samples = Math.ceil(line.getLength() / 0.04)
     const spacing = line.getLength() / samples
     const runs = new Map()
     let previous = 0
+    const visibleEdges = []
+    let onEdge = false
     for (let i = 0; i < samples; i++) {
       const t = (i + 0.5) / samples
       const { x, z } = line.getTangentAt(t)
       const centre = line.getPointAt(t)
-      const offset = path === passageEast ? 0.74 : 0.53
+      const offset = width(t) / 2 - 0.03
       for (const d of [-offset, 0, offset]) {
         const from = new Vector3(centre.x - z * d, passageRise + 1, centre.z + x * d)
-        const [hit] = new Raycaster(from, down).intersectObject(paving)
+        const [hit] = new Raycaster(from, down).intersectObjects([paving, edges])
         assert.ok(hit, `Gap at ${t} on stair with ${count} risers`)
         if (d !== 0) continue
         const step = Math.round((hit.point.y * count) / passageRise)
+        if (hit.object === edges && !onEdge) visibleEdges.push(step)
+        onEdge = hit.object === edges
         assert.ok(Math.abs(hit.point.y - (step * passageRise) / count) < 1e-5)
         assert.ok(step === previous || step === previous + 1)
         previous = step
@@ -139,6 +148,7 @@ test('both cottage stairs climb from the promenade to the garden with the drawn 
     }
     assert.equal(runs.size, count)
     assert.equal(previous, count)
+    assert.deepEqual(visibleEdges, [...runs.keys()], 'One visible edge per riser from above')
     assert.deepEqual([...runs.keys()].filter((i) => runs.get(i) > 0.8), landings)
   }
 })

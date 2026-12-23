@@ -69,13 +69,24 @@ export function cottagePassages() {
     for (let i = 0; i < last; i++) {
       const a = rows[i],
         b = rows[i + 1]
+      let { left, right } = a
       if (b.y > a.y) {
         steps.face(a.left, a.right, a.y, b.y - 0.034)
         nosings.face(a.left, a.right, b.y - 0.034, b.y)
+        // Carry a narrow blue edge onto the tread so each drop reads
+        // from the garden and overhead. Leave the flat landings unbroken.
+        left = a.left.clone().lerp(b.left, 0.05 / going)
+        right = a.right.clone().lerp(b.right, 0.05 / going)
+        steps.quad(
+          steps.point(a.left, b.y),
+          steps.point(a.right, b.y),
+          steps.point(right, b.y),
+          steps.point(left, b.y),
+        )
       }
       nosings.quad(
-        nosings.point(a.left, b.y),
-        nosings.point(a.right, b.y),
+        nosings.point(left, b.y),
+        nosings.point(right, b.y),
         nosings.point(b.right, b.y),
         nosings.point(b.left, b.y),
       )

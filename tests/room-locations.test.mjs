@@ -3,7 +3,7 @@ import test from 'node:test'
 import { roomLocation } from '../src/roomLocations.ts'
 import { meterPerPixel, nodes, route } from '../src/geo.ts'
 import { cottageBlocks, cottageOrigin, curves } from '../src/flight/cottages.ts'
-import { groundHeight, terraceHeight, world } from '../src/flight/registration.ts'
+import { gardenLevel, groundHeight, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('the same room series starts one floor higher in Block B', () => {
   const floors = ['Ground floor', 'First floor', 'Second floor', 'Third floor']
@@ -102,19 +102,27 @@ test('each cottage pin lies inside the corresponding curved 3D roof', () => {
   assert.deepEqual(roomLocation('Cottage 1113'), { id: 'rooms' })
 })
 
-test('cottage numbers follow the return row along the terrace above the pool', () => {
+test('garden-side gates lead to the upper walk and pool-side gates to the promenade', () => {
+  const upper = {
+    laneEast: [1111],
+    westCourts: [1112, 1114],
+    middleWest: [1115, 1116],
+    middleEast: [1117, 1118],
+    eastCourts: [1119, 1120],
+  }
   for (const [stop, rooms] of Object.entries({
+    ...upper,
     cottageBend: [1101, 1121],
-    cottageTurn: [1102, 1103, 1119, 1120, 1122, 1123],
-    cottageSouth: [1104, 1105, 1117, 1118, 1124, 1125],
-    deck: [1106, 1107, 1115, 1116, 1126, 1127],
-    car: [1108, 1109, 1112, 1114],
-    path: [1110, 1111],
+    cottageTurn: [1102, 1103, 1122, 1123],
+    cottageSouth: [1104, 1105, 1124, 1125],
+    deck: [1106, 1107, 1126, 1127],
+    car: [1108, 1109],
+    path: [1110],
   })) {
     for (const room of rooms) assert.equal(roomLocation(String(room)).cottage.stop, stop)
     const point = route('reception', stop).path.at(-1)
     assert.deepEqual(point, nodes[stop])
-    assert.equal(groundHeight(...world(point)), terraceHeight)
+    assert.equal(groundHeight(...world(point)), stop in upper ? gardenLevel : terraceHeight)
   }
 })
 

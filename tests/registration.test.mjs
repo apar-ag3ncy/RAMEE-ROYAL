@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { distance, grid, landmarks, nodes, position, route } from '../src/geo.ts'
 import {
-  gardenLevel, groundHeight, lawnDrop, markerHeight, terraceHeight, world,
+  gardenLevel, groundHeight, lawnDrop, markerHeight, roundGarden, terraceHeight, world,
 } from '../src/flight/registration.ts'
 
 test('north-up grid matches the model origin, scale and building centres', () => {
@@ -71,13 +71,17 @@ test('the cottage walk and pool deck are projected at their own elevations', () 
   assert.equal(groundHeight(...world(nodes.terraceFoot)), 0)
 })
 
-test('Necklace Garden is reached from the cottage walk through the north opening', () => {
-  assert.deepEqual(position('necklace'), [471, 1169])
-  assert.deepEqual(route('reception', 'necklace').path.slice(-3),
-    [nodes.deck, nodes.necklaceEntry, position('necklace')])
-  assert.equal(groundHeight(...world(nodes.necklaceEntry)), terraceHeight)
-  assert.equal(groundHeight(...world(nodes.necklace)), terraceHeight - lawnDrop)
-  assert.equal(markerHeight('necklace'), terraceHeight - lawnDrop + 0.5)
+test('Necklace Garden opens onto the outer road below the separate circular lawn', () => {
+  assert.deepEqual(position('necklace'), [442, 1244])
+  for (const start of ['reception', 'pool']) {
+    assert.deepEqual(route(start, 'necklace').path.slice(-2),
+      [nodes.necklaceEntry, position('necklace')])
+  }
+  assert.equal(groundHeight(...world(nodes.necklaceEntry)), 0)
+  assert.equal(groundHeight(...world(nodes.necklace)), 0)
+  assert.equal(markerHeight('necklace'), 0.5)
+  assert.deepEqual(roundGarden, [471, 1169])
+  assert.equal(groundHeight(...world(roundGarden)), terraceHeight - lawnDrop)
 })
 
 test('the spa forecourt and outer garden path stay at deck level', () => {

@@ -10,7 +10,9 @@ export type RoomLocation = {
   floor?: string
   cottage?: {
     location: 'villasEast' | 'cottages' | 'villasWest'
-    stop: 'cottageBend' | 'cottageTurn' | 'cottageSouth' | 'deck' | 'car' | 'path'
+    stop:
+      | 'cottageBend' | 'cottageTurn' | 'cottageSouth' | 'deck' | 'car' | 'path'
+      | 'eastCourts' | 'middleEast' | 'middleWest' | 'westCourts' | 'laneEast'
     area: string
   }
 }
@@ -71,21 +73,35 @@ const cottagePoints: Record<number, Point> = {
 // The numbers loop back along the garden side, then repeat along the upper
 // row. Guide guests to the nearest stretch of the public terrace walk.
 function cottageApproach(unit: number): RoomLocation['cottage'] {
-  if ([1, 2, 3, 19, 20, 21, 22, 23].includes(unit))
+  // The return row opens onto the upper walk, reached by the two
+  // internal stairs or the road around the far end of the cottages.
+  if (unit === 11)
+    return { location: 'villasWest', stop: 'laneEast', area: 'Upper walk by Amangiri Bagh' }
+  if ([12, 14].includes(unit))
+    return { location: 'villasWest', stop: 'westCourts', area: 'Upper walk by Amangiri Bagh' }
+  if (unit >= 15 && unit <= 18)
+    return {
+      location: 'cottages',
+      stop: unit <= 16 ? 'middleWest' : 'middleEast',
+      area: 'Upper walk by Amangiri Bagh',
+    }
+  if ([19, 20].includes(unit))
+    return { location: 'villasEast', stop: 'eastCourts', area: 'Upper walk by Amangiri Bagh' }
+  if ([1, 2, 3, 21, 22, 23].includes(unit))
     return {
       location: 'villasEast',
       stop: [1, 21].includes(unit) ? 'cottageBend' : 'cottageTurn',
       area: 'Spa end of the cottage terrace',
     }
-  if ([4, 5, 6, 7, 15, 16, 17, 18, 24, 25, 26, 27].includes(unit))
+  if ([4, 5, 6, 7, 24, 25, 26, 27].includes(unit))
     return {
       location: 'cottages',
-      stop: [4, 5, 17, 18, 24, 25].includes(unit) ? 'cottageSouth' : 'deck',
+      stop: [4, 5, 24, 25].includes(unit) ? 'cottageSouth' : 'deck',
       area: 'Middle of the cottage terrace',
     }
   return {
     location: 'villasWest',
-    stop: [10, 11].includes(unit) ? 'path' : 'car',
+    stop: unit === 10 ? 'path' : 'car',
     area: 'Far bend of the cottage terrace',
   }
 }

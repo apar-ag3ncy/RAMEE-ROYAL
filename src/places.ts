@@ -308,7 +308,7 @@ add(
   'gardenWest',
   'gardenWest',
   'Behind the cottages',
-  'Follow the lane around the far end of the cottages. Amangiri Bagh is the open, tree-lined lawn behind them.',
+  'Take the steps between cottages 1103 and 1104 or 1107 and 1108 to the upper walk. The lane around the end of the cottages also leads to the garden.',
   2,
 )
 add(
@@ -329,8 +329,8 @@ add(
   Flower,
   'necklace',
   'necklace',
-  'Poolside cottage terrace',
-  'Follow the cottage walk to the circular lawn overlooking the pool. Three shallow steps lead into the garden.',
+  'By the gazebo · Outer road',
+  'Look for the octagonal gazebo beside the outer road. Necklace Garden is the lawn between the gazebo and the road.',
 )
 add(
   'kids',

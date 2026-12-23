@@ -131,7 +131,7 @@ const aliases: Record<string, string> = {
   kids: 'playground',
   amangiri: 'upper amangiri garden cottage upper garden amangiri bagh',
   butterfly: 'butterfly gardens',
-  necklace: 'necklace gardens round lawn poolside cottages',
+  necklace: 'necklace gardens gazebo outer road lawn',
   radda: 'aradda club',
   pool: 'poolside',
   amritam: 'amritam restaurant first floor',

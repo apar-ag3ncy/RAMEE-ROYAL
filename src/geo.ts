@@ -1,3 +1,4 @@
+import { passageEast, passageWest } from './flight/passagePlan.ts'
 import { parkingPoints } from './parking.ts'
 
 // North-up working grid at zoom 19. NW pixel (369408*256, 225331*256).
@@ -38,7 +39,7 @@ export const landmarks = {
   poolDeck: [567, 1120],
   fountain: [512, 1331],
   amphitheatre: [472, 1341],
-  necklace: [471, 1169],
+  necklace: [442, 1244],
   wing: [666, 1230],
   northWing: [695, 1097],
   endWing: [655, 1311],
@@ -147,12 +148,10 @@ export const nodes: Record<string, Point> = {
   spa: [624.5, 1016],
   cottageSouth: [558, 1086],
   deck: [481, 1131],
-  // Enter the sunken round lawn through the opening on its north side.
-  necklaceEntry: [471, 1148],
-  necklace: landmarks.necklace,
+  westApproach: [455, 1137],
   car: [426, 1145],
   cottageFork: [377, 1141],
-  // The 1110/1111 stop is on the gate side of the railing. The road
+  // The 1110 stop is on the gate side of the railing. The road
   // around the end cottage joins the walk where the bank meets it.
   path: [362, 1133],
   cottageWest: [349, 1128],
@@ -167,7 +166,20 @@ export const nodes: Record<string, Point> = {
   laneRear: [340, 1062],
   laneEast: [373, 1046],
   gardenWest: [425, 1036],
+  // The two passages join the shared upper walk behind the cottages.
+  westLanding: [444, 1070],
+  upperWest: [441, 1044],
+  westCourts: [412, 1049],
+  middleWest: [473, 1043],
+  middleEast: [495, 1027],
+  eastCourts: [517, 996],
+  upperBend: [467, 1025],
+  upperEast: [491, 1003],
+  eastBend: [505, 1007],
+  eastLanding: [518, 1015],
   gardenLane: [397, 1221],
+  necklaceEntry: [396, 1244],
+  necklace: landmarks.necklace,
   westPool: [395, 1267],
   gardenCurve: [402, 1318],
   southBend: [413, 1341],
@@ -205,12 +217,15 @@ const walks = [
   'west golfCarts',
   'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
   'lawn palmTurn palm palmWalk westTurn westBend westWalk northWest terraceTurn lawnEntry',
-  'lawn cottageApproach cottageEntry cottageBend cottageTurn cottage cottageSouth deck car cottageFork',
+  'lawn cottageApproach cottageEntry cottageBend cottageTurn cottage cottageSouth deck westApproach car cottageFork',
   'cottageFork path cottageWest cottageTip cottageRear laneRear',
   'laneWest cottageTip',
   'laneJunction laneFoot laneStart laneBend laneWest laneTurn laneRear laneEast gardenWest',
-  'laneJunction gardenLane westPool gardenCurve southBend southTurn southWalk seating outerWalk end',
-  'deck necklaceEntry necklace',
+  'laneJunction gardenLane necklaceEntry westPool gardenCurve southBend southTurn southWalk seating outerWalk end',
+  'necklaceEntry necklace',
+  'westLanding upperWest gardenWest upperBend upperEast eastBend eastLanding',
+  'laneEast westCourts upperWest',
+  'westLanding middleWest middleEast eastLanding eastCourts',
   'seating amphitheatre',
   'end gardenEntry gardenWalk fountain blockB fountainTurn deckBend pool',
   'blockB blockBWalk blockBSteps blockBEntry',
@@ -218,6 +233,18 @@ const walks = [
   'pool rooms roomTurn roomApproach arch steps south',
   'roomTurn terraceFoot spaCanopy spa',
 ]
+// Use the same bends and endpoints as the rendered steps, in both directions.
+for (const [name, path, foot, head] of [
+  ['eastStair', passageEast, 'cottage', 'eastLanding'],
+  ['westStair', passageWest, 'westApproach', 'westLanding'],
+] as const) {
+  const steps = path.map((point, i) => {
+    const id = name + i
+    nodes[id] = point
+    return id
+  })
+  walks.push([foot, ...steps, head].join(' '))
+}
 export const walkingEdges = walks.flatMap((walk) => {
   const keys = walk.split(' ')
   return keys.slice(1).map((key, i) => [keys[i], key])

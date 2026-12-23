@@ -1,4 +1,4 @@
-import { landmarks, meterPerPixel, type Landmark, type Point } from '../geo.ts'
+import { meterPerPixel, type Landmark, type Point } from '../geo.ts'
 import { passageEast, passageRise, passages, passageWest } from './passagePlan.ts'
 
 // Keep fractional pixels from GPS and path snapping in the north-up grid.
@@ -18,7 +18,8 @@ export const roomFountains = [
 // high as the refreshment counter. Elevations are estimates in metres.
 export const terraceHeight = 5.05
 export const gardenLevel = terraceHeight + passageRise
-export const roundGarden: Point = landmarks.necklace
+// The round lawn on the cottage terrace is separate from Necklace Garden.
+export const roundGarden: Point = [471, 1169]
 export const lawnRadius = 5.46
 export const lawnDrop = 0.48
 export const terraceFront: Point[] = [
@@ -130,7 +131,7 @@ const passageGrades = passages.map(({ path, levels, width }) => {
     return { a, b, start, span, dx: (x - a) / span, dz: (z - b) / span }
   })
   return (x: number, z: number) => {
-    let nearest = 1.2, fraction = 0
+    let nearest = Infinity, fraction = 0
     for (const { a, b, dx, dz, start, span } of parts) {
       const along = Math.min(span, Math.max(0, (x - a) * dx + (z - b) * dz))
       const d = Math.hypot(x - a - along * dx, z - b - along * dz)
@@ -231,7 +232,6 @@ const raised: Partial<Record<Landmark, number>> = {
   endWing: 21.25,
   recreation: 17,
   emeraldHall: 17,
-  necklace: terraceHeight - lawnDrop + 0.5,
   amphitheatre: 1.6,
   entryWing: 1.8,
   bend: 4.8,

@@ -776,17 +776,17 @@ export function makeGrounds(
   // Guest-wing forecourt and blue mosaic medallion at Santorini Garden.
   line(c, edge([718, 1014], [649, 1403]), 79, tile)
   line(c, edge([729, 1007], [660, 1416]), 65, '#443a2b9e')
-  // The open ground in front of the crescent belongs to Santorini. The
-  // narrower outer lawn runs behind it along the inside of the road.
+  // Santorini faces the crescent. Necklace Garden wraps around the
+  // octagonal gazebo and opens onto the outer road at ground level.
   const santorini = new Path2D(
     'M464 1324Q478 1298 498 1297C520 1296 515 1267 536 1267C561 1271 552 1317 574 1369' +
       'Q590 1405 560 1404Q507 1399 467 1365Q453 1348 464 1324Z',
   )
-  const outerLawn = new Path2D(
-    'M403 1205C433 1191 456 1214 480 1214Q502 1214 493 1257' +
-      'C488 1282 448 1288 445 1310L408 1300Z',
+  const necklaceLawn = new Path2D(
+    'M408 1173C416 1197 430 1217 453 1221Q475 1228 485 1207' +
+      'C477 1222 501 1234 485 1256Q475 1270 433 1266L407 1268Q405 1250 408 1222Q410 1196 408 1173Z',
   )
-  for (const area of [santorini, outerLawn]) {
+  for (const area of [santorini, necklaceLawn]) {
     paint(c, area, area === santorini ? '#799949' : '#628d48')
     mottle(area, 0.78, 0.69)
     c.save()
@@ -1757,16 +1757,17 @@ export function makeGrounds(
       [899, 588],
     ],
     [
-      [423, 1233],
-      [443, 1213],
-      [465, 1208],
+      [415, 1202],
+      [430, 1215],
+      [448, 1220],
+      [463, 1221],
       [478, 1213],
     ],
     [
-      [490, 1247],
-      [488, 1262],
-      [468, 1279],
-      [452, 1294],
+      [493, 1247],
+      [485, 1261],
+      [466, 1268],
+      [438, 1270],
     ],
     [
       [508, 1294],
@@ -1872,6 +1873,7 @@ export function makeGrounds(
         clearance.lineWidth = 36
         if (clearance.isPointInPath(amangiri, u, v) || clearance.isPointInStroke(amangiri, u, v))
           continue
+        if (x === 473 && clearance.isPointInPath(necklaceLawn, u, v)) continue
         if (x === 473) bush(u, v, between(2.3, 4.7), 1.1, pick(green))
         else tree(u, v, between(3.6, 10.2))
       }

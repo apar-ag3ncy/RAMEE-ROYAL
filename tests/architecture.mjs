@@ -10,7 +10,7 @@ const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
-  necklace: [471, 1169, terraceHeight - 0.48, 5, 54, 32],
+  necklace: [442, 1244, 0, -92, 52, 44],
   blockAFountain: [646, 1098, 1, -47, 36, 22],
   blockBFountain: [604, 1308, 1, -47, 36, 22],
   southSurvey: [594, 1173, 0, 126, 89.9, 173],
@@ -107,13 +107,40 @@ try {
   await page.goto(new URL('/__survey', url).href)
   const stats = await page.evaluate(async (night) => {
     const { makeBuildings } = await import('/src/flight/buildings.ts')
-    const { gardenLevel, terraceHeight, world } = await import('/src/flight/registration.ts')
+    const { gardenLevel, groundHeight, terraceHeight, world } = await import('/src/flight/registration.ts')
     const { cottageBlocks, cottageOrigin, curves, row } = await import('/src/flight/cottages.ts')
     const { route } = await import('/src/geo.ts')
-    const { Raycaster, Vector3 } = await import('/@id/three')
+    const { Mesh, Raycaster, Vector3 } = await import('/@id/three')
     const group = makeBuildings(night)
     group.updateMatrixWorld()
     const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+    // Compare the routed centreline with the assembled mesh on every flight
+    // and its approaches. A ray from head height catches walls across a landing.
+    const { resortTerrain } = await import('/src/flight/terrain.ts')
+    const { H } = await import('/src/flight/soil.ts')
+    const terrain = new Mesh(resortTerrain())
+    terrain.rotation.x = -Math.PI / 2
+    terrain.position.z = world([640, H / 2])[1]
+    terrain.updateMatrixWorld()
+    for (const [start, stop] of [
+      ['cottage', 'gardenWest'], ['car', 'gardenWest'],
+      ['eastCourts', 'westLanding'], ['westCourts', 'westLanding'], ['laneEast', 'westCourts'],
+      ['gardenLane', 'necklace'], ['westPool', 'necklace'],
+    ]) {
+      const path = route(start, stop).path.map(world)
+      for (let i = 1; i < path.length; i++) {
+        const [x, z] = path[i - 1], [u, v] = path[i]
+        const samples = Math.ceil(Math.hypot(u - x, v - z) / 0.2)
+        for (let j = 0; j <= samples; j++) {
+          const a = x + (u - x) * j / samples, b = z + (v - z) * j / samples
+          const h = groundHeight(a, b)
+          ray.ray.origin.set(a, h + 1.8, b)
+          const hit = ray.intersectObjects([group, terrain]).find(({ object }) => !object.material.transparent)
+          if (!hit || Math.abs(hit.point.y - h) > 0.21)
+            throw Error(`Blocked or missing paving on ${start} walk at segment ${i}, sample ${j}, height ${h}, hit ${hit?.object.name} ${hit?.point.y}`)
+        }
+      }
+    }
     // Probe the assembled water surface, including the downstairs patios.
     const [ox, oz] = world(cottageOrigin)
     for (const block of cottageBlocks) {
