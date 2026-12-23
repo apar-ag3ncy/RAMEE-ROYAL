@@ -30,7 +30,9 @@ function bayPoint(block: 'blockA' | 'blockB', bay: number, rear = false): Point 
   const turret = side === (a ? 1 : -1) ? 1.53 : 2.83
   const width = ((length * meterPerPixel) / 2 - stair - turret) / 6
   const along = (side * (stair + width * Math.abs(bay - 5.5))) / meterPerPixel
-  const across = (rear ? -4 : 4) / meterPerPixel
+  // Behind the stair, B widens by a second bank of rooms. Its rear doors
+  // and solar array sit farther back than the single-depth part of the wing.
+  const across = (rear ? -11.5 : 4) / meterPerPixel
   return [(x + endX) / 2 + dx * along - dy * across, (y + endY) / 2 + dy * along + dx * across]
 }
 

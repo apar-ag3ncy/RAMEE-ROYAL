@@ -27,10 +27,11 @@ test('GPS fixes and snapped routes keep subpixel precision and distances in metr
 
 test('landmark pins clear the model surface while GPS stays at ground level', () => {
   const tops = {
-    gate: 5.13,
+    gate: 6.05,
+    spa: 5.18,
     parking: 1.49,
-    lobby: 13.5,
-    dining: 5.88,
+    lobby: 14.21,
+    dining: 6.9,
     cafe: 9.31,
     roof: 13.25,
     hall: 12.48,

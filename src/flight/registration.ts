@@ -126,11 +126,11 @@ export function groundHeight(x: number, z: number): number {
 // Tip heights in metres above the model origin. Allow a little clearance over
 // roofs, terraces, parked cars and tall planting around the garden walks.
 const raised: Partial<Record<Landmark, number>> = {
-  gate: 5.5,
+  gate: 6.5,
   parking: 1.8,
   kids: 2.9,
-  lobby: 14,
-  dining: 6.4,
+  lobby: 14.8,
+  dining: 7.4,
   cafe: 9.8,
   roof: 13.7,
   hall: 13,
@@ -158,5 +158,6 @@ export function markerHeight(id: Landmark): number {
 export function roomHeight(id: Landmark): number {
   if (id === 'northWing') return 13
   if (id === 'endWing') return 17
-  return terraceHeight + (id === 'villasWest' ? 8.6 : 10.8)
+  // The far bend is full height. Allow for the middle rooftop equipment.
+  return terraceHeight + (id === 'villasEast' ? 10.5 : 11.4)
 }

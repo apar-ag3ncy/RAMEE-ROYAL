@@ -143,7 +143,8 @@ export const nodes: Record<string, Point> = {
   cottage: [577, 1044],
   terraceSteps: [589, 1052],
   terraceFoot: [615, 1060],
-  spa: [626, 1042],
+  spaCanopy: [630, 1043],
+  spa: [624.5, 1016],
   cottageSouth: [549, 1086],
   deck: [481, 1131],
   car: [413, 1142],
@@ -182,9 +183,9 @@ export const nodes: Record<string, Point> = {
   blockBWalk: [589, 1325],
   blockBSteps: [611, 1327],
   blockBEntry: [634, 1308],
-  fountainTurn: [594, 1251],
-  deckBend: [617, 1205],
-  pool: [622, 1168],
+  fountainTurn: [600, 1252],
+  deckBend: [629, 1202],
+  pool: [632, 1168],
   // Stay on the pool side of the circular water features at both wings.
   rooms: [624, 1094],
   roomTurn: [627, 1077],
@@ -214,7 +215,7 @@ const walks = [
   'roomTurn blockAWalk blockAEntry',
   'pool rooms roomTurn roomApproach arch steps south',
   'cottage terraceSteps terraceFoot roomTurn',
-  'terraceFoot spa',
+  'terraceFoot spaCanopy spa',
 ]
 export const walkingEdges = walks.flatMap((walk) => {
   const keys = walk.split(' ')

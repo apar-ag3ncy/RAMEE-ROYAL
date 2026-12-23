@@ -1,6 +1,6 @@
 // Run against the local Vite dev server. Look through the actual map renderer at
 // fixed survey angles without exposing a camera or test entry point in the app.
-import { webkit } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { terraceHeight, world } from '../src/flight/registration.ts'
@@ -10,10 +10,32 @@ const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
+  southSurvey: [594, 1173, 0, 126, 89.9, 173],
+  southBirdseye: [577, 1175, 4, 126, 55, 171],
+  guestCourt: [562, 1165, 4, -152, 37, 104],
+  northSurvey: [790, 542, 0, 0, 89.9, 193],
+  spaTop: [630, 1007, 0, 0, 89.9, 48],
+  spaEntry: [624, 1013, 0, 19, 12, 9.6],
+  spaFront: [620, 1000, 2.5, 45, 20, 32],
+  gateInside: [556, 235, 2.6, 61, 15, 28],
+  rearDrive: [708, 1337, 0, 0, 89.9, 83],
+  rearEnd: [699, 1422, 4.6, 35, 26, 55],
+  wingA: [673, 1094, 2, -64, 27, 29],
+  wingB: [637, 1308, 1, -126, 19, 24],
+  serviceLane: [728, 1358, 0, 172, 17, 22],
+  hallSide: [857, 682, 5, 92, 17, 67],
+  hallGate: [924, 665, 0, 0, 89.9, 62],
+  hallRear: [840, 676, 5, -166, 31, 72],
+  lobbyRear: [773, 526, 4, 60, 27, 62],
+  cottageWell: [391, 1099, 12, 39, 57, 22],
+  cottageRear: [494, 1051, 9, -149, 28, 35],
   amangiri: [469, 975, terraceHeight, -26, 60, 61],
   upperGarden: [460, 1024, terraceHeight, -154, 56, 74],
   hallFront: [763, 714, 4.6, -69.7, 16, 60],
   poolDeck: [599, 1169, 2, -109, 22, 52],
+  poolLanding: [590, 1242, 0, -121, 65, 17],
+  poolSurrounds: [566, 1162, 0, 133.3, 89.9, 61],
+  poolSteps: [554, 1226, 0, 106, 54, 31],
   phone: [534, 997, 7, -99, 45, 28],
   right: [528, 990, 5.4, 91, 61, 28],
   side: [487, 1064, 6, -166, 55, 30],
@@ -37,7 +59,12 @@ const views = {
   gate: [556, 235, 2, -118, 32, 46],
   aerial: [627, 817, 4, -112, 41, 261],
 }
-const browser = await webkit.launch({ executablePath: process.env.WEBKIT })
+const browser = process.env.RENDERER === 'webgl'
+  ? await chromium.launch({
+      executablePath: process.env.CHROMIUM,
+      args: ['--enable-unsafe-swiftshader', '--disable-features=WebGPUService'],
+    })
+  : await webkit.launch({ executablePath: process.env.WEBKIT })
 try {
   const page = await browser.newPage({
     viewport: process.env.PHONE ? { width: 360, height: 680 } : { width: 920, height: 620 },
@@ -48,7 +75,7 @@ try {
   await page.route('**/__survey', (route) =>
     route.fulfill({
       contentType: 'text/html',
-      body: '<body style="margin:0"><canvas></canvas></body>',
+      body: '<body style="margin:0"><canvas style="display:block;width:100vw;height:100vh"></canvas></body>',
     }),
   )
   await page.goto(new URL('/__survey', url).href)

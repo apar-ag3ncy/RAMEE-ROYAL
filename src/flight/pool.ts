@@ -2,6 +2,7 @@ import { surface as makeSurface } from './paint'
 import * as T from 'three'
 import { meterPerPixel } from '../geo'
 import { radial } from './soil'
+import type { poolLayout } from './poolLayout'
 
 export type WaterFactory = (bed: T.Texture) => { material: T.Material; clock: { value: number } }
 
@@ -9,7 +10,7 @@ export type WaterFactory = (bed: T.Texture) => { material: T.Material; clock: { 
 // coping. Refraction moves the image beneath a stationary edge on both GPUs.
 export function poolFloor(
   surface: T.ShapeGeometry,
-  ring: T.Vector3[],
+  { ring, overflow }: ReturnType<typeof poolLayout>,
   edge: Path2D,
   night: boolean,
 ) {
@@ -29,7 +30,7 @@ export function poolFloor(
   const depth = c.createLinearGradient(501, 1140, 581, 1205)
   const blues = night
     ? ['#0e597c', '#166d92', '#08466f', '#0c4166']
-    : ['#38999d', '#288d97', '#176887', '#166082']
+    : ['#3d999f', '#319da8', '#1b7e96', '#1a768c']
   blues.forEach((v, i) => depth.addColorStop(i / 3, v))
   c.fillStyle = depth
   c.fillRect(left, top, size.x, size.y)
@@ -61,7 +62,7 @@ export function poolFloor(
   if (night) {
     // Match every underwater light, excluding the infinity lip.
     ring.forEach(({ x, y }, i) => {
-      if (i % 9 || (i >= 72 && i < 97)) return
+      if (i % 9 || overflow(i)) return
       radial(c, x, y, 15, '#62dff384')
       radial(c, x, y, 5, '#91f4ffba')
     })
@@ -69,6 +70,7 @@ export function poolFloor(
     // Raised circular lawn and stone wall shade the west end of the pool.
     radial(c, 486, 1167, 31, '#042339d5')
     radial(c, 558, 1133, 22, '#8cd6ca45')
+    radial(c, 570, 1210, 33, '#4cd5cf9c')
   }
   const bed = new T.CanvasTexture(plane)
   bed.colorSpace = T.SRGBColorSpace

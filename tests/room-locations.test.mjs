@@ -56,7 +56,11 @@ test('each wing follows the plan from the spa, including the rear of Block B', (
       if (n > start) assert.ok(y > roomLocation(String(n - 1)).point[1])
       if (n < 126) continue
       const [otherX, otherY] = roomLocation(String(n - 6)).point
-      assert.ok(x > otherX && Math.abs(y - otherY) < 5)
+      // Each pair is perpendicular to B's angled centreline, even at its
+      // widest return. The rear pin is below the second row of solar panels.
+      assert.ok(x > otherX)
+      assert.ok(Math.abs((x - otherX) * 33 - (y - otherY) * 216) < 1e-8)
+      assert.ok(Math.abs(Math.hypot(x - otherX, y - otherY) * meterPerPixel - 15.5) < 0.01)
     }
   }
   for (const [suite, left, right] of [
