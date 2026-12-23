@@ -789,6 +789,47 @@
   left: var(--gutter);
   top: calc(var(--safe-t) + 3px);
 }
+.room-search {
+  position: absolute;
+  inset: calc(var(--safe-t) + 58px) max(10px, var(--side-inset)) auto;
+  margin-inline: auto;
+  max-width: 380px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  background: var(--porcelain);
+  border-radius: 26px;
+  box-shadow: 0 3px 14px #00173338;
+}
+.room-search .field {
+  background: transparent;
+  border-radius: inherit;
+  gap: 6px;
+}
+.room-search .primary {
+  min-width: 64px;
+  min-height: 42px;
+}
+.room-return {
+  grid-area: 1 / 2;
+  min-height: 44px;
+  gap: 4px;
+  padding-inline: 7px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.room-search [role='alert'] {
+  grid-column: 1 / -1;
+  margin: 0 16px 12px;
+  color: #9b2037;
+  font-size: 14px;
+}
+@container (max-width: 364px) {
+  .room-return svg {
+    display: none;
+  }
+}
 .terrain .room-pin .pin-label {
   bottom: calc(50% + var(--room-lift, 42px));
   font: 640 14px/1 var(--body);
@@ -930,7 +971,13 @@
 }
 /* Keep the pin and the outdoor walk visible beside the card on a rotated phone. */
 @media (orientation: landscape) and (max-height: 540px) {
-  .app .map-layer .room-detail {
+  .map-layer .room-search {
+    right: 50%;
+  }
+  .room-return svg {
+    display: none;
+  }
+  .app .map-layer :is(.room-detail, .room-prompt) {
     --side-card: 1;
     inset-inline: auto max(12px, env(safe-area-inset-right));
     max-height: calc(100% - var(--safe-t) - 60px - var(--search-edge));
@@ -945,6 +992,14 @@
   }
   .app .room-detail .room-approach {
     margin-block: 6px 10px;
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .routing .terrain .room-pin .pin-label {
+    font-size: 12px;
+  }
+  .routing .room-pin .pin-label svg {
+    display: none;
   }
 }
 .map-retry {

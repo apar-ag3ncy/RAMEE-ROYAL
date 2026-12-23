@@ -83,8 +83,11 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
     const detail = surface.parentElement!.querySelector<HTMLElement>('.detail')
     const sideCard =
       detail && state.roomPin && getComputedStyle(detail).getPropertyValue('--side-card')
-    // Leave space for the elevated key above the room or outdoor walk.
-    v.top = safeTop + (state.roomPin ? (state.track ? 82 : 124) : 60)
+    // Allow for the room search bar as well as the label above the roof.
+    const search = state.roomPin && surface.parentElement!.querySelector<HTMLElement>('.room-search')
+    v.top = search
+      ? search.offsetTop + search.offsetHeight + (state.track ? 32 : 74)
+      : safeTop + 60
     v.offsetX = sideCard ? (detail.offsetLeft - v.w) / 2 : 0
     v.bottom = !detail
       ? safeBottom + (v.h <= 735 ? 72 : 86)
@@ -223,10 +226,11 @@ export function mapController(surface: HTMLDivElement, initial: MapProps) {
       const point = world(state.roomPin?.point ?? position(state.active.location))
       if (state.track) {
         const points = state.track.map(world)
-        points.push(point)
         if (state.fix && state.origin === 'live') points.push(world(state.fix.point))
+        points.push(point)
         const view = v.offsetX ? { ...v, w: v.w + v.offsetX * 2 } : v
-        nav.flyTo(frameRoute(view, points), instant ? 0 : 0.56)
+        const height = state.roomPin ? roomHeight(state.active.location) : 0
+        nav.flyTo(frameRoute(view, points, height), instant ? 0 : 0.56)
       } else if (state.active.id === 'parking') {
         // Fit the entire forecourt, including the lobby carts and the
         // highway frontage, above the parking selector on short phones.

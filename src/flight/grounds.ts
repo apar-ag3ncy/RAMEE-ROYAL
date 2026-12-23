@@ -567,7 +567,8 @@ export function makeGrounds(
   south.quadraticCurveTo(540, 1419, ...nodes.end)
   south.quadraticCurveTo(630, 1444, 667, 1441)
   const poolWalk = new Path2D(
-    'M682 936Q670 946 670 966Q675 1029 627 1077C615 1117 654 1179 600 1252Q555 1313 598 1401L600 1422',
+    'M682 936Q670 946 670 966Q675 1029 627 1077C615 1117 654 1179 600 1252' +
+      'C580 1278 571 1301 579 1330C586 1355 599 1381 602 1402Q604 1415 600 1422',
   )
   // The plaza behind the round lobby links to the perimeter road around
   // Imperial. Gates 2 and 3 open to the service lane, off the guest walk.
@@ -1101,25 +1102,18 @@ export function makeGrounds(
   line(c, recess, 2, '#c8beaa')
   paint(c, recess, tile)
   mottle(recess, 0.54, 0.81)
-  // Leave breaks for the short paved paths from the garden walk to the rooms.
-  const wingLawns = new Path2D(
+  // Only Block A has crosswalks through the lawn. Block B has one
+  // uninterrupted grass verge on each side of the fountain entrance.
+  const blockALawns = new Path2D(
     'M662 1061Q677 1043 683 1022L676 1069Z M649 1073L659 1065L673 1076L670 1091Z ' +
-      'M641 1110L666 1116L659 1151Q638 1145 641 1110Z M637 1143L658 1157L653 1188Z ' +
-      'M646 1186Q639 1228 609 1261Q629 1264 640 1268L652 1196Z ' +
-      'M606 1268Q625 1269 640 1275L636 1298Q625 1288 601 1284Z',
+      'M641 1110L666 1116L659 1151Q638 1145 641 1110Z M637 1143L658 1157L653 1188Z',
   )
-  line(c, wingLawns, 1.4, '#c9c6b1')
-  paint(c, wingLawns, '#587941')
-  mottle(wingLawns, 0.68, 0.42)
-  // Keep both approaches level and clear of the curved steps around the water.
-  for (const approach of [
-    [nodes.roomTurn, nodes.blockAWalk, nodes.blockAEntry],
-    [nodes.blockB, nodes.blockBWalk, nodes.blockBSteps, nodes.blockBEntry],
-  ]) {
-    const walk = new Path2D()
-    for (const point of approach) walk.lineTo(...point)
-    line(c, walk, 10, tile)
-  }
+  line(c, blockALawns, 1.4, '#c9c6b1')
+  paint(c, blockALawns, '#587941')
+  mottle(blockALawns, 0.68, 0.42)
+  const blockAPath = new Path2D()
+  for (const point of [nodes.roomTurn, nodes.blockAWalk, nodes.blockAEntry]) blockAPath.lineTo(...point)
+  line(c, blockAPath, 10, tile)
   // Block A and B fountains keep the survey footprints and low limestone rims.
   const sprays: ReturnType<typeof fountainSpray>[] = []
   const blue = canvas(192, 192)
@@ -1179,11 +1173,16 @@ export function makeGrounds(
     glow(x, y, r + 17, '#82d7ef')
   }
   basins.flush()
-  // The Block B landing is an inlay in the pool paving. Follow the inside
-  // bend of the walk, rounding back into the deck along the lawn.
-  const landing = new Path2D(
-    'M611 1221Q599 1236 586 1256C579 1254 576 1251 575 1243L587 1224Z',
+  // The façade walk stays open from the pool to the perimeter road.
+  // The two arcs leave a paved apron on both sides of the round basin.
+  const frontage = new Path2D(
+    'M650 1192L669 1199L633 1426Q620 1429 607 1419' +
+      'C607 1391 589 1363 584 1329Q579 1299 597 1272Q630 1230 650 1192Z',
   )
+  paint(c, frontage, tile)
+  mottle(frontage, 0.45, 0.78)
+  // The drawing uses the same paving hatch on the fountain apron and
+  // the pool landing. Both approaches open directly onto the curved road.
   const checks = canvas(32, 32)
   checks.fillStyle = '#bda887'
   checks.fillRect(0, 0, 32, 32)
@@ -1192,6 +1191,31 @@ export function makeGrounds(
   checks.fillRect(16, 16, 16, 16)
   const inlay = paving.createPattern(checks.canvas, 'repeat')!
   inlay.setTransform(new DOMMatrix().rotate(-6).scale(0.17))
+  const court = new Path2D(
+    'M636 1294L632 1321L591 1345C581 1312 577 1307 602 1269Z',
+  )
+  line(c, court, 1.6, '#dbd3c0')
+  paint(c, court, inlay)
+  mottle(court, 0.54, 0.69)
+  const blockBLawns = new Path2D(
+    'M650 1205L636 1294C626 1284 617 1281 604 1281Q595 1281 602 1269' +
+      'C618 1246 637 1234 650 1205Z ' +
+      'M632 1321L618 1415Q613 1411 611 1400C608 1382 596 1362 591 1345' +
+      'Q588 1335 599 1334Q620 1334 632 1321Z',
+  )
+  line(c, blockBLawns, 2.2, '#8a8271')
+  line(c, blockBLawns, 1.7, '#ddd6c4')
+  paint(c, blockBLawns, '#658d49')
+  mottle(blockBLawns, 0.67, 0.55)
+  c.save()
+  c.clip(blockBLawns)
+  line(c, blockBLawns, 4, '#253d222a')
+  c.restore()
+  // The Block B landing is an inlay in the pool paving. Follow the inside
+  // bend of the walk, rounding back into the deck along the lawn.
+  const landing = new Path2D(
+    'M611 1221Q599 1236 586 1256C579 1254 576 1251 575 1243L587 1224Z',
+  )
   line(paving, landing, 2.4, '#978877')
   line(paving, landing, 1.8, '#d9cdb9')
   paint(paving, landing, inlay)
@@ -1687,7 +1711,11 @@ export function makeGrounds(
     [500, 1207],
     [559, 1265],
     [565, 1291],
-    [621, 1289],
+  ])
+    if (clearOfWalk(x, y, 6)) palm(x, y, between(4.8, 7.2))
+  // Keep the rest of the estate's planting stable when the pool verge changes.
+  s = 2909349631
+  for (const [x, y] of [
     [390, 1188],
     [439, 1207],
     [630, 587],
@@ -1774,10 +1802,6 @@ export function makeGrounds(
       [521, 1276],
     ],
     [
-      [594, 1337],
-      [617, 1378],
-    ],
-    [
       [565, 292],
       [580, 302],
       [602, 304],
@@ -1815,6 +1839,8 @@ export function makeGrounds(
     lamp(x, y, 1.55)
     bush(x, y, 2.7, 0.73, '#a4b889')
   }
+  // Start the hillside from its own seed, independent of the flower beds.
+  s = 1627822286
   // A denser line on the hillside and spaced, smaller trees by the drive.
   // The path to the lawn stays open from the southern bend.
   const grove: XY[] = [
@@ -1909,12 +1935,11 @@ export function makeGrounds(
   ]) {
     tree(x, y, between(2.6, 4.2))
   }
-  // Keep the short crosswalks between planting islands open to the wing.
+  // Trees stop at the last Block A island. Both Block B lawns are open grass.
   for (const [x, y] of [
-    [652, 1123], [651, 1138], [650, 1160], [644, 1207],
-    [638, 1224], [632, 1241], [623, 1254], [612, 1277], [629, 1283],
+    [652, 1123], [651, 1138], [650, 1160],
   ]) {
-    if (clearance.isPointInPath(wingLawns, x, y) && clearOfWalk(x, y, 5))
+    if (clearance.isPointInPath(blockALawns, x, y) && clearOfWalk(x, y, 5))
       tree(x, y, between(2.6, 3.6))
   }
   crowns.flush()

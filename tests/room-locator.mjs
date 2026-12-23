@@ -9,7 +9,11 @@ import { preview } from 'vite'
 
 const folder = mkdtempSync(join(tmpdir(), 'mj-locator-'))
 process.env.ROOM_SERVICE_TEST_DB = join(folder, 'test.db')
-const server = await preview({ preview: { host: '127.0.0.1', port: 4477 }, logLevel: 'error' })
+const server = await preview({
+  build: { outDir: process.argv[2] || 'dist' },
+  preview: { host: '127.0.0.1', port: 4477 },
+  logLevel: 'error',
+})
 const url = server.resolvedUrls.local[0]
 
 async function check(engine, width, height, number, title, area) {
@@ -31,7 +35,7 @@ async function check(engine, width, height, number, title, area) {
     await page.evaluate(
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     )
-    if (!['login', 'venues', 'anonymous', 'failed'].includes(name)) {
+    if (!['login', 'venues', 'anonymous', 'invalid', 'failed'].includes(name)) {
       // Wait for the worker to present the new camera pose and reproject the pin.
       await page.locator('.room-pin').waitFor()
       await page.locator('.room-pin').evaluate(
@@ -88,6 +92,34 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('.room-prompt').waitFor()
     assert.equal(await page.locator('.room-pin').count(), 0)
     await shot('anonymous')
+    const input = page.getByRole('textbox', { name: 'Room number', exact: true })
+    const search = async (query, enter = false) => {
+      await input.fill(query)
+      if (enter) await input.press('Enter')
+      else await tap('Find room')
+      assert.equal(page.url(), url + '#map')
+    }
+    const checkPin = async (expected, description) => {
+      await page.locator('.room-pin').waitFor()
+      assert.deepEqual(await page.locator('.pin:visible').allTextContents(), [expected])
+      assert.equal(await page.locator('.room-drop path').getAttribute('fill'), '#df243b')
+      assert.equal(await page.locator('.room-detail h2').textContent(), expected)
+      assert.match(await page.locator('.room-detail').innerText(), description)
+      assert.ok(await canvas.evaluate((el) => el === document.querySelector('.world')))
+      assert.equal(await input.evaluate((el) => el === document.activeElement), false)
+    }
+    await search(' 204 ', true)
+    await checkPin('Room 204', /Room Block A · First floor/)
+    await shot('search')
+    await tap('View route')
+    await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
+    await search('1113')
+    await page.locator('#room-search-error').waitFor()
+    assert.equal(await page.locator('.room-pin,.room-detail,.path:visible').count(), 0)
+    await shot('invalid')
+    await search('1114')
+    await checkPin('Cottage 1114', /Upper walk by Amangiri Bagh/)
+    await tap('Close place')
     await login()
     await page.locator('.room-pin').waitFor()
     assert.equal(await page.locator('.room-detail h2').textContent(), title)
@@ -119,7 +151,7 @@ async function check(engine, width, height, number, title, area) {
     assert.deepEqual(await page.locator('.pin:visible').allTextContents(), [title])
     const bounds = async () => {
       const [tabs, label, card] = await Promise.all(
-        ['.explore-tabs', '.room-pin .pin-label', '.detail'].map((s) =>
+        ['.room-search', '.room-pin .pin-label', '.detail'].map((s) =>
           page.locator(s).boundingBox(),
         ),
       )
@@ -135,6 +167,26 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
     await shot('route')
     await bounds()
+    await search('331')
+    await checkPin('Room 331', /Room Block B · Third floor/)
+    await search('314', true)
+    await checkPin('Room 314', /Towards Block A/)
+    await shot('friend')
+    await bounds()
+    await tap('View route')
+    await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
+    await shot('friend-route')
+    await bounds()
+    await search('2222')
+    await checkPin('Suite 2222', /Ground floor/)
+    await search('2040')
+    await page.locator('#room-search-error').waitFor()
+    assert.equal(await page.locator('.room-pin,.room-detail').count(), 0)
+    await tap('My room')
+    await checkPin(title, area)
+    assert.equal(await input.inputValue(), '')
+    assert.equal(await page.locator('#room-search-error').count(), 0)
+    assert.equal(await from.inputValue(), 'gate')
     if (engine === chromium) {
       await page.context().grantPermissions(['geolocation'])
       await page
@@ -176,6 +228,12 @@ async function check(engine, width, height, number, title, area) {
     await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
     await shot('landscape-route')
     await bounds()
+    await search('1111')
+    await checkPin('Suite 1111', /Garden side/)
+    await shot('landscape-friend')
+    await bounds()
+    await tap('My room')
+    await checkPin(title, area)
     await page.setViewportSize({ width, height })
     await desk({ action: 'saveGuest', id: guest.id, name: guest.name, room: '9' + width })
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -213,7 +271,7 @@ async function check(engine, width, height, number, title, area) {
       engine.name(),
       width,
       title,
-      'same map, route, directory isolation and room reassignment passed',
+      'same map, room search, route, directory isolation and room reassignment passed',
     )
   } catch (error) {
     await shot('failed')

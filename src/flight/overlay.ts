@@ -148,17 +148,17 @@ export function overlay(frame: HTMLElement) {
         show(el, false)
         continue
       }
-      // Offset the label away from the approach so guests can see where
-      // the path ends, while the pin tip stays on the assigned room's roof.
+      // Keep the label above the pin on a horizontal walk when it fits.
+      // Otherwise put it beside the pin, away from the entrance.
       if (roomPin) {
         const limit = w + v.offsetX * 2
         const left = px >= 2 * r + 28
         const right = limit - px >= 2 * r + 28
         let side = 0
-        if (entrance && (left || right)) {
+        if (entrance && (left || right) && (py < v.top + 54 || entrance.y < py - 24)) {
           side = right && (!left || entrance.x < px) ? 1 : -1
           center = px + side * (r + 21)
-        }
+        } else center = Math.min(center, limit - r - 8)
         el.style.setProperty('--room-lift', side ? '2px' : '42px')
       }
       shown.push({ x: px, y: py, center, r })

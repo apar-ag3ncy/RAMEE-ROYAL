@@ -30,7 +30,7 @@ import { gpsText, useGPS } from './gps'
 import { isLocalPreview, isLocalWalk } from './simulator/local'
 import { route } from './geo'
 import { findPlace, desk, places, buggyPlaces, parkingOptions, type Place } from './places'
-import { roomLocation } from './roomLocations'
+import { roomPin } from './roomLocations'
 import { ParkingOptions } from './ParkingOptions'
 import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
@@ -105,6 +105,77 @@ function readSaved(): string[] {
 // Defined in the document head so the very first image already matches the map.
 declare function afterDark(now: number): boolean
 
+type RoomLookup = { pin: ReturnType<typeof roomPin> }
+
+function RoomSearch({
+  lookup,
+  search,
+  restore,
+}: {
+  lookup?: RoomLookup
+  search: (result: RoomLookup) => void
+  restore?: () => void
+}) {
+  const field = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  useLayoutEffect(() => {
+    // Returning via the tab, the close button or My room clears a stale query.
+    if (!lookup || lookup.pin) {
+      field.current!.value = ''
+      setError('')
+    }
+  }, [lookup])
+  return (
+    <form
+      className="room-search"
+      role="search"
+      aria-label="Find a room"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const input = field.current!
+        const label = input.value.trim()
+        const pin = roomPin(label)
+        search({ pin })
+        if (!pin) {
+          setError(label ? 'Room not on the plan. Check the number.' : 'Enter a room number.')
+          input.focus()
+          input.select()
+          return
+        }
+        input.blur()
+      }}
+    >
+      <div className="field">
+        <MagnifyingGlass size={19} aria-hidden />
+        <input
+          ref={field}
+          aria-label="Room number"
+          placeholder={restore ? 'Room no.' : 'Enter room number'}
+          inputMode="numeric"
+          enterKeyHint="search"
+          autoComplete="off"
+          aria-invalid={!!error}
+          aria-describedby={error ? 'room-search-error' : undefined}
+          onInput={() => setError('')}
+        />
+        <button type="submit" className="primary" aria-label="Find room">
+          Find
+        </button>
+      </div>
+      {error && (
+        <p id="room-search-error" role="alert">
+          {error}
+        </p>
+      )}
+      {restore && (
+        <button type="button" className="room-return" onClick={restore}>
+          <RoomKey size={17} aria-hidden /> My room
+        </button>
+      )}
+    </form>
+  )
+}
+
 function RoomPrompt({
   session,
   signIn,
@@ -118,9 +189,8 @@ function RoomPrompt({
   const number = data?.role === 'guest' ? data.guest.room : undefined
   let message = 'Checking your stay…'
   let action: ReactNode
-  if (data?.role === 'admin') {
-    message = 'Room numbers appear only for guests.'
-  } else if (data?.role === 'guest') {
+  if (data?.role === 'admin') return null
+  if (data?.role === 'guest') {
     message = number
       ? 'This number isn’t on the resort plan. Check your assignment.'
       : 'Your room will appear here once it’s assigned.'
@@ -143,7 +213,7 @@ function RoomPrompt({
       </button>
     )
   } else if (data) {
-    message = error || 'Sign in to see your room and the route to your entrance.'
+    message = error || 'Enter your room number or a friend’s above. Sign in to see yours automatically.'
     action = (
       <button
         className="primary"
@@ -181,7 +251,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const staff = session.data?.role === 'admin'
   // Only the authenticated session determines access. Keep a guest's intended
   // task (such as checkout) and replace mismatched links in browser history.
-  const [mapMode, setMapMode] = useState<'venues' | 'room' | 'login'>('venues')
+  const [mapMode, setMapMode] = useState<'venues' | 'room' | 'login' | RoomLookup>('venues')
   const signingIn = requestedPage === 'map' && mapMode === 'login' && !guest
   const isServicePage =
     signingIn || !['home', 'invite', 'map', 'events', 'meals'].includes(requestedPage)
@@ -219,22 +289,19 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   }, [mapStarted, page])
   const [buggyStop, setBuggyStop] = useState<string>()
   const [selection, setSelection] = useState<Place>()
-  // Never copy a room number into navigation state, bookmarks or the URL.
-  // A new session, reassignment or sign-out immediately replaces the pin.
-  const number = roomView ? guest?.guest.room : undefined
-  const locationInfo = number ? roomLocation(number) : undefined
-  const focusedRoom =
-    locationInfo?.point && locationInfo.title
-      ? { ...locationInfo, point: locationInfo.point, title: locationInfo.title }
-      : undefined
+  // A lookup uses only the public floor plan. Never write it to the guest's
+  // assignment, browser history, saved places or the service API.
+  const lookup = typeof mapMode === 'object' ? mapMode : undefined
+  const assignedRoom = roomView && guest?.guest.room ? roomPin(guest.guest.room) : undefined
+  const focusedRoom = lookup ? lookup.pin : assignedRoom
   const active = roomView
     ? focusedRoom && { ...findPlace(focusedRoom.id)!, ...focusedRoom.cottage }
     : selection
   const activeKey = active?.id
   const [origin, setOrigin] = useState('')
   useLayoutEffect(() => {
-    if (roomView) setOrigin(focusedRoom && !mapFailed ? 'auto' : '')
-  }, [roomView, guest?.deviceId, number, focusedRoom?.id, mapFailed])
+    if (roomView && !lookup) setOrigin(assignedRoom && !mapFailed ? 'auto' : '')
+  }, [roomView, guest?.deviceId, guest?.guest.room, lookup, mapFailed])
   const [fitVersion, setFitVersion] = useState(0)
   const [saved, setSaved] = useState(readSaved)
   const [toast, setToast] = useState<ReactNode>('')
@@ -440,6 +507,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     if (signingIn) session.dismiss()
     if (room && !session.busy) void session.sync()
   }
+  function searchRoom(result: RoomLookup) {
+    setMapMode(result)
+    setOrigin('')
+    setFitVersion((v) => v + 1)
+  }
   function openRoom() {
     go('map')
     switchMap(true)
@@ -529,7 +601,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 {focusedRoom && (
                   <button
                     className="room-center round glass"
-                    aria-label={directions ? 'Fit route on map' : 'Recenter on my room'}
+                    aria-label={directions ? 'Fit route on map' : 'Recenter on room'}
                     onClick={() => setFitVersion((v) => v + 1)}
                   >
                     <Crosshair />
@@ -538,6 +610,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               </>
             )}
             <ExploreTabs room={roomView} change={switchMap} />
+            {roomView && !signingIn && (
+              <RoomSearch
+                lookup={lookup}
+                search={searchRoom}
+                restore={lookup && assignedRoom ? () => switchMap(true) : undefined}
+              />
+            )}
             {!active && !roomView && (
               <>
                 {mapFailed ? (
@@ -587,7 +666,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                 </div>
               </>
             )}
-            {roomView && !active && !signingIn && (
+            {roomView && !active && !assignedRoom && !signingIn && (
               <RoomPrompt
                 session={session}
                 signIn={() => setMapMode('login')}
@@ -597,7 +676,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             {active && (
               <section
                 className={focusedRoom ? 'detail room-detail' : 'detail'}
-                aria-label={focusedRoom ? 'Your room' : 'Place details'}
+                aria-label={focusedRoom ? (lookup ? 'Room details' : 'Your room') : 'Place details'}
               >
                 <div className="detail-top">
                   {focusedRoom && (
@@ -615,7 +694,9 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                             : active.category}
                       </small>
                     )}
-                    <h2>{focusedRoom?.title ?? active.name}</h2>
+                    <h2 aria-live={focusedRoom ? 'polite' : undefined}>
+                      {focusedRoom?.title ?? active.name}
+                    </h2>
                     {!directions && !scheduled && <small>{roomArea || active.area}</small>}
                   </div>
                   {!directions && !focusedRoom && (
@@ -640,7 +721,11 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   <button
                     className="round soft"
                     aria-label={directions || needsOrigin ? 'End route' : 'Close place'}
-                    onClick={() => (directions || needsOrigin ? setOrigin('') : reset())}
+                    onClick={() => {
+                      if (directions || needsOrigin) setOrigin('')
+                      else if (lookup) switchMap(true)
+                      else reset()
+                    }}
                   >
                     <X />
                   </button>

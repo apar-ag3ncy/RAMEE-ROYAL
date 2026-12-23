@@ -143,6 +143,21 @@ test('the spa and room-block approaches clear both entrance fountains', () => {
   }
 })
 
+test('the two Block B exits lead around opposite sides of the fountain to the same road', () => {
+  const [x, y, radius] = roomFountains[1]
+  for (const [stop, branch, side] of [['pool', 'blockBPool', -1], ['end', 'fountain', 1]]) {
+    const { path } = route('blockBEntry', stop)
+    assert.ok(path.includes(nodes[branch]))
+    assert.deepEqual(route(stop, 'blockBEntry').path, [...path].reverse())
+    checkWalk('blockBEntry', branch, (point) => {
+      assert.ok(distance(point, [x, y]) > radius + 6, 'Keep clear of the fountain steps')
+      if (Math.abs(point[0] - x) < 6) assert.ok(side * (point[1] - y) > 16)
+    })
+  }
+  const road = route('pool', 'end').path
+  assert.ok(road.includes(nodes.blockB) && !road.includes(nodes.blockBEntry))
+})
+
 test('the outer garden route avoids the seating and gazebo', () => {
   checkWalk('gardenLane', 'fountain', (point) => {
     assert.ok(distance(point, [512, 1331]) > 61)

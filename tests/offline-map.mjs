@@ -94,10 +94,16 @@ try {
       )
     }
   }
-  // The offline map contains venue data only. No room assignments are cached.
+  // The public plan works offline. No guest assignments are cached.
   await button('Room Number').tap()
   await page.locator('.room-prompt').waitFor()
   assert.equal(await page.locator('.room-pin').count(), 0)
+  await page.getByRole('textbox', { name: 'Room number' }).fill('114')
+  await button('Find room').tap()
+  await button('Room 114').waitFor()
+  await button('View route').tap()
+  await page.locator('#ground-route[d^="M"]').waitFor({ state: 'attached' })
+  assert.match(await page.locator('.room-detail').innerText(), /Room Block B · First floor/)
   await button('Venues').tap()
   for (const room of ['101', '314', '1111']) {
     await button('Search the resort').tap()

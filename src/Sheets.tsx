@@ -306,7 +306,7 @@ export function Directory({
           ) : (
             <>
               <h3>No matching places</h3>
-              {/\d{3}/.test(q) && <p>Choose Room Number on the map to find your own room.</p>}
+              {/\d{3}/.test(q) && <p>Choose Room Number on the map to find a room by number.</p>}
             </>
           )}
           <button

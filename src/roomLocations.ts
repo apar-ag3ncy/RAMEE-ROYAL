@@ -172,3 +172,11 @@ export function roomLocation(label: string, assigned?: string): RoomLocation {
     return assigned === area.id ? area : { id: assigned }
   return area
 }
+
+// A block alone isn't a room match. Only show a pin for a labelled plan unit.
+export function roomPin(label: string) {
+  const room = roomLocation(label)
+  return room.point && room.title
+    ? { ...room, point: room.point, title: room.title }
+    : undefined
+}

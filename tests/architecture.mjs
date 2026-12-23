@@ -13,6 +13,8 @@ const views = {
   necklace: [442, 1244, 0, -92, 52, 44],
   blockAFountain: [646, 1098, 1, -47, 36, 22],
   blockBFountain: [604, 1308, 1, -47, 36, 22],
+  blockBPlan: [608, 1304, 0, -100, 89.9, 76],
+  blockBFront: [602, 1311, 1, -106, 57, 60],
   southSurvey: [594, 1173, 0, 126, 89.9, 173],
   southBirdseye: [577, 1175, 4, 126, 55, 171],
   guestCourt: [562, 1165, 4, -152, 37, 104],

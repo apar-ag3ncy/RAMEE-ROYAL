@@ -93,12 +93,15 @@ export function line(points: ScreenPoint[], closed = false) {
 
 // Solve the perspective inequalities for each point, leaving room for
 // the live dot, the destination marker and the route card on small phones.
-export function frameRoute(v: Viewport, points: Point[]): MapPose {
+// The final point is the destination pin. A room sits above the outdoor path.
+export function frameRoute(v: Viewport, points: Point[], pinHeight = 0): MapPose {
   const xs = points.map((p) => p[0]),
     zs = points.map((p) => p[1])
   const x = (Math.min(...xs) + Math.max(...xs)) / 2,
     z = (Math.min(...zs) + Math.max(...zs)) / 2
-  const landscape = v.w > v.h
+  // Between room search and directions, even a portrait phone can have
+  // more width than height to show the walk from the gate.
+  const landscape = v.w > v.h || (pinHeight > 0 && v.w > v.h - v.top - v.bottom)
   const yaw =
     landscape && Math.max(...zs) - Math.min(...zs) > Math.max(...xs) - Math.min(...xs) ? 90 : 0
   const pitch = landscape ? 52 : v.h < 650 ? 62 : 72
@@ -109,17 +112,20 @@ export function frameRoute(v: Viewport, points: Point[]): MapPose {
       (v.h - v.bottom - v.top) * 0.5 - (landscape ? 32 : v.h < 650 ? 42 : 53),
     )
   let distance = 68
-  for (const [a, b] of points) {
+  const sin = Math.sin(pitch * rad)
+  const cos = Math.cos(pitch * rad)
+  for (const [i, [a, b]] of points.entries()) {
+    const elevation = i === points.length - 1 ? pinHeight : 0
     const across = yaw === 0 ? a - x : z - b
     const along = yaw === 0 ? b - z : a - x
-    const depth = along * Math.cos(pitch * rad)
+    const depth = along * cos + elevation * sin
     distance = Math.max(
       distance,
       depth +
         focal *
           Math.max(
             Math.abs(across) / availableX,
-            (Math.abs(along) * Math.sin(pitch * rad) + 4.5) / availableY,
+            (Math.abs(along * sin - elevation * cos) + 4.5) / availableY,
           ),
     )
   }

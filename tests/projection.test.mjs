@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { frameRoute, line, overview, perspective, rad } from '../src/flight/projection.ts'
 import { landmarks, nodes, route } from '../src/geo.ts'
-import { world, groundHeight } from '../src/flight/registration.ts'
+import { world, groundHeight, roomHeight } from '../src/flight/registration.ts'
+import { roomPin } from '../src/roomLocations.ts'
 
 const view = { w: 390, h: 844, fov: 57, top: 63, bottom: 210, offsetX: 0, offsetY: -73.5 }
 test('portrait opening keeps the cottages and guest wing clear of the phone controls', () => {
@@ -84,6 +85,34 @@ test('live route points fit above the directions panel on small and large phones
       for (const p of walk) {
         const { x, y } = screen(...p, groundHeight(...p) + 0.25)
         assert.ok(x >= 34 && y > v.top + 32 && x < w - 34 && y < h - bottom - 32)
+      }
+    }
+  }
+})
+test('room searches keep the red pin between the search bar and directions', () => {
+  const paths = new Map()
+  for (let n = 100; n <= 3333; n++) {
+    const room = roomPin(String(n))
+    if (!room) continue
+    const blockA = room.id === 'blockA'
+    const stop = room.cottage?.stop ?? (blockA ? 'blockAEntry' : 'blockBEntry')
+    const height = roomHeight(room.cottage?.location ?? (blockA ? 'northWing' : 'endWing'))
+    const point = world(room.point)
+    for (const from of ['gate', 'spa', 'pool', 'fountain']) {
+      const key = from + '-' + stop
+      if (!paths.has(key)) paths.set(key, route(from, stop).path.map(world))
+      const points = [...paths.get(key), point]
+      for (const [w, h, top, bottom, fov] of [
+        [320, 568, 151, 281, 57],
+        [390, 844, 157, 372, 57],
+        [340, 375, 151, 76, 63], // map space beside the landscape card
+      ]) {
+        const v = { w, h, top, bottom, fov, offsetX: 0, offsetY: (top - bottom) / 2 }
+        const pose = frameRoute(v, points, height)
+        // Navigation caps zoom-out even when a route spans the entire resort.
+        pose.distance = Math.min(800, pose.distance)
+        const { x, y } = perspective(v, pose)(...point, height)
+        assert.ok(x >= 15 && x <= w - 15 && y >= top + 6 && y < h - bottom, key + ' ' + n)
       }
     }
   }

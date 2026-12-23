@@ -22,7 +22,9 @@ The [building model](src/flight/buildings.ts) traces four separate cottage roof 
 
 The [courtyard plan](src/flight/cottages.ts) places shared partitions between points sampled along the modeled facade and corners on the terrace. Each room’s pool and path follow its own boundaries. [Geometry tests](tests/cottages.test.mjs) check divider alignment and physical clearance. The [day](previews/architecture/courtyards.png) and [night](previews/architecture/courtyards-night.png) previews show the two adjoining pools on the third block.
 
-The cottage walk and Amangiri Bagh share one level, estimated at 4.3 metres above the pool deck. The [terrain](src/flight/terrain.ts), planting and [map registration](src/flight/registration.ts) follow the same slope on the approach from the lower landing. The projected position and route change height gradually at the pool steps. The height and footprint need on-site verification.
+The pool-facing cottage walk is estimated at 5.05 metres above the pool deck. Two stairways between cottages rise to the rear walk, level with Amangiri Bagh. Beside cottages 1110 and 1111, the [terrain](src/flight/terrain.ts) follows the bend in the road and meets the rounded end of the terrace. Exact heights and road grades need on-site verification.
+
+The resort plan and satellite view show a continuous road between Aravali Lawn and the spa end of the cottages. The railing stops where the road meets the terrace beside 1101 and 1121. The [walking routes](src/geo.ts) follow the road grade from either side of the lawn or approach via the west bend. Neither reference confirms an exterior staircase to the lawn, Necklace Garden or the spa forecourt.
 
 ## Landscape textures
 

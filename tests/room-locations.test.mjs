@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { roomLocation } from '../src/roomLocations.ts'
+import { roomLocation, roomPin } from '../src/roomLocations.ts'
 import { meterPerPixel, nodes, route } from '../src/geo.ts'
 import { cottageBlocks, cottageOrigin, curves } from '../src/flight/cottages.ts'
 import { gardenLevel, groundHeight, terraceHeight, world } from '../src/flight/registration.ts'
@@ -28,6 +28,7 @@ test('the plan has exactly 118 labelled units with distinct floor and point pair
   const units = []
   for (let n = 100; n < 10000; n++) {
     const place = roomLocation(String(n))
+    assert.deepEqual(roomPin(String(n)), place.id === 'rooms' ? undefined : place)
     if (place.id === 'rooms') continue
     assert.equal(place.point.length, 2)
     assert.ok(place.point.every(Number.isFinite))
@@ -149,8 +150,10 @@ test('explicit assignments win without displaying a conflicting floor', () => {
     'A-2222',
     'B-313',
     '-204',
-  ])
+  ]) {
     assert.deepEqual(roomLocation(id, 'reception'), { id: 'rooms' }, id)
+    assert.equal(roomPin(id), undefined, id)
+  }
 })
 
 test('explicit room prefixes and suite names resolve to the same bay as the number', () => {
