@@ -88,17 +88,18 @@ function checkClimb(start, initial, stop = 'gardenWest', end = gardenLevel) {
   assert.equal(previous, end)
 }
 
-test('the outer lane climbs gradually from the pool to the upper garden', () => {
+test('the outer lane climbs gradually from the west junction to the upper garden', () => {
   const { path } = route('laneStart', 'gardenWest')
   assert.ok(path.includes(nodes.laneWest))
-  checkClimb('laneStart', 0)
+  checkClimb('laneStart', terraceHeight)
 })
 
-test('the west cottage approach rounds the bank without crossing the retaining wall', () => {
+test('the wood-side road joins the cottage forecourt on the level', () => {
   for (const start of ['gardenLane', 'laneJunction', nodes.laneJunction]) {
     const { path } = route(start, 'path')
-    assert.deepEqual(path.slice(-4), [nodes.laneWest, nodes.cottageTip, nodes.cottageWest, nodes.path])
-    let last = 0
+    assert.deepEqual(path.slice(-4), [nodes.laneJunction, nodes.forecourtWest, nodes.cottageFork, nodes.path])
+    assert.notDeepEqual(path[0], path[1], 'A fix on the junction must not create a zero-length leg')
+    let last = groundHeight(...world(path[0]))
     checkWalk(start, 'path', (point) => {
       const level = groundHeight(...world(point))
       assert.ok(Math.abs(level - last) < 0.15, 'Abrupt change at ' + point)
@@ -158,9 +159,28 @@ test('the two Block B exits lead around opposite sides of the fountain to the sa
   assert.ok(road.includes(nodes.blockB) && !road.includes(nodes.blockBEntry))
 })
 
-test('the outer garden route avoids the seating and gazebo', () => {
-  checkWalk('gardenLane', 'fountain', (point) => {
-    assert.ok(distance(point, [512, 1331]) > 61)
-    assert.ok(distance(point, [557, 1376]) > 13)
-  })
+test('Santorini and the crescent share the clearing south of the pool', () => {
+  assert.ok(landmarks.amphitheatre[0] < landmarks.fountain[0])
+  assert.ok(landmarks.fountain[1] > landmarks.pool[1])
+  assert.ok(distance(nodes.santorini, landmarks.fountain) < 25)
+  for (const start of ['gardenLane', 'blockBEntry']) {
+    for (const stop of ['santorini', 'amphitheatre']) {
+      checkWalk(start, stop, (point) => {
+        assert.ok(distance(point, landmarks.fountain) > 17)
+        for (const seat of [[492, 1306], [472, 1336], [483, 1354], [503, 1365]])
+          assert.ok(distance(point, seat) > 7)
+      })
+    }
+  }
+  assert.deepEqual(route('woodlandPatio', 'seating').path.slice(0, 3),
+    [nodes.woodlandPatio, nodes.patioEntry, nodes.forecourtWest])
+})
+
+test('one level joins the cobbled fork, cottage walk and woodland entrance', () => {
+  for (const end of ['cottageTip', 'woodlandPatio']) {
+    checkWalk('lawn', end, point => {
+      const height = groundHeight(...world(point))
+      assert.ok(Math.abs(height - terraceHeight) < 0.003, 'Grade break at ' + point + ' height ' + height)
+    })
+  }
 })

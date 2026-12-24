@@ -3,7 +3,8 @@ import { outline } from './contours.ts'
 
 // A partition runs from a fractional station on the curved facade to a corner
 // on the terrace plan. Consecutive courts share the same physical partition.
-type Boundary = [station: number, x: number, z: number]
+// The optional number identifies a pool-free room on the following span.
+type Boundary = [station: number, x: number, z: number, dryRoom?: number]
 type Block = {
   plan: Point[]
   balconies: Point[]
@@ -19,20 +20,22 @@ export const cottageOrigin: Point = [480, 1050]
 export const cottageBlocks: Block[] = [
   {
     plan: [
-      [358, 1098],
-      [362, 1110],
-      [375, 1118],
-      [394, 1114],
-      [405, 1127],
-      [422, 1122],
-      [442, 1121],
-      [453, 1112],
-      [451, 1102],
-      [438, 1086],
-      [410, 1088],
-      [396, 1075],
-      [374, 1068],
-      [363, 1079],
+      // The suite turns in a broad bow from the upper drive to the
+      // first courtyard, then pinches back in beside the light well.
+      [364, 1099],
+      [369, 1115],
+      [380, 1119],
+      [398, 1119],
+      [407, 1130],
+      [421, 1124],
+      [442, 1125],
+      [456, 1117],
+      [453, 1104],
+      [442, 1090],
+      [416, 1091],
+      [403, 1080],
+      [381, 1073],
+      [371, 1085],
     ],
     balconies: [
       [2.2, 3.45],
@@ -40,9 +43,9 @@ export const cottageBlocks: Block[] = [
     ],
     windows: [0, 1.7, 2.6, 4.4, 5.8, 7.5, 9.5, 11.5, 12.8],
     vents: [
-      [420, 1107],
-      [427, 1104],
-      [385, 1090],
+      [424, 1110],
+      [431, 1107],
+      [386, 1092],
     ],
     well: true,
     front: [
@@ -59,22 +62,22 @@ export const cottageBlocks: Block[] = [
   },
   {
     plan: [
-      [455, 1084],
-      [459, 1100],
-      [469, 1108],
-      [487, 1097],
-      [502, 1094],
-      [513, 1082],
-      [531, 1076],
-      [541, 1064],
-      [554, 1050],
-      [551, 1036],
-      [539, 1025],
-      [523, 1033],
-      [508, 1046],
-      [496, 1057],
-      [478, 1064],
-      [461, 1071],
+      [463, 1080],
+      [466, 1103],
+      [474, 1111],
+      [488, 1101],
+      [504, 1097],
+      [517, 1085],
+      [536, 1075],
+      [548, 1067],
+      [563, 1050],
+      [558, 1038],
+      [545, 1031],
+      [530, 1035],
+      [516, 1050],
+      [501, 1059],
+      [482, 1066],
+      [466, 1073],
     ],
     balconies: [
       [2.48, 4.21],
@@ -82,15 +85,15 @@ export const cottageBlocks: Block[] = [
     ],
     windows: [1.3, 3.3, 5.8, 7.9, 10.4, 11.6, 13.3, 14.5],
     vents: [
-      [478, 1085],
-      [486, 1083],
-      [521, 1052],
-      [528, 1050],
-      [535, 1048],
+      [483, 1088],
+      [491, 1086],
+      [529, 1057],
+      [536, 1055],
+      [543, 1053],
     ],
     front: [
-      [1.62, 462, 1119],
-      [2.92, 490, 1111],
+      [1.62, 469, 1122],
+      [2.92, 493, 1114],
       [4.51, 518, 1101],
       [6.03, 542, 1087],
       [7.54, 561, 1066],
@@ -103,15 +106,15 @@ export const cottageBlocks: Block[] = [
   },
   {
     plan: [
-      [544, 1007],
-      [550, 1020],
-      [564, 1028],
-      [573, 1018],
-      [575, 1004],
-      [582, 987],
-      [576, 976],
-      [560, 976],
-      [549, 989],
+      [550, 1008],
+      [554, 1021],
+      [568, 1030],
+      [576, 1020],
+      [576, 1005],
+      [591, 987],
+      [584, 978],
+      [567, 978],
+      [553, 990],
     ],
     balconies: [
       [2.5, 3.9],
@@ -119,40 +122,47 @@ export const cottageBlocks: Block[] = [
     ],
     windows: [1.6, 3.3, 4.7, 6.4, 8.3],
     vents: [
-      [561, 992],
-      [569, 990],
-      [564, 1001],
+      [567, 994],
+      [575, 992],
+      [570, 1003],
     ],
     front: [
-      [2.65, 583, 1028],
-      [4.08, 586, 1007],
-      [5.5, 593, 981],
+      [2.65, 583, 1028, 1103],
+      [4.08, 586, 1007, 1102],
+      [5.35, 598, 980],
     ],
     rear: [
-      [7.3, 537, 976],
-      [8.5, 527, 989],
+      [7.2, 540, 974],
+      [8.5, 531, 990],
       [10, 525, 1011],
     ],
   },
   {
+    // Tamara end. The long garden edge runs straight back to the narrow
+    // tip. The spa side bows out, then curves inward alongside 1122.
     plan: [
-      [555, 968],
-      [571, 968],
-      [584, 958],
-      [584, 946],
-      [578, 933],
-      [565, 944],
+      [561, 970],
+      [569, 968],
+      [580, 972],
+      [587, 975],
+      [591, 967],
+      [593, 955],
+      [594, 944],
+      [592, 939],
+      [586, 938],
+      [578, 945],
+      [568, 960],
     ],
-    balconies: [[1.3, 2.6]],
-    windows: [0.8, 2, 3.5, 5],
-    vents: [[573, 947]],
+    balconies: [[3.9, 5.6]],
+    windows: [2.3, 4.6, 6.6, 9.5],
+    vents: [[588, 947]],
     front: [
-      [1.86, 593, 967],
-      [3.32, 596, 945],
+      [4.34, 596, 967, 1101],
+      [6.32, 597, 945],
     ],
     rear: [
-      [4.8, 558, 934],
-      [5.89, 540, 956],
+      [9.13, 566, 942, 1121],
+      [10.45, 555, 959],
     ],
   },
 ]
@@ -171,7 +181,8 @@ export function advance(p: Point, yaw: number, right: number, out: number): Poin
 export const curves = (b: Block) => outline(b.plan, cottageOrigin, 10)
 
 export function row(curve: ReturnType<typeof outline>, divisions: Boundary[]) {
-  const stops = divisions.map(([station, x, z]) => ({
+  const stops = divisions.map(([station, x, z, dryRoom]) => ({
+    dryRoom,
     index: Math.round(station * curve.steps),
     toe: [(x - cottageOrigin[0]) * meterPerPixel, (z - cottageOrigin[1]) * meterPerPixel] as Point,
   }))
@@ -200,7 +211,7 @@ export function row(curve: ReturnType<typeof outline>, divisions: Boundary[]) {
     // Normalized positions in the actual courtyard keep paths and pools inside
     // both partition lines, even on the tight radius of the two northern rooms.
     const at = (u: number, v: number) => between(facade(u), front(u), v)
-    return { rear, span, facade, width, gate, yaw, front, at }
+    return { rear, span, facade, width, gate, yaw, front, at, dryRoom: start.dryRoom }
   })
 }
 

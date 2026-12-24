@@ -36,7 +36,8 @@ export type OrderAlerts = ReturnType<typeof useOrderAlerts>
 // staff tool must never replay an existing ticket.
 export function useOrderAlerts(data: Snapshot | undefined) {
   const desk = data?.role === 'admin' ? data.team ?? 'owner' : undefined
-  const orders = data?.role === 'admin' && (desk === 'owner' || desk === 'mart') ? data.orders : undefined
+  const delivery = desk === 'delivery'
+  const orders = data?.role === 'admin' && (desk === 'owner' || desk === 'mart' || delivery || desk === 'eventOwner') ? data.orders : undefined
   const previous = useRef<Set<string> | undefined>(undefined)
   const audio = useRef<AudioContext | undefined>(undefined)
   const [phoneEnabled, setPhoneEnabled] = useState(false)
@@ -55,7 +56,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
   // Invoke from the staff sign-in gesture before waiting for the network.
   // On restored sessions a browser may require a fresh tap to resume audio.
   const prepare = useCallback((preview = false) => {
-    if (!preview && !audio.current && preference() === 'muted') return
+    if (!delivery && !preview && !audio.current && preference() === 'muted') return
     try {
       const context = audio.current ??= new AudioContext()
       const update = () => {
@@ -70,7 +71,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
     } catch {
       setSound('unavailable')
     }
-  }, [])
+  }, [delivery])
 
   const allowed = !!orders
   useEffect(() => release, [release])
@@ -86,7 +87,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
   }, [allowed, desk, prepare, release])
 
   useEffect(() => {
-    if (!allowed || sound !== 'enable') return
+    if (!allowed || delivery || sound !== 'enable') return
     const unlock = (event: Event) => {
       if (!(event.target instanceof Element && event.target.closest('.desk-sound'))) prepare()
     }
@@ -96,7 +97,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
       document.removeEventListener('click', unlock, true)
       document.removeEventListener('keydown', unlock, true)
     }
-  }, [allowed, sound, prepare])
+  }, [allowed, delivery, sound, prepare])
 
   useEffect(() => {
     const seen = previous.current
@@ -106,8 +107,8 @@ export function useOrderAlerts(data: Snapshot | undefined) {
     if (!fresh.length) return
     setNotice({ order: fresh[0], count: fresh.length })
     // The OS already plays the notification sound on subscribed phones.
-    if (!phoneEnabled && audio.current?.state === 'running' && !document.hidden) ring(audio.current)
-  }, [orders, phoneEnabled])
+    if ((delivery || desk === 'eventOwner' || !phoneEnabled) && audio.current?.state === 'running' && !document.hidden) ring(audio.current)
+  }, [orders, phoneEnabled, delivery, desk])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(undefined), 10000)
@@ -115,6 +116,7 @@ export function useOrderAlerts(data: Snapshot | undefined) {
   }, [notice])
 
   function toggle() {
+    if (delivery) return prepare(true)
     const mute = sound === 'on'
     try { localStorage.setItem(muteKey, mute ? '1' : '0') } catch { /* session only */ }
     if (mute) {

@@ -3,10 +3,11 @@ import { W, H, atlasScale, paintSoil, radial, type Soil } from './soil'
 import { canopyGeometry } from './valley'
 import { fountainSpray } from './fountains'
 import { poolFloor, type WaterFactory } from './pool'
-import { poolLayout, poolSteps } from './poolLayout'
-import { spaCanopy, spaRoof, spaWater } from './pavilion'
+import { poolLayout, poolRim, poolSteps } from './poolLayout'
+import { spaCanopy, spaGarden, spaRoof, spaWater } from './pavilion'
 import { gardenHeight, roomFountains, terrace as cottageTerrace, terraceFront } from './registration'
 import { resortTerrain } from './terrain'
+import { lawnSteps } from './lawnSteps'
 import { landmarks, meterPerPixel as m, nodes, walkingEdges } from '../geo'
 import { islands, strips } from '../parking'
 import * as THREE from 'three'
@@ -119,17 +120,17 @@ function gardenFountain() {
   const face = canvas(256, 256)
   face.translate(128, 128)
   paint(face, circle(0, 0, 128), '#ece8d9')
-  paint(face, circle(0, 0, 120), '#2871ac')
-  radial(face, 0, 0, 119, '#123d7c')
+  paint(face, circle(0, 0, 120), '#807c6b')
+  radial(face, 0, 0, 119, '#52594c')
   const petal = new Path2D('M0 0C34 -1 40 -17 62 -12Q80 0 62 12C40 17 34 1 0 0Z')
   const fan = new Path2D('M0 0Q-7 -22 0 -24Q7 -22 0 0Z')
   for (const radius of [94, 69]) {
     face.rotate(pi / 12)
     for (let i = 0; i < 12; i++) {
       face.rotate(pi / 6)
-      paint(face, circle(radius + 2, 0, 21), '#13447b')
+      paint(face, circle(radius + 2, 0, 21), '#535644')
       paint(face, circle(radius, 0, 20), '#edece4')
-      paint(face, circle(radius, 0, 18), '#1f5080')
+      paint(face, circle(radius, 0, 18), '#717464')
       face.save()
       face.translate(radius - 9, 0)
       face.rotate(pi / 2)
@@ -142,13 +143,13 @@ function gardenFountain() {
       face.restore()
     }
   }
-  paint(face, circle(0, 0, 66), '#1e4a77')
+  paint(face, circle(0, 0, 66), '#696c5c')
   for (let i = 0; i < 12; i++) {
     paint(face, petal, '#e9ecea')
     face.rotate(pi / 6)
   }
-  paint(face, circle(0, 0, 3), '#173b5a')
-  // The two ranks of overlapping inlays stand proud of the blue basin.
+  paint(face, circle(0, 0, 3), '#47564b')
+  // The two ranks of overlapping inlays stand proud of the stone base.
   // Conform each concentric ring to the same 12 lobes as the mosaic.
   const profile = [
     [0, 0.34],
@@ -164,7 +165,7 @@ function gardenFountain() {
     [128, 0],
   ]
   const segments = 144
-  const base = new THREE.RingGeometry(0, 16.5 * m, segments, profile.length - 1)
+  const base = new THREE.RingGeometry(0, 15.7 * m, segments, profile.length - 1)
   const pos = base.attributes.position
   const uv = base.attributes.uv
   for (let i = 0; i < pos.count; i++) {
@@ -175,7 +176,7 @@ function gardenFountain() {
     const x = Math.cos(angle) * radius,
       y = Math.sin(angle) * radius
     uv.setXY(i, 0.5 + x / 2, 0.5 + y / 2)
-    pos.setXYZ(i, x * 16.5 * m, y * 16.5 * m, z)
+    pos.setXYZ(i, x * 15.7 * m, y * 15.7 * m, z)
   }
   base.computeVertexNormals()
   const fountain = new THREE.Mesh(base, new THREE.MeshLambertMaterial({ map: texture(face) }))
@@ -522,7 +523,9 @@ export function makeGrounds(
   }
   // Main artery, terraces and garden paths
   const loop = new Path2D(
-    'M650 575C558 649 564 717 606 788C635 845 578 871 645 925C710 968 845 871 805 792C774 746 749 743 737 666Q722 607 650 575Z',
+    'M650 575C558 649 564 717 606 788C635 845 578 871 645 925' +
+      'C660 937 666 957 690 957C724 957 733 930 764 904' +
+      'C798 876 828 837 805 792C774 746 749 743 737 666Q722 607 650 575Z',
   )
   const villas = new Path2D()
   villas.moveTo(...nodes.lawn)
@@ -559,15 +562,17 @@ export function makeGrounds(
   westBend.moveTo(...nodes.laneRear)
   westBend.bezierCurveTo(328, 1070, 321, 1076, ...nodes.laneTurn)
   westBend.quadraticCurveTo(305, 1095, ...nodes.laneWest)
-  westBend.bezierCurveTo(305, 1121, 312, 1129, ...nodes.laneBend)
+  westBend.bezierCurveTo(305, 1114, 310, 1119, ...nodes.laneBend)
   south.addPath(westBend)
-  south.bezierCurveTo(349, 1151, 365, 1154, ...nodes.laneFoot)
-  south.lineTo(...nodes.laneJunction)
-  south.bezierCurveTo(412, 1224, 360, 1326, ...nodes.southWalk)
-  south.quadraticCurveTo(540, 1419, ...nodes.end)
+  south.bezierCurveTo(338, 1137, 362, 1145, ...nodes.laneFoot)
+  south.quadraticCurveTo(390, 1154, ...nodes.laneJunction)
+  south.bezierCurveTo(400, 1170, 405, 1212, ...nodes.gardenLane)
+  south.bezierCurveTo(421, 1279, 429, 1295, ...nodes.gardenCurve)
+  south.quadraticCurveTo(437, 1356, ...nodes.southWalk)
+  south.bezierCurveTo(496, 1387, 566, 1420, ...nodes.end)
   south.quadraticCurveTo(630, 1444, 667, 1441)
   const poolWalk = new Path2D(
-    'M682 936Q670 946 670 966Q675 1029 627 1077C615 1117 654 1179 600 1252' +
+    'M686 957Q672 955 675 965C690 1011 663 1048 627 1077C615 1117 654 1179 600 1252' +
       'C580 1278 571 1301 579 1330C586 1355 599 1381 602 1402Q604 1415 600 1422',
   )
   // The plaza behind the round lobby links to the perimeter road around
@@ -576,9 +581,6 @@ export function makeGrounds(
     'M717 410C766 400 839 467 857 534L876 533L930 504' +
       'M876 533C913 558 950 613 962 677Q968 705 945 741L891 847' +
       'M959 665L984 660',
-  )
-  const playLawn = new Path2D(
-    'M661 514Q649 522 641 549Q639 555 658 560L671 566Q661 545 661 514Z',
   )
   // Curb lines are painted beneath all joined central paths.
   const drives = [loop, villas, south, poolWalk, banquetRoad]
@@ -598,8 +600,23 @@ export function makeGrounds(
   )
   occupied.addPath(parking)
   occupied.addPath(serviceApron)
-  occupied.addPath(playLawn)
-  for (const perimeter of [spaRoof, spaCanopy, spaWater]) {
+  // The verge beside Reception stays open, clear of generated vegetation.
+  occupied.addPath(new Path2D('M661 514Q649 522 641 549Q639 555 658 560L671 566Q661 545 661 514Z'))
+  // Leave the three open approaches and the full width of the twin stair
+  // clear of lamps and perimeter hedges. The northern opening faces parking.
+  const lawnWays = new Path2D(
+    'M632 587Q641 584 641 607L661 608Q659 588 674 589L652 579Z' +
+      'M705 612Q715 621 689 638L703 657Q710 644 730 646L720 624Z' +
+      'M740 704Q744 715 718 721L726 739Q739 724 756 728L749 711Z',
+  )
+  const spaLanding = new Path2D(
+    'M665 921Q693 931 717 928L713 951Q692 960 668 950Z',
+  )
+  occupied.addPath(lawnWays)
+  occupied.addPath(spaLanding)
+  // The clipped hedge is set back from the stair head on the grass side.
+  occupied.rect(664, 900, 55, 28)
+  for (const perimeter of [spaRoof, spaCanopy, spaGarden]) {
     occupied.moveTo(...perimeter[0])
     for (const p of perimeter.slice(1)) occupied.lineTo(...p)
     occupied.closePath()
@@ -611,11 +628,14 @@ export function makeGrounds(
   occupied.addPath(terraceEdge)
   occupied.addPath(turning)
   for (const [x, y, r] of roomFountains) occupied.addPath(circle(x, y, r + 3))
-  const gazebos: XY[] = [
-    [475, 1243],
-    [557, 1376],
-  ]
-  for (const [x, y] of gazebos) occupied.addPath(circle(x, y, 11))
+  // Road-facing and woodland edges have a narrow stone lip. The north
+  // side opens across its full width into the level cottage forecourt.
+  const patioCorners: XY[] = [[405, 1159], [412, 1200], [449, 1193], [441, 1152]]
+  const patio = new Path2D()
+  patio.moveTo(...patioCorners[0])
+  for (const corner of patioCorners.slice(1)) patio.lineTo(...corner)
+  patio.closePath()
+  occupied.addPath(patio)
   const pathPlan = new Path2D()
   for (const p of [...drives, rearLane, lane, entry]) pathPlan.addPath(p)
   // Also clear the walking graph, including paths through paved forecourts.
@@ -669,18 +689,44 @@ export function makeGrounds(
   // The road broadens into the cottage walk on the inside of the turn.
   // Fill across the inner kerb so there is no separate stub or grass slit.
   const westApron = new Path2D(westBend)
-  westApron.lineTo(...nodes.cottageWest)
-  westApron.bezierCurveTo(342, 1094, 320, 1101, 365, 1065)
-  westApron.lineTo(372, 1046)
-  westApron.quadraticCurveTo(359, 1038, 334, 1054)
+  // Follow the curve all the way to the upper paving. The lower walk
+  // overlaps the inner side of this apron at the same finished level.
+  westApron.bezierCurveTo(350, 1142, 378, 1151, 401, 1189)
+  westApron.lineTo(...patioCorners[1])
+  westApron.lineTo(...patioCorners[0])
+  westApron.lineTo(...patioCorners[3])
+  westApron.lineTo(440, 1130)
+  westApron.lineTo(379, 1089)
+  westApron.lineTo(385, 1045)
+  westApron.quadraticCurveTo(363, 1039, 334, 1054)
   westApron.closePath()
   paint(c, westApron, tile)
-  // One continuous paved junction between the lawn perimeter and 1101.
-  // Carry the inside of the bend right to the tiled edge.
+  paint(c, westApron, '#e6dac969')
+  paint(c, patio, tile)
+  paint(c, patio, '#e8daba55')
+  mottle(patio, 0.47, 0.61)
+
+  for (const i of [0, 1]) {
+    const [x, y] = patioCorners[i], [u, v] = patioCorners[i + 1]
+    line(c, edge([x, y], [u, v]), 1.9, '#5549328c')
+    boxes.build((x + u) / 2, (y + v) / 2, 0.045,
+      Math.hypot(u - x, v - y) * m + 0.1, 0.14, 0.25, '#dfd2bb', Math.atan2(y - v, u - x))
+  }
+  for (const [x, y, yaw] of [[440, 1172, Math.atan2(-41, 8)], [429, 1193, Math.atan2(7, 37)]]) {
+    contact(x, y, 1.85, 0.6, yaw)
+    boxes.build(x, y, 0.39, 1.85, 0.12, 0.51, '#ded2bb', yaw)
+    for (const dir of [-1, 1])
+      boxes.build(x + dir * 2.4 * Math.cos(yaw), y - dir * 2.4 * Math.sin(yaw),
+        0.15, 0.2, 0.36, 0.42, '#b0a58e', yaw)
+  }
+  // Sweep off the lawn loop into the whole width of the 1101 entrance.
+  // Finish under the terrace, with the shoulder tangent to the railing.
   const northApron = new Path2D(
-    'M616 890Q616 900 632 916Q617 916 609 941L591 941Q600 916 612 906Q617 901 616 890Z',
+    'M601 873C604 892 610 895 602 906C595 915 587 925 585 942' +
+      'L611 944C613 923 621 917 635 930L645 925Q615 903 611 873Z',
   )
   paint(c, northApron, tile)
+  paint(c, northApron, '#e6dac969')
   // Both service gates meet the dirt lane flush, with the setts ending
   // at its near edge instead of a rounded cul-de-sac across the lane.
   c.save()
@@ -690,24 +736,6 @@ export function makeGrounds(
   line(c, service, 16, '#988e7ad9')
   line(c, service, 13, '#948877')
   c.restore()
-  line(c, edge(nodes.terraceFoot, nodes.spaCanopy), 12, tile)
-  line(c, edge(nodes.spaCanopy, nodes.spa), 12, tile)
-  // Two-seat swing on the play lawn beside reception.
-  line(c, playLawn, 2.1, '#d7cdb3')
-  paint(c, playLawn, '#72a054')
-  mottle(playLawn, 0.68, 0.49)
-  contact(652, 544, 1.8, 4.5, 0)
-  boxes.build(652, 544, 2.15, 0.15, 0.15, 4.42, '#cf7c45')
-  for (const side of [-1, 1]) {
-    const y = 544 + side * 7.4
-    for (const foot of [-1, 1])
-      boxes.build(652 + foot * 1.6, y, 1.07, 0.14, 2.31, 0.14, '#376293', pi / 2, -foot * 0.386)
-    const seat = 544 + side * 3.6
-    boxes.build(652, seat, 0.5, 0.4, 0.09, 0.67, '#e5b552')
-    for (const d of [-1, 1])
-      boxes.build(652, seat + d, 1.32, 0.04, 1.66, 0.04, '#495556')
-  }
-  glow(652, 544, 22)
   // The treeline is the edge of Amangiri Bagh. Keep the centre clear
   // and the lower end open where the lane rounds the cottages.
   const amangiri = new Path2D(
@@ -724,8 +752,9 @@ export function makeGrounds(
   line(c, amangiri, 15, '#15332326')
   c.restore()
   const lawn = new Path2D(
-    'M651 600C596 620 589 689 609 743C665 826 593 891 678 915C729 926 829 835 777 794C743 767 730 748 717 699Q706 613 651 600Z',
+    'M651 600C596 620 589 689 609 743C665 826 592 914 680 925C742 933 829 835 777 794C743 767 730 748 717 699Q706 613 651 600Z',
   )
+  paint(c, lawnWays, tile)
   paint(c, lawn, '#507543')
   c.save()
   c.clip(lawn)
@@ -748,12 +777,16 @@ export function makeGrounds(
   line(c, lawn, 28, '#1226041c')
   line(c, lawn, 12, '#182c0421')
   c.restore()
+  paint(c, spaLanding, tile)
+  const stairStone = texture(pavers)
+  stairStone.wrapS = stairStone.wrapT = THREE.RepeatWrapping
+  group.add(lawnSteps(stairStone))
   // Butterfly Garden has two planted lobes tapering down towards Block A.
   const eastLawn = new Path2D(
     'M769 945C778 917 820 866 850 878Q867 886 851 913C838 940 816 949 791 949Q766 960 769 945Z',
   )
   const lowerLawn = new Path2D(
-    'M721 955Q725 943 753 938Q763 934 764 944Q767 956 789 955Q779 967 752 966Q716 968 721 955Z',
+    'M734 957Q743 944 753 938Q763 934 764 944Q767 956 789 955Q779 967 752 966Q727 968 734 957Z',
   )
   for (const shape of [eastLawn, lowerLawn]) {
     paint(c, shape, shape === eastLawn ? '#719e48' : '#537d3b')
@@ -774,95 +807,64 @@ export function makeGrounds(
     shadow(x, y, r * 0.91)
   }
   for (let i = 0; i < 10; i++) shadow(717 - i * 8, 1021 + 41 * i, 59)
-  // Guest-wing forecourt and blue mosaic medallion at Santorini Garden.
+  // Guest-wing forecourt and circular feature at Santorini Garden.
   line(c, edge([718, 1014], [649, 1403]), 79, tile)
   line(c, edge([729, 1007], [660, 1416]), 65, '#443a2b9e')
-  // Santorini faces the crescent. Necklace Garden wraps around the
-  // octagonal gazebo and opens onto the outer road at ground level.
+  // Survey outlines trace the pool indentation, narrow woodland tip and
+  // the worn grass clearing between the amphitheatre and the Block B drive.
   const santorini = new Path2D(
-    'M464 1324Q478 1298 498 1297C520 1296 515 1267 536 1267C561 1271 552 1317 574 1369' +
-      'Q590 1405 560 1404Q507 1399 467 1365Q453 1348 464 1324Z',
+    'M470 1305Q505 1292 519 1284Q532 1274 540 1249L559 1253' +
+      'Q565 1269 565 1305C565 1333 586 1374 590 1408' +
+      'Q552 1405 492 1372Q459 1356 456 1330Z',
   )
-  const necklaceLawn = new Path2D(
-    'M408 1173C416 1197 430 1217 453 1221Q475 1228 485 1207' +
-      'C477 1222 501 1234 485 1256Q475 1270 433 1266L407 1268Q405 1250 408 1222Q410 1196 408 1173Z',
+  const woodland = new Path2D(
+    'M412 1202L449 1194Q468 1197 485 1191L511 1179Q534 1165 536 1190' +
+      'Q531 1214 535 1233C530 1259 519 1293 490 1302Q465 1312 457 1345' +
+      'Q449 1340 439 1295L422 1233Z',
   )
-  for (const area of [santorini, necklaceLawn]) {
-    paint(c, area, area === santorini ? '#799949' : '#628d48')
-    mottle(area, 0.78, 0.69)
-    c.save()
-    c.clip(area)
-    line(c, area, 20, '#26422225')
-    c.restore()
-  }
+  paint(c, santorini, '#8b934d')
+  c.save()
+  c.clip(santorini)
+  radial(c, 535, 1323, 54, '#ae945e')
+  radial(c, 491, 1305, 32, '#9b6b43ae')
+  radial(c, 542, 1269, 36, '#658343')
+  mottle(santorini, 1.2, 1.1)
+  c.restore()
+  paint(c, woodland, '#2f512e')
+  mottle(woodland, 0.88, 0.84)
   const [fx, fy] = landmarks.fountain
   shadow(fx, fy, 22)
   group.add(gardenFountain())
   glow(fx, fy, 31, '#e9d7be')
 
-  // The five tiers turn back at either end, following the hillside rather
-  // than a circle centred on the fountain. Offset each row along the normal.
+  // Offset the five pale terraces along the west side of the clearing.
+  // Each row shares its curved boundary with the next, including both ends.
   const seating = new THREE.CatmullRomCurve3(
-    [[485, 1307], [481, 1320], [472, 1335], [471, 1349], [481, 1364], [507, 1376]]
+    [[492, 1306], [479, 1320], [472, 1335], [474, 1346], [486, 1357], [503, 1365]]
       .map(([x, y]) => new THREE.Vector3(x, y, 0)),
-  ).getSpacedPoints(24)
+  ).getSpacedPoints(36)
   const shadowLine = new Path2D()
   for (const p of seating) shadowLine.lineTo(p.x, p.y)
-  line(c, shadowLine, 23, '#18202738')
-  line(c, shadowLine, 17, '#19212255')
-  const depth = 3.2
-  for (let row = -2; row <= 2; row++) {
-    const h = (row + 3) * 0.25
-    const tier = seating.map((point, i) => {
-      const prev = seating[Math.max(0, i - 1)]
-      const next = seating[Math.min(seating.length - 1, i + 1)]
-      const tangent = next.clone().sub(prev).normalize()
-      return new THREE.Vector2(point.x - row * depth * tangent.y, point.y + row * depth * tangent.x)
-    })
-    for (let i = 1; i < tier.length; i++) {
-      const p = tier[i - 1], q = tier[i]
-      const x = (p.x + q.x) / 2, y = (p.y + q.y) / 2
-      const a = -Math.atan2(q.y - p.y, q.x - p.x)
-      const width = p.distanceTo(q) * m + 0.16
-      boxes.build(x, y, h / 2, width, h, depth * m + 0.02, '#eeeade', a)
-      const u = x - Math.sin(a) * depth / 2, v = y - Math.cos(a) * depth / 2
-      if (i === 5 || i === 19) {
-        boxes.build(u, v, h - 0.15, width, 0.18, 0.4, '#41679a', a)
-      } else if (i % 3 === 0) {
-        lights.build(u, v, h - 0.12, 0.105, 0.083, 0.049, night ? '#ffda9e' : '#314962', a)
-      }
-    }
+  line(c, shadowLine, 19, '#18202738')
+  line(c, shadowLine, 14, '#19212255')
+  const arc = (offset: number) => seating.map((p, i) => {
+    const prev = seating[Math.max(0, i - 1)]
+    const next = seating[Math.min(seating.length - 1, i + 1)]
+    const tangent = next.clone().sub(prev).normalize()
+    return new THREE.Vector2(X(p.x - offset * tangent.y), -Z(p.y + offset * tangent.x))
+  })
+  const limestone = new THREE.MeshLambertMaterial({ color: '#dccfb2' })
+  const back = arc(2.5 * 2.55).reverse()
+  for (let row = 0; row < 5; row++) {
+    const shape = new THREE.Shape([...arc((row - 2.5) * 2.55), ...back])
+    const tier = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, {
+      depth: 0.25, bevelEnabled: false,
+    }), limestone)
+    tier.position.y = row * 0.25
+    tier.rotation.x = -pi / 2
+    tier.receiveShadow = tier.castShadow = true
+    group.add(tier)
   }
-
-  // Octagonal shelters along the outer walk and Santorini Garden.
-  const roofs = batches(group, new THREE.ConeGeometry(0.5, 1, 8), solid)
-  for (const [x, y] of gazebos) {
-    paint(c, circle(x, y, 10.4), tile)
-    shadow(x, y, 13)
-    roofs.build(x, y, 3.08, 5.7, 1.17, 5.7, '#344e68')
-    columns.build(x, y, 3.66, 0.16, 0.44, 0.16, '#b9904c')
-    for (let j = 0; j < 8; j++) {
-      const a = (j * pi) / 4
-      const u = x + 8.5 * Math.sin(a),
-        v = y + 8.5 * Math.cos(a)
-      columns.build(u, v, 1.31, 0.21, 2.62, 0.21, '#ece3cb')
-      boxes.build(u, v, 0.17, 0.32, 0.34, 0.32, '#cbb9a2', a)
-      const mid = a + pi / 8
-      boxes.build(
-        x + 8 * Math.sin(mid),
-        y + 8 * Math.cos(mid),
-        2.45,
-        1.97,
-        0.18,
-        0.18,
-        '#eee7d5',
-        mid,
-      )
-    }
-    lights.build(x, y, 2.36, 0.36, 0.18, 0.36, '#ffe3a3')
-    glow(x, y, 21, '#ffd081')
-  }
-  roofs.flush()
 
   const lamp = (x: number, y: number, h = 1.08) => {
     shadow(x, y, 2.3)
@@ -893,12 +895,6 @@ export function makeGrounds(
     [709, 646],
     [681, 608],
     [648, 595],
-  ]
-  const west: XY[] = [
-    [378, 1203],
-    [398, 1309],
-    [422, 1362],
-    [556, 1419],
   ]
   const east: XY[] = [
     [734, 952],
@@ -968,21 +964,11 @@ export function makeGrounds(
       return [x + (y1 - y0) * f, y - (x1 - x0) * f]
     })
   }
-  // Leave room for half a hedge segment and the verge on the inside turn.
-  const gardenBorder = plantedEdge(gardenWall, 4.8)
-  const [start, next] = gardenBorder
-  const inset = (2.5 + 1.5) / (m * Math.hypot(next[0] - start[0], next[1] - start[1]))
-  gardenBorder[0] = [
-    start[0] + (next[0] - start[0]) * inset,
-    start[1] + (next[1] - start[1]) * inset,
-  ]
   const borders = [
     inner,
-    west,
     east,
     ...eastWalls.map((wall) => plantedEdge(wall, -4.8)),
     plantedEdge(entranceWall, 4.8),
-    gardenBorder,
   ]
   for (const path of borders) {
     along(path, 33, (x, y) => {
@@ -1057,9 +1043,9 @@ export function makeGrounds(
   // The deck flares towards the guest wing. The opposite bank narrows to
   // the coping beneath the raised lawn and the cottage retaining wall.
   const deck = new Path2D(
-    'M481 1141Q526 1120 549 1108C569 1115 575 1092 586 1103' +
-      'C604 1120 619 1147 620 1179Q622 1209 606 1231Q600 1236 587 1227' +
-      'Q543 1235 544 1193C540 1174 518 1168 504 1188Q494 1193 490 1181Z',
+    'M483 1142C496 1131 533 1121 555 1107Q571 1119 584 1099' +
+      'C608 1117 628 1150 626 1187Q625 1206 611 1233Q601 1236 589 1223' +
+      'Q555 1236 548 1192C541 1174 521 1164 502 1187Q497 1190 494 1185Z',
   )
   // The pool apron is laid in broad terracotta slabs with contrasting
   // limestone joints. The narrower guest-wing walk keeps the resort pavers.
@@ -1089,17 +1075,30 @@ export function makeGrounds(
   poolTile.setTransform(new DOMMatrix().rotate(10).scale(0.235))
   // Connect the spa forecourt to the guest tower and lobby steps.
   const guestWalk = new Path2D(
-    'M566 1088L596 1009L615 964Q635 948 656 974L674 978L707 989' +
+    'M566 1088Q600 1036 605 972Q609 934 638 940Q657 947 676 967L707 989' +
       'L653 1315L618 1324Q577 1317 586 1260Q645 1180 601 1108Z',
   )
   paint(c, guestWalk, tile)
   mottle(guestWalk, 0.43, 0.8)
+  // Trace the enclosure between the terrace and Block A in one sweep.
+  // End the verge at the covered entrance. The paving runs all the way
+  // through the opening from the road, leaving no kerb across the path.
+  const spaVerge = new Path2D(
+    'M603 1015Q607 977 614 956Q624 941 645 948C669 956 680 988 665 1019' +
+      'L640 1016L625 1004Z',
+  )
+  line(c, spaVerge, 2.2, '#d4c9b4')
+  paint(c, spaVerge, '#4d6437')
+  mottle(spaVerge, 0.7, 0.52)
+  const spaPath = new Path2D()
+  for (const p of [nodes.roomTurn, nodes.terraceFoot, nodes.spaCanopy, nodes.spa]) spaPath.lineTo(...p)
+  line(c, spaPath, 12, tile)
   // A curved paved recess connects the shaded end of the apron to the
   // refreshment counter. Leave the spa approach open.
   const recess = new Path2D(
-    'M546 1112Q573 1096 579 1070L601 1086Q598 1109 578 1123Z',
+    'M547 1111C569 1098 579 1080 586 1060Q607 1060 623 1069' +
+      'L603 1087Q598 1115 578 1122Z',
   )
-  line(c, recess, 2, '#c8beaa')
   paint(c, recess, tile)
   mottle(recess, 0.54, 0.81)
   // Only Block A has crosswalks through the lawn. Block B has one
@@ -1237,13 +1236,13 @@ export function makeGrounds(
   slab.fillRect(0, 0, 64, 64)
   slab.fillStyle = '#1a332e52'
   slab.fillRect(0, 0, 1.5, 64)
-  const steps = new THREE.Mesh(
-    poolSteps(pool.arc),
-    new THREE.MeshLambertMaterial({ vertexColors: true, map: texture(slab) }),
-  )
-  steps.receiveShadow = true
-  steps.castShadow = true
-  group.add(steps)
+  const stone = new THREE.MeshLambertMaterial({ vertexColors: true, map: texture(slab) })
+  for (const edge of [poolRim(pool, pick), poolSteps(pool.arc)]) {
+    const part = new THREE.Mesh(edge, stone)
+    part.receiveShadow = true
+    part.castShadow = true
+    group.add(part)
+  }
   const bank = new Path2D()
   for (const p of pool.arc) bank.lineTo(p.x, p.y)
   line(c, bank, 28, '#233e2d75')
@@ -1264,7 +1263,7 @@ export function makeGrounds(
     line(ctx, path, width + 3, '#0c121950')
   }
   const poolWall = new Path2D()
-  for (const [x, y] of terraceFront.slice(1)) poolWall.lineTo(x, y)
+  for (const [x, y] of terraceFront.slice(4)) poolWall.lineTo(x, y)
   footing(poolWall)
   footing(poolWall, 0, paving)
   footing(circle(745, 529, 15 / m))
@@ -1272,33 +1271,18 @@ export function makeGrounds(
   c.lineCap = 'butt'
   footing(new Path2D('M724 993L688 1205L655 1421'), 12.1 / m)
   c.lineCap = 'round'
-  // Tangential stone coping with a small mortared joint between the slabs.
-  // Shift the stones outward so only the bevel is above the water.
+  // Keep the lights on the inside of the same continuous stone rim.
   ring.forEach((p, i) => {
+    if (pool.overflow(i) || i % 9 !== 0) return
     const q = ring[(i + 1) % ring.length],
       dx = q.x - p.x,
       dy = q.y - p.y
     const len = Math.hypot(dx, dy),
       a = Math.atan2(dx, dy)
-    const x = (p.x + q.x) / 2 + (0.72 * dy) / len,
-      y = (p.y + q.y) / 2 - (0.72 * dx) / len
-    const overflow = pool.overflow(i)
-    boxes.build(
-      x,
-      y,
-      overflow ? 0.049 : 0.081,
-      0.47,
-      overflow ? 0.099 : 0.162,
-      len * m - 0.019,
-      pick(['#b5ac9c', '#a79c8d', '#ada392', '#b1a896']),
-      a,
-    )
-    if (!overflow && i % 9 === 0) {
-      const u = x - (0.98 * dy) / len,
-        v = y + (0.98 * dx) / len
-      lights.build(u, v, 0.126, 0.068, 0.041, 0.36, night ? '#c6f2f7' : '#93b6bc', a)
-      if (night) halos.build(u, v, 0.17, 2.7, 2.7, 1, '#63b9d2', 0, -pi * 0.5)
-    }
+    const u = (p.x + q.x) / 2 - (0.26 * dy) / len,
+      v = (p.y + q.y) / 2 + (0.26 * dx) / len
+    lights.build(u, v, 0.126, 0.068, 0.041, 0.36, night ? '#c6f2f7' : '#93b6bc', a)
+    if (night) halos.build(u, v, 0.17, 2.7, 2.7, 1, '#63b9d2', 0, -pi * 0.5)
   })
   // Two crescent-shaped tiled sills separate the shallows from the main
   // basin. Terminate both on the sampled coping so no joint hangs over land.
@@ -1706,18 +1690,9 @@ export function makeGrounds(
       )
     })
   }
-  for (const [x, y] of [
-    [475, 1209],
-    [500, 1207],
-    [559, 1265],
-    [565, 1291],
-  ])
-    if (clearOfWalk(x, y, 6)) palm(x, y, between(4.8, 7.2))
   // Keep the rest of the estate's planting stable when the pool verge changes.
   s = 2909349631
   for (const [x, y] of [
-    [390, 1188],
-    [439, 1207],
     [630, 587],
     [715, 612],
     [774, 761],
@@ -1785,23 +1760,6 @@ export function makeGrounds(
       [899, 588],
     ],
     [
-      [415, 1202],
-      [430, 1215],
-      [448, 1220],
-      [463, 1221],
-      [478, 1213],
-    ],
-    [
-      [493, 1247],
-      [485, 1261],
-      [466, 1268],
-      [438, 1270],
-    ],
-    [
-      [508, 1294],
-      [521, 1276],
-    ],
-    [
       [565, 292],
       [580, 302],
       [602, 304],
@@ -1830,10 +1788,6 @@ export function makeGrounds(
     [887, 754],
     [837, 791],
     [773, 772],
-    [439, 1170],
-    [488, 1196],
-    [528, 1241],
-    [542, 1252],
   ]) {
     if (!clearOfWalk(x, y, 7)) continue
     lamp(x, y, 1.55)
@@ -1876,7 +1830,6 @@ export function makeGrounds(
   }
   // Steeper tree-covered margins of the site.
   for (const [x, y, w, h, n] of [
-    [473, 1248, 51, 47, 21],
     [471, 869, 85, 144, 96],
     [394, 984, 89, 47, 27],
     [453, 659, 68, 86, 31],
@@ -1899,9 +1852,7 @@ export function makeGrounds(
         clearance.lineWidth = 36
         if (clearance.isPointInPath(amangiri, u, v) || clearance.isPointInStroke(amangiri, u, v))
           continue
-        if (x === 473 && clearance.isPointInPath(necklaceLawn, u, v)) continue
-        if (x === 473) bush(u, v, between(2.3, 4.7), 1.1, pick(green))
-        else tree(u, v, between(3.6, 10.2))
+        tree(u, v, between(3.6, 10.2))
       }
     }
   }
@@ -1909,13 +1860,10 @@ export function makeGrounds(
     const y = between(255, 1200)
     bush(574 - 0.45 * y, y, between(1.8, 2.5), 0.9, pick(green))
   }
-  // Low planting follows both banks. Split the hedge at the pool entrance
-  // and the Block B landing instead of placing planters on the guest path.
+  // The clipped beds stop at the hotel side of the pool.
   const poolBeds: XY[][] = [
     [[589, 1102], [601, 1117], [613, 1139], [619, 1157]],
     [[623, 1176], [622, 1193], [618, 1209], [610, 1224]],
-    [[448, 1197], [472, 1202], [494, 1196], [513, 1182], [526, 1181], [533, 1189]],
-    [[506, 1197], [522, 1191], [531, 1197], [531, 1219], [538, 1239], [550, 1249], [566, 1252]],
   ]
   for (const bed of poolBeds) {
     const strip = new Path2D()
@@ -1929,9 +1877,7 @@ export function makeGrounds(
     })
   }
   for (const [x, y] of [
-    [596, 1111], [612, 1137], [622, 1183], [617, 1210], [500, 1193],
-    [517, 1184], [523, 1197], [524, 1210], [527, 1227], [537, 1244],
-    [508, 1218], [511, 1234], [520, 1228], [526, 1241], [550, 1253],
+    [596, 1111], [612, 1137], [622, 1183], [617, 1210],
   ]) {
     tree(x, y, between(2.6, 4.2))
   }
@@ -1942,6 +1888,28 @@ export function makeGrounds(
     if (clearance.isPointInPath(blockALawns, x, y) && clearOfWalk(x, y, 5))
       tree(x, y, between(2.6, 3.6))
   }
+  // A staggered, irregular canopy with a lower green layer in the gaps.
+  // Seed this patch independently and leave the pool rim and road open.
+  s = 11751248
+  for (let v = 1178; v < 1345; v += 9) {
+    for (let u = 412; u <= 537; u += 10) {
+      const x = u + between(-4, 4), y = v + between(-4, 4)
+      if (!clearance.isPointInPath(woodland, x, y) || !clearOfWalk(x, y, 8)) continue
+      clearance.lineWidth = 25
+      if (clearance.isPointInStroke(shadowLine, x, y)) continue
+      clearance.lineWidth = 15
+      const fringe = clearance.isPointInStroke(woodland, x, y)
+      tree(x, y, fringe ? between(2.8, 4.3) : between(3.8, 7.2))
+      bush(x + between(-4, 4), y + between(-4, 4), between(1.9, 3.6), 1.1, pick(green))
+    }
+  }
+  // Scrub at the property edge follows the outer bend, without formal beds.
+  along(plantedEdge(gardenWall, 9), 9, (x, y) => {
+    const u = x + between(-3, 3), v = y + between(-4, 4)
+    if (!clearOfWalk(u, v, 13)) return
+    tree(u, v, between(2.7, 4.9))
+    bush(u - 2, v + 3, between(1.9, 3.2), 0.98, pick(green))
+  })
   crowns.flush()
   flowering.flush()
   palms.flush()

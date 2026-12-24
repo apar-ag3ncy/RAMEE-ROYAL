@@ -78,6 +78,13 @@ async function check(engine, width, height) {
     await selected('17', 'checkout')
     await tap('15 February')
     await selected('15', 'haldi')
+    // The carousel now leads each day. Check the agenda thumbnail in view too.
+    const poster = page.locator('[data-poster="haldi"][data-centre] img')
+    await poster.evaluate(img => img.decode())
+    assert.equal(await poster.evaluate(img => getComputedStyle(img).animationName), 'none')
+    await page.locator('.event[data-event="haldi"]').evaluate(el =>
+      el.scrollIntoView({ block: 'center', behavior: 'instant' }),
+    )
     const card = page.locator('.event[data-event="haldi"].in-view')
     await card.waitFor()
     const cover = card.locator('.event-cover')

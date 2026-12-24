@@ -16,6 +16,9 @@ const requestTeams = {
   room: 'hospitality',
 }
 export const teams = ['planner', 'hospitality', 'hotel', 'mart', 'transport', 'medical']
+// Individual staff codes only. Do not create shared demo or production
+// accounts for these roles, and never infer staff access from a guest profile.
+export const limitedTeams = ['delivery', 'eventOwner']
 
 // All additions are side tables. Do not recreate guests, sessions or past orders.
 export const weddingSchema = [
@@ -72,11 +75,13 @@ export function weddingStatements(query) {
       LEFT JOIN requestDetails d ON d.requestId=r.id
       WHERE (r.guestId=me.guestId AND (me.martId IS NULL OR r.id IN
         (SELECT requestId FROM requestReceipts WHERE martId=me.martId)))
-        OR me.team='owner' OR r.team=me.team
+        OR me.team='owner'
+        OR (me.team NOT IN ('delivery','eventOwner') AND r.team=me.team)
+        OR (me.team IN ('delivery','eventOwner') AND r.team<>'medical' AND r.kind<>'medical')
       ORDER BY r.createdAt DESC, r.rowid DESC`),
     query('SELECT settings FROM me CROSS JOIN weddingSettings WHERE id=1'),
-    query('SELECT event FROM me CROSS JOIN eventUpdates'),
-    query(`SELECT id,message,createdAt FROM me CROSS JOIN announcements
+    query("SELECT event FROM me CROSS JOIN eventUpdates WHERE me.team IS NOT 'delivery'"),
+    query(`SELECT id,message,createdAt FROM me CROSS JOIN announcements WHERE me.team IS NOT 'delivery'
       ORDER BY createdAt DESC, announcements.rowid DESC LIMIT 30`),
     query(`SELECT j.id,j.message,j.scheduledFor FROM me CROSS JOIN pushJobs j
       WHERE me.team IN ('owner','planner') AND j.state='scheduled' ORDER BY j.scheduledFor`),
@@ -92,10 +97,16 @@ export function weddingStatements(query) {
   ]
 }
 
-export function weddingSnapshot([requests, settings, events, announcements, scheduled, audience, counts]) {
+// A request summary intentionally excludes free text, routes and contacts.
+function requestSummary({ id, team, kind, status, createdAt, updatedAt, name, room }) {
+  return { id, team, kind, status, createdAt, updatedAt: updatedAt ?? undefined, name, room, note: '' }
+}
+
+export function weddingSnapshot([requests, settings, events, announcements, scheduled, audience, counts], team) {
   const stats = new Map(counts.rows.map((item) => [item.id, item]))
+  const limited = limitedTeams.includes(team)
   return {
-    requests: requests.rows.map((request) => ({
+    requests: requests.rows.map(limited ? requestSummary : (request) => ({
       ...request,
       transport: request.transport ? JSON.parse(request.transport) : undefined,
       pickup: request.pickup || undefined,
@@ -104,7 +115,7 @@ export function weddingSnapshot([requests, settings, events, announcements, sche
       assignee: request.assignee || undefined,
       reply: request.reply || undefined,
     })),
-    settings: JSON.parse(settings.rows[0]?.settings ?? '{}'),
+    settings: limited ? {} : JSON.parse(settings.rows[0]?.settings ?? '{}'),
     updates: events.rows.map(({ event }) => JSON.parse(event)),
     announcements: announcements.rows.map((a) => ({ ...a, ...stats.get(a.id) })),
     ...(audience.rows.length && {
@@ -116,6 +127,15 @@ export function weddingSnapshot([requests, settings, events, announcements, sche
 
 export function guestData({ id, name, room, listed, active, profile, mobile }, team) {
   const stay = JSON.parse(profile ?? '{}')
+  if (limitedTeams.includes(team)) {
+    // Explicit projection. New profile fields and private transport details
+    // must not become visible to the wedding host or delivery staff.
+    const timeOnly = (trip) => trip?.time ? { time: trip.time } : undefined
+    return {
+      id, name, room, listed: false, active: !!active,
+      stay: { arrival: timeOnly(stay.arrival), departure: timeOnly(stay.departure) },
+    }
+  }
   if (team === 'transport') {
     const { arrival, departure } = stay
     return { id, name, active: !!active, listed: false, room: '', stay: { arrival, departure } }
@@ -126,17 +146,6 @@ export function guestData({ id, name, room, listed, active, profile, mobile }, t
   }
   if (mobile) stay.mobile = mobile
   return { id, name, room, listed: !!listed, active: !!active, stay }
-}
-
-export function directoryEntry({ name, room, profile }) {
-  const { family, side, intro, shareRoom, roomPlaceId } = JSON.parse(profile ?? '{}')
-  return {
-    name,
-    family,
-    side,
-    intro,
-    ...(shareRoom && { room, roomPlaceId }),
-  }
 }
 
 export function assertAccess(me, ...allowed) {

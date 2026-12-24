@@ -4,7 +4,9 @@
 
 The hosts supplied seven portrait invitations for Haldi, Sangeet, the two Baraats, Pheras, Denim After Dark and Bas Ab So Jao. Their [WebP files](../public/wardrobe/) use the event IDs in [the schedule](../public/events.json). For each invitation, `<id>.webp` is the full page at 1080 × 1920, `<id>-preview.webp` is 720 × 1280 and `<id>-thumb.webp` is 144 × 256. All three preserve the original aspect ratio. CSS frames the centre illustration on the schedule and the detail sheet.
 
-Open **Outfit ideas** or a card’s **Dress code** to see the complete stationery, including the printed heading and footer. The gallery requests the selected full image and small navigation thumbnails. Changes to the time or dress code in the planner appear alongside the printed invitation.
+The poster carousel takes inspiration from [Mansa Studio’s mobile interaction](https://in.pinterest.com/pin/1017039528353057070/). Swipe, use the arrows or select a dot to browse a day’s illustrated invitations. Tap the artwork or **Event details** to open the panel over the current poster. The full schedule still lists every event, including breaks and unconfirmed times.
+
+Open **Outfit ideas** or a card’s **Dress code** to see the illustrated **Style guide** and its labelled colour swatches. Swipe between celebrations or choose a thumbnail. Switch to **Invitation** to see the complete stationery, including the printed heading and footer. The gallery uses the selected full image and small navigation thumbnails. If the planner changes the time or dress code, guests see the updated details and the original swatches are hidden.
 
 Checkout & Departures uses its [original luggage trolley cover](../public/itinerary/checkout.webp) in the schedule and detail sheet. Meals and breaks show their time, title and venue in text. Their detail sheets can still link to a related invitation or a text-only outfit suggestion.
 

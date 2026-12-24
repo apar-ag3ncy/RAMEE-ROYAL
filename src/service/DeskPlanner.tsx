@@ -334,6 +334,7 @@ function Announcements({ data, send, busy }: DeskProps) {
 }
 
 export default function Planner(props: DeskProps) {
+  const readOnly = props.data.team === 'eventOwner'
   const listHeading = useDeskListPosition()
   const [base, setBase] = useState<ResortEvent[] | null>()
   const [attempt, setAttempt] = useState(0)
@@ -357,7 +358,7 @@ export default function Planner(props: DeskProps) {
       ...entry,
       ...props.data.updates?.find((change) => change.id === entry.id),
     })) ?? []
-  if (edit) {
+  if (edit && !readOnly) {
     const close = (saved = false) => {
       setPublished(saved)
       setEdit(undefined)
@@ -370,7 +371,7 @@ export default function Planner(props: DeskProps) {
       <div className="desk-bar" ref={listHeading}>
         <h3>Wedding schedule</h3>
       </div>
-      <Announcements {...props} />
+      {!readOnly && <Announcements {...props} />}
       {props.data.canTestPush && <PrivateSoundCheck />}
       {published && (
         <p className="desk-request" role="status">
@@ -388,16 +389,28 @@ export default function Planner(props: DeskProps) {
           {entry.date !== events[i - 1]?.date && (
             <h4 className="desk-day">{dateLabel(entry.date)}</h4>
           )}
-          <button className="desk-guest" disabled={props.busy} onClick={() => setEdit(entry)}>
-            <span>
-              {entry.title}
-              {entry.description && <small>{entry.description}</small>}
-              <small>
-                {entry.timeLabel} · {entry.venue}
-              </small>
-            </span>
-            <CaretRight size={17} aria-hidden />
-          </button>
+          {readOnly ? (
+            <div className="desk-guest">
+              <span>
+                {entry.title}
+                {entry.description && <small>{entry.description}</small>}
+                <small>{entry.timeLabel} · {entry.venue}</small>
+                {entry.dressCode && <small>{entry.dressCode}</small>}
+                {entry.menu && <small>{entry.menu}</small>}
+              </span>
+            </div>
+          ) : (
+            <button className="desk-guest" disabled={props.busy} onClick={() => setEdit(entry)}>
+              <span>
+                {entry.title}
+                {entry.description && <small>{entry.description}</small>}
+                <small>
+                  {entry.timeLabel} · {entry.venue}
+                </small>
+              </span>
+              <CaretRight size={17} aria-hidden />
+            </button>
+          )}
         </div>
       ))}
     </>

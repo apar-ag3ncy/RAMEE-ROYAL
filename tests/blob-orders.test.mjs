@@ -123,8 +123,6 @@ test('concurrent mobile assignments cannot grant access to two rooms across cold
   const login = { action: 'login', staff: true, code: adminSecret }
   await first(instance(), login)
   await second(instance(), login)
-  await phone(instance(), signIn, 401)
-  assert.deepEqual(await phone(instance()), { role: null })
   const a = instance(), b = instance()
   await Promise.all([first(a), second(b)])
   const assign = { action: 'saveGuest', name: 'Invited guest', ...provision }
@@ -142,14 +140,14 @@ test('concurrent mobile assignments cannot grant access to two rooms across cold
   assert.equal((await phone(instance())).guest.room, room)
 })
 
-test('two devices setting different first passwords across workers get only one winner', async () => {
+async function firstPasswordRace(room) {
   const { instance, adminSecret, store } = fixture()
   const desk = client()
   await desk(instance(), { action: 'login', staff: true, code: adminSecret })
-  await desk(instance(), { action: 'saveGuest', name: 'Invited guest', room: '204', ...provision })
+  if (room) await desk(instance(), { action: 'saveGuest', name: 'Invited guest', room, ...provision })
   const phones = [client(), client()]
   const workers = [instance(), instance()]
-  const logins = [signIn, { ...signIn, password: 'second choice' }]
+  const logins = [signIn, { ...signIn, mobile: '9000000204', password: 'second choice' }]
   await Promise.all(phones.map((phone, i) => phone(workers[i])))
   raceNextWrites(store)
   const results = await Promise.all(phones.map((phone, i) => phone(workers[i], logins[i], [200, 401])))
@@ -157,11 +155,17 @@ test('two devices setting different first passwords across workers get only one 
   assert.equal(results.filter(r => r.role === 'guest').length, 1)
   const winner = results.findIndex(r => r.role === 'guest')
   const loser = 1 - winner
-  assert.equal((await phones[winner](instance())).guest.room, '204')
+  assert.equal((await desk(instance())).guests.length, 1)
+  assert.equal((await phones[winner](instance())).guest.room, room)
   assert.deepEqual(await phones[loser](instance()), { role: null })
   await client()(instance(), logins[loser], 401)
-  assert.equal((await client()(instance(), logins[winner])).guest.room, '204')
-})
+  assert.equal((await client()(instance(), logins[winner])).guest.room, room)
+}
+
+test('two devices setting different first passwords across workers get only one winner',
+  () => firstPasswordRace('204'))
+test('two devices registering one new mobile across workers create one guest and one password',
+  () => firstPasswordRace(''))
 
 test('encrypted storage preserves room checkout and isolates receipts across sign-ins', async () => {
   const { instance, adminSecret } = fixture()
@@ -187,7 +191,10 @@ test('encrypted storage preserves room checkout and isolates receipts across sig
   await desk(instance(), { action: 'status', id: ticket.id, status: 'Preparing' })
   const current = await phone(instance())
   assert.equal(current.orders[0].status, 'Preparing')
-  assert.ok(!JSON.stringify(current).includes(ticket.name))
+  assert.equal(current.guest.name, ticket.name)
+  assert.deepEqual(current.sharedWith, [])
+  assert.deepEqual(current.directory, [])
+  assert.ok(!JSON.stringify(current.orders).includes(ticket.name))
   await phone(instance(), { action: 'logout' })
   assert.deepEqual((await phone(instance(), signIn)).orders, [])
   assert.equal((await desk(instance())).orders[0].id, ticket.id)

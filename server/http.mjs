@@ -40,7 +40,8 @@ async function jsonBody(req, upload, importing) {
     }
     if (Buffer.isBuffer(body) || typeof body === 'string') body = JSON.parse(body.toString())
     if (body && typeof body === 'object' && !Array.isArray(body)) {
-      if (importing && body.action !== 'importGuests') throw new ServiceError(400, 'Choose a guest list.')
+      if (importing && !['importGuests', 'importRooms'].includes(body.action))
+        throw new ServiceError(400, 'Choose a guest list.')
       if (upload && (body.action !== 'saveProduct' || typeof body.image !== 'string'))
         throw new ServiceError(400, 'Choose a product photo.')
       if (!upload && body.image !== undefined)

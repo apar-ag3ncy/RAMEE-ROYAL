@@ -1,5 +1,5 @@
 import { sendNotification } from 'web-push'
-import { publish } from './push.mjs'
+import { canReceiveOrders, publish } from './push.mjs'
 import { row } from './validation.mjs'
 
 const minute = 60_000
@@ -128,7 +128,7 @@ async function claimOrder(tx, id, store) {
         AND NOT EXISTS (SELECT 1 FROM pushSubscriptions WHERE endpoint=p.endpoint)`,
     args: [id, now, now],
   })
-  const phones = rows.filter(p => (p.team === 'owner' || p.team === 'mart') && store.validSession(p))
+  const phones = rows.filter(p => canReceiveOrders(p) && store.validSession(p))
   // If a worker already holds the lease, let a redelivery pick up an
   // interrupted attempt without resending completed notifications.
   const future = await row(tx,

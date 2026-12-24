@@ -6,3 +6,4 @@ export function planGuestImport(rows: GuestRow[], guests: Guest[]): {
   rows: (GuestRow & { status: 'add' | 'match' | 'assign' | 'error'; error?: string; id?: string })[]
   errors: string[]
 }
+export function planRoomImport(rows: GuestRow[], guests: Guest[]): ReturnType<typeof planGuestImport>

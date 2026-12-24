@@ -112,7 +112,7 @@ async function login(page, key) {
   assert.doesNotMatch(await form.innerText(), /one-time|try as staff|try as guest|sign up/i)
   await tap(form, 'Sign in')
 }
-async function approveDirectory(page, staff) {
+async function approvePrivateDetails(page, staff) {
   const reply = page.waitForResponse(
     (r) => r.request().method() === 'POST' && r.url().endsWith('/api/service'),
   )
@@ -125,9 +125,9 @@ async function approveDirectory(page, staff) {
     headers: { Origin: base.slice(0, -1), 'X-Service-Actor': 'admin' },
     data: { action: 'approveDevice', id: pending.deviceId },
   })
-  assert.ok(approval.ok(), 'Grant directory access to this device')
+  assert.ok(approval.ok(), 'Grant transfers access to this device')
   await refresh(page)
-  await page.getByRole('switch', { name: 'Show me in the directory' }).waitFor()
+  await page.locator('.private-details').waitFor({state: 'detached'})
 }
 async function addOne(page, name) {
   await tap(page, 'Add ' + name)
@@ -205,7 +205,7 @@ async function placeFreeOrder(page) {
   assert.equal(payload.destination, 'room')
   assert.equal(payload.name, undefined)
   assert.equal(order.guestId, result.guest.id)
-  assert.equal(order.name, result.guest.name)
+  assert.equal(order.name, result.roomOnly ? '' : result.guest.name)
   assert.equal(order.room, result.guest.room)
   assert.equal(order.total, 0)
   assert.ok(result.products.every((p) => p.price === 0))
@@ -389,7 +389,7 @@ async function cartRecovery(engine) {
   await button(page, 'Place order').waitFor()
   assert.equal(await note.inputValue(), 'Bring with lunch')
   assert.equal(await page.locator('.shop-delivering p').innerText(), time)
-  await checkRoom(page, 'Room delivery', 'Room 204')
+  await checkRoom(page, 'Anaya Mehta', 'Room 204')
   await fits(page)
   await tap(page, 'Back to menu')
   await tap(page, 'Orders')
@@ -403,7 +403,7 @@ async function cartRecovery(engine) {
   )
   await tap(page, 'Sign in')
   await login(page, '307')
-  await checkHeader(page, '', 'Suite 307')
+  await checkHeader(page, 'Kabir Rao', 'Suite 307')
   await cartCount(page, 0)
   await addOne(page, 'Dairy Milk')
   assert.equal(await note.inputValue(), '')
@@ -511,11 +511,11 @@ async function unifiedSignIn() {
   await publicMenu(page)
   await tap(page, 'Sign in')
   assert.equal((await submit('204', 200)).role, 'guest')
-  await checkHeader(page, '', 'Room 204')
+  await checkHeader(page, 'Anaya Mehta', 'Room 204')
   await go('#admin')
   await guestOnly()
   await go('#mart')
-  await checkHeader(page, '', 'Room 204')
+  await checkHeader(page, 'Anaya Mehta', 'Room 204')
   await tap(page, 'Sign out')
   await publicMenu(page)
 
@@ -580,7 +580,7 @@ async function run() {
   await guest.locator('.rs-alert').waitFor()
   await login(guest, '204')
   await login(staff, 'ROYAL-DESK')
-  await checkHeader(guest, '', 'Room 204')
+  await checkHeader(guest, 'Anaya Mehta', 'Room 204')
   // Decode off-screen catalogue images too, without waiting for a user scroll.
   await guest.locator('.rs-shop img').evaluateAll((nodes) =>
     Promise.all(
@@ -617,43 +617,28 @@ async function run() {
   await tap(staff, 'Save guest')
   await button(staff, /Test Guest/).filter({ hasText: 'Suite 509' }).waitFor()
   await refresh(suite)
-  await checkRoom(suite, 'Room delivery', 'Suite 509')
+  await checkRoom(suite, 'Test Guest', 'Suite 509')
   await tap(suite, 'Confirm room')
   assert.ok(await button(suite, 'Place order').isEnabled())
   await tap(suite, 'Decrease Kurkure')
   await tap(suite, 'Add More Items')
-  await checkHeader(suite, '', 'Suite 509')
+  await checkHeader(suite, 'Test Guest', 'Suite 509')
   await fits(suite)
   await tap(suite, 'My Stay')
-  await tap(suite, 'Guest directory')
-  await approveDirectory(suite, staff)
-  await visible(suite, 'Kabir Rao')
+  await suite.locator('.stay-row').filter({ hasText: 'My transfers' }).tap()
+  await approvePrivateDetails(suite, staff)
+  await visible(suite, 'Test Guest')
   assert.equal(await suite.getByText('Anaya Mehta').count(), 0)
   await tap(guest, 'Add Kurkure')
   await tap(guest, 'My Stay')
-  await tap(guest, 'Guest directory')
-  await approveDirectory(guest, staff)
-  const share = (name) => guest.getByRole('switch', { name })
-  await share('Show me in the directory').tap()
-  const roomShare = share('Show my room')
-  await roomShare.waitFor()
-  assert.equal(await roomShare.isChecked(), false)
-  assert.equal(await share('Share my phone number').count(), 0)
+  await guest.locator('.stay-row').filter({ hasText: 'My transfers' }).tap()
+  await approvePrivateDetails(guest, staff)
   await refresh(suite)
-  const entry = suite.locator('.guest-rows li').filter({ hasText: 'Anaya Mehta' })
-  await entry.waitFor()
-  assert.equal(await entry.getByRole('button').count(), 0)
-  assert.equal(await entry.getByRole('link').count(), 0)
-  await roomShare.tap()
-  await guest.getByRole('switch', { name: 'Show my room', checked: true }).waitFor()
-  await refresh(suite)
-  await field(suite, 'Search by name or family').fill('Mehta')
-  await visible(suite, 'Anaya Mehta')
-  await visible(entry, 'Room 204')
-  assert.equal(await entry.getByRole('button').count(), 0)
-  assert.equal(await entry.getByRole('link').count(), 0)
+  assert.equal(await suite.getByText('Anaya Mehta').count(), 0)
+  assert.equal(await guest.getByText('Test Guest').count(), 0)
+  assert.equal(await guest.getByText('Guest directory').count(), 0)
   await fits(suite)
-  await shot(guest, 'directory')
+  await shot(guest, 'private-stay')
   await tap(guest, 'MJ Mart')
   // Staff approval should preserve this device's existing basket.
   await cartCount(guest, 1)
@@ -663,7 +648,7 @@ async function run() {
   await refresh(guest)
   assert.equal(await refresh(guest), 304)
   console.log(
-    'Room-only sign-in, private directory approval, opt-in, search and conditional refresh passed.',
+    'Room sign-in, private transfer approval, room isolation and conditional refresh passed.',
   )
   await tap(staff, 'Products')
   await tap(staff, 'Add product')
@@ -862,7 +847,7 @@ async function run() {
   await login(guest, '204')
   await button(guest, 'Place order').waitFor()
   await button(guest, 'Decrease Masala Chai').waitFor()
-  await checkRoom(guest, 'Room delivery', 'Room 204')
+  await checkRoom(guest, 'Anaya Mehta', 'Room 204')
   await tap(guest, 'Back to menu')
   await tap(guest, 'Close MJ Mart')
   // Start signed out on narrow WebKit. Only explicit confirmation after
@@ -906,7 +891,7 @@ async function run() {
   await button(phone, 'Place order').waitFor()
   assert.equal(await phone.locator('.shop-cart').evaluate((node) => node.scrollTop), cartTop)
   await visible(phone, '8 items')
-  await checkRoom(phone, 'Room delivery', 'Suite 307')
+  await checkRoom(phone, 'Kabir Rao', 'Suite 307')
   assert.equal(await phone.getByText('Kabir Rao').count(), 0)
   assert.equal(submitted.length, 0)
   const orders = []
@@ -973,7 +958,7 @@ async function run() {
   assert.doesNotMatch(await phone.locator('.rs').innerText(), /Kabir Rao|Second Guest/)
   await login(phone, 'shared')
   assert.equal(await field(phone, 'Guest name').count(), 0)
-  await checkRoom(phone, 'Room delivery', 'Suite 307')
+  await checkRoom(phone, 'Kabir Rao', 'Suite 307')
   assert.equal(submitted.length, batches.length)
   console.log('Mobile checkout and independent sign-in for a shared room passed.')
   console.log(

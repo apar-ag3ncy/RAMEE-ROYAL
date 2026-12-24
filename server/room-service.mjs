@@ -3,17 +3,17 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isRoomNumber, roomKey } from '../src/service/room.mjs'
 import { orderLimit } from '../src/service/orderLimit.mjs'
 
-import { flag, requireValue, row, ServiceError, text } from './validation.mjs'
+import { flag, mobileNumber, requireValue, row, ServiceError, text } from './validation.mjs'
 import { normalizeName } from '../src/service/guestImport.mjs'
 import { guestLogin } from './guest-passwords.mjs'
-import { importGuests } from './guest-signups.mjs'
+import { importGuests, importRooms } from './guest-signups.mjs'
 import { decodePhoto, validPhotoId } from './product-photos.mjs'
 import { canTestPush, phoneAlerts, targetOrderPhones } from './push.mjs'
 import {
   assertAccess,
   canDeliver,
-  directoryEntry,
   guestData,
+  limitedTeams,
   patchStay,
   resetSharing,
   saveListing,
@@ -325,6 +325,31 @@ const sessionQuery = `SELECT s.tokenHash, s.guestId, m.id AS deviceId,
   LEFT JOIN deviceAccess a ON a.deviceId=m.id
   WHERE ((s.tokenHash=? AND s.guestId IS NULL) OR (s.tokenHash=? AND m.id IS NOT NULL))
     AND s.expires>? AND (s.guestId IS NULL OR g.active=1)`
+
+// Narrow the query to the current unit. Validate with roomKey again before
+// returning names so a malformed label cannot match a different room.
+function unitSql(column) {
+  return ['room', 'suite', 'villa', 'cottage', '#', ' ', '-'].reduce(
+    (expr, part) => `replace(${expr},'${part}','')`, `lower(${column})`,
+  )
+}
+
+const staffWindow = 300_000
+const cooldownSeconds = [5, 10, 20, 30]
+
+function staffRetry(previous, legacy, now) {
+  // Old staff blocks keep their original expiry. New rows remember the last
+  // failure for five minutes, independently of the shorter retry interval.
+  const failures = previous?.failures ?? legacy?.failures ?? 0
+  const delay = failures < 5 ? 0 : cooldownSeconds[Math.min(failures - 5, 3)] * 1000
+  const until = legacy?.failures >= 5 ? legacy.expires
+    : previous ? previous.expires - staffWindow + delay : 0
+  const seconds = Math.ceil((until - now) / 1000)
+  requireValue(seconds <= 0,
+    `Too many tries. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`, 429)
+  return failures
+}
+
 const orderFields = 'id,guestId,name,room,destination,note,items,total,status,createdAt'
 const orderHistory = `SELECT ${orderFields},scheduledFor,priority,assignee,updatedAt,
   (SELECT reason FROM orderChanges WHERE orderId=orders.id AND action='Cancelled') AS cancelReason FROM orders
@@ -367,7 +392,7 @@ export class RoomService {
     if (!staffCodes || typeof staffCodes !== 'object' || Array.isArray(staffCodes))
       throw new Error('Invalid staff codes configuration')
     for (const [team, codes] of Object.entries(staffCodes)) {
-      if (!teams.includes(team) || !Array.isArray(codes))
+      if (!(teams.includes(team) || limitedTeams.includes(team)) || !Array.isArray(codes))
         throw new Error('Invalid staff codes configuration')
       for (const key of codes) {
         if (typeof key !== 'string' || key !== key.trim() || isRoomNumber(key))
@@ -447,29 +472,33 @@ export class RoomService {
       sql: `WITH me AS (SELECT * FROM (${sessionQuery}) WHERE revision<>?) ${sql}`,
       args: [...args, revision, ...values],
     })
-    const [session, catalog, categories, directory, history, pending, ...wedding] = await this.db.batch(
+    const [session, catalog, categories, directory, history, pending, roommates, ...wedding] = await this.db.batch(
       [
         { sql: sessionQuery, args },
         query(`SELECT p.*,c.position FROM me CROSS JOIN ${catalogTables}
-          WHERE me.team IN ('owner','mart') OR (me.guestId IS NOT NULL AND p.available=1)
+          WHERE me.team IN ('owner','mart','delivery','eventOwner') OR (me.guestId IS NOT NULL AND p.available=1)
           ORDER BY p.rowid`),
         query(`SELECT c.name FROM me CROSS JOIN martCategories c
-          WHERE me.team IN ('owner','mart') ORDER BY c.position`),
+          WHERE me.team IN ('owner','mart','delivery','eventOwner') ORDER BY c.position`),
         query(`SELECT g.id,g.name,g.room,g.listed,g.active,st.profile,st.mobile
         FROM me CROSS JOIN guests g LEFT JOIN stays st ON st.guestId=g.id
-        WHERE me.team IN ('owner','hospitality') OR (me.team='transport' AND g.active=1)
-          OR (me.guestId IS NOT NULL AND me.martId IS NULL AND g.listed=1 AND g.active=1)
+        WHERE me.team IN ('owner','hospitality')
+          OR (me.team IN ('transport','delivery','eventOwner') AND g.active=1 AND g.name<>'')
         ORDER BY g.name COLLATE NOCASE`),
         query(`${orderHistory} WHERE guestId = (SELECT guestId FROM me)
         AND ((SELECT martId FROM me) IS NULL OR id IN
           (SELECT orderId FROM martReceipts WHERE martId=(SELECT martId FROM me)))
-        UNION ALL ${orderHistory} WHERE EXISTS (SELECT 1 FROM me WHERE team IN ('owner','mart'))
+        UNION ALL ${orderHistory} WHERE EXISTS (SELECT 1 FROM me WHERE team IN ('owner','mart','delivery','eventOwner'))
         ORDER BY createdAt DESC`),
         query(`SELECT s.guestId, a.deviceId, a.createdAt FROM me CROSS JOIN deviceAccess a
           JOIN martSessions m ON m.id=a.deviceId JOIN sessions s ON s.tokenHash=m.tokenHash
           WHERE me.team IN ('owner','hospitality') AND a.approved=0
             AND a.createdAt > ? AND s.expires > ?
           ORDER BY a.createdAt DESC`, now - approvalWindow, now),
+        query(`SELECT g.name,g.room FROM me JOIN guests g ON g.id<>me.guestId
+          WHERE me.guestId IS NOT NULL AND me.room<>'' AND g.active=1 AND trim(g.name)<>''
+            AND ${unitSql('me.room')}=${unitSql('g.room')}
+          ORDER BY g.name COLLATE NOCASE`),
         ...weddingStatements(query),
       ],
       'read',
@@ -478,7 +507,7 @@ export class RoomService {
     if (!actor) return { body: await this.anonymous() }
     const etag = `"${tag}.${actor.revision}"`
     if (actor.revision === revision) return { etag }
-    const guide = weddingSnapshot(wedding)
+    const guide = weddingSnapshot(wedding, actor.team)
     const orders = history.rows.map(({ scheduledFor, priority, assignee, updatedAt, cancelReason, ...o }) => ({
       updatedAt: updatedAt ?? undefined,
       assignee: assignee || undefined,
@@ -488,6 +517,10 @@ export class RoomService {
       scheduledFor: scheduledFor ?? undefined,
       priority: !!priority,
     }))
+    const unit = actor.guestId && roomKey(actor.room)
+    const sharedWith = unit
+      ? roommates.rows.filter(g => roomKey(g.room) === unit).map(g => g.name)
+      : []
     if (actor.martId) {
       const { wing, checkout, roomPlaceId } = JSON.parse(actor.profile ?? '{}')
       const name = actor.named ? actor.name : ''
@@ -501,12 +534,13 @@ export class RoomService {
           demo: !!this.demo,
           accessRequestedAt: actor.requestedAt ?? undefined,
           guest: {
-            id: actor.martId, room: actor.room, name, active: true, listed: false,
+            id: actor.martId, room: actor.room, name: unit ? actor.name : name, active: true, listed: false,
             stay: { wing, checkout, roomPlaceId },
           },
           products: menuProducts(catalog.rows),
           orders: orders.map(hideIdentity),
           directory: [],
+          sharedWith,
           ...guide,
           requests: guide.requests.map(hideIdentity),
         },
@@ -539,7 +573,8 @@ export class RoomService {
           role: 'guest',
           deviceId: actor.deviceId,
           guest: guestData({ ...actor, id: actor.guestId }),
-          directory: directory.rows.map(directoryEntry),
+          directory: [],
+          sharedWith,
         }
     // Approval windows expire without a write. Poll the desk until its
     // pending list clears, even if the database revision has not changed.
@@ -607,15 +642,19 @@ export class RoomService {
     const staffLogin = single ? !isRoomNumber(code.trim()) : staffOnly === true
     const mixed = roomLogin !== undefined || name !== undefined ||
       (single ? staffOnly !== undefined : unified !== undefined)
-    const attemptKey = staffLogin ? 'staff:' + ipHash : ipHash
+    const attemptKey = staffLogin ? 'staff-retry:' + ipHash : ipHash
+    const oldKey = 'staff:' + ipHash
     const login = await this.transaction(async (tx) => {
       const now = Date.now()
       const [, attempts] = await tx.batch([
         { sql: 'DELETE FROM attempts WHERE expires <= ?', args: [now] },
-        { sql: 'SELECT failures FROM attempts WHERE ipHash=?', args: [attemptKey] },
+        { sql: 'SELECT * FROM attempts WHERE ipHash IN (?,?)', args: [attemptKey, staffLogin ? oldKey : attemptKey] },
       ])
+      const prior = attempts.rows.find(r => r.ipHash === attemptKey)
+      const legacy = attempts.rows.find(r => r.ipHash === oldKey)
+      const failures = staffLogin ? staffRetry(prior, legacy, now) : prior?.failures ?? 0
       requireValue(
-        (attempts.rows[0]?.failures ?? 0) < (staffLogin ? 5 : 15),
+        staffLogin || failures < 15,
         'Too many tries. Wait five minutes before signing in again.',
         429,
       )
@@ -626,9 +665,9 @@ export class RoomService {
         if (fullCode || credential) return this.startSession(tx, token, previous, null, credential)
       }
       await tx.execute({
-        sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
-          ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1`,
-        args: [attemptKey, now + 300_000],
+        sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, ?, ?)
+          ON CONFLICT(ipHash) DO UPDATE SET failures=excluded.failures,expires=excluded.expires`,
+        args: [attemptKey, failures + 1, staffLogin ? now + staffWindow : prior?.expires ?? now + 300_000],
       })
       return 0 // Commit the failed attempt before returning a 401.
     })
@@ -699,13 +738,14 @@ export class RoomService {
         return
       }
       if (data.action === 'status') {
-        if (!me.guestId) assertAccess(me, 'mart')
+        if (!me.guestId) assertAccess(me, 'mart', ...limitedTeams)
         return changeStatus(tx, me, data)
       }
       if (me.guestId && data.action === 'order') return placeOrder(tx, me, data)
       if (me.guestId && data.action === 'request') return writeWedding(tx, me, data)
       if (data.action === 'requestAccess') {
         requireValue(me.martId, 'Guest sign-in required.', 403)
+        requireValue(me.name, 'Ask hospitality to add your name before requesting private details.', 403)
         return requestAccess(tx, me)
       }
       requireValue(!me.martId, 'Ask hospitality to confirm this device.', 403)
@@ -724,8 +764,17 @@ export class RoomService {
         return
       }
       if (me.guestId && data.action === 'listing') return saveListing(tx, me, data)
+      if (data.action === 'setAvailability') {
+        assertAccess(me, 'mart', 'eventOwner')
+        const changed = await tx.execute({
+          sql: 'UPDATE products SET available=? WHERE id=? AND available=?',
+          args: [flag(data.available), text(data.id, 64), flag(data.previous)],
+        })
+        requireValue(changed.rowsAffected, 'Product availability changed. Refresh and try again.', 409)
+        return
+      }
       if (['addCategory', 'updateCategory', 'removeCategory'].includes(data.action)) {
-        assertAccess(me, 'mart')
+        assertAccess(me, 'mart', 'eventOwner')
         return editCategory(tx, data)
       }
       if (data.action === 'saveProduct' || data.action === 'deleteProduct') {
@@ -743,6 +792,22 @@ export class RoomService {
           return id
         })
         return
+      }
+      if (data.action === 'setGuestRoom') {
+        assertAccess(me, 'hospitality', 'eventOwner')
+        requireValue(Object.keys(data).every(key => ['action','id','room','previous'].includes(key)),
+          'Only the room can be changed here.', 403)
+        const guest = await row(tx, "SELECT id,name,room FROM guests WHERE active=1 AND name<>'' AND id=?",
+          text(data.id, 64))
+        requireValue(guest && guest.room === data.previous, 'Guest assignment changed. Refresh and try again.', 409)
+        // Reuse the open-order check and session reset, without accepting any
+        // guest identity or profile fields from this limited editor.
+        await saveGuest(tx, { action: 'saveGuest', id: guest.id, name: guest.name, room: data.room }, me.team)
+        return
+      }
+      if (data.action === 'importRooms') {
+        assertAccess(me, 'hospitality', 'eventOwner')
+        return importRooms(tx, data.rows)
       }
       if (data.action === 'importGuests') {
         assertAccess(me, 'hospitality')
@@ -940,8 +1005,17 @@ async function saveGuest(tx, data, team) {
       !room || isRoomNumber(room),
       'Enter a room number such as 204 or Suite 42, or leave it blank until check-in.',
     )
-    if (data.id === undefined) {
-      const id = randomUUID()
+    // An arriving guest may have signed in while the Add guest form was open.
+    // Only adopt a blank, active record. Named or revoked records still have
+    // to be handled explicitly by ID.
+    let id = data.id === undefined ? undefined : text(data.id, 64)
+    if (!id && data.stay?.mobile) {
+      const pending = await row(tx, `SELECT g.id FROM guests g JOIN stays s ON s.guestId=g.id
+        WHERE s.mobile=? AND g.active=1 AND g.name='' AND g.room=''`, mobileNumber(data.stay.mobile))
+      id = pending?.id
+    }
+    if (!id) {
+      id = randomUUID()
       await checkGuestIdentity(tx, { id, room, name })
       await tx.execute({
         sql: 'INSERT INTO guests(id,name,room) VALUES (?,?,?)',
@@ -950,7 +1024,6 @@ async function saveGuest(tx, data, team) {
       if (data.stay !== undefined) await patchStay(tx, id, data.stay, team)
       return id
     }
-    const id = text(data.id, 64)
     const guest = await row(tx, 'SELECT room,name,active FROM guests WHERE id=?', id)
     requireValue(guest, 'Guest not found.', 404)
     if (guest.active) await checkGuestIdentity(tx, { id, room, name })
@@ -966,9 +1039,9 @@ async function saveGuest(tx, data, team) {
       sql: 'UPDATE guests SET name=?,room=?,listed=CASE WHEN room=? AND name=? THEN listed ELSE 0 END WHERE id=?',
       args: [name, room, room, name, id],
     })
-    // Initial allocation should appear on the guest's signed-in device.
-    // Changing a previous room or the guest's identity still revokes access.
-    if (name !== guest.name || (guest.room && room !== guest.room)) {
+    // Completing a phone-only account and assigning its first room keep
+    // the guest signed in. A phone change still ends sessions in patchStay.
+    if ((guest.name && name !== guest.name) || (guest.room && room !== guest.room)) {
       await resetSharing(tx, id)
       await tx.execute({ sql: 'DELETE FROM pushSubscriptions WHERE guestId=?', args: [id] })
       await tx.execute({ sql: 'DELETE FROM sessions WHERE guestId=?', args: [id] })
@@ -1117,6 +1190,11 @@ async function placeOrder(tx, me, data) {
 
 async function changeStatus(tx, me, data) {
   const { id, status } = data
+  const twoSteps = limitedTeams.includes(me.team)
+  if (twoSteps) {
+    requireValue(['Preparing', 'Delivered'].includes(status) && !data.correction && !data.confirmEarly,
+      'Only packing and delivery are available here.', 403)
+  }
   const order = await row(
     tx,
     `SELECT o.guestId,o.status,o.room,martId,scheduledFor,assignee,updatedAt FROM orders o
@@ -1151,9 +1229,13 @@ async function changeStatus(tx, me, data) {
       409,
     )
   } else {
+    // Full desks retain their dispatch stage. A delivery or event admin
+    // may also finish an order already dispatched by a full desk.
+    const next = twoSteps && order.status === 'Preparing'
+      ? 'Delivered' : stages[stages.indexOf(order.status) + 1]
     requireValue(
-      !['Delivered', 'Cancelled'].includes(order.status) &&
-        (status === 'Cancelled' || status === stages[stages.indexOf(order.status) + 1]),
+      stages.includes(order.status) && order.status !== 'Delivered' &&
+        (status === 'Cancelled' || status === next),
       'That order is at a different stage. Refresh and try again.',
       409,
     )

@@ -129,51 +129,100 @@ function* csvRows(text: string): Generator<SheetRow> {
   if (quoted) throw new SheetError(`Check the quotes in CSV row ${row}.`)
 }
 
-function headerColumns(cells: SheetRow['cells']) {
-  const labels = cells.map(cell => cell?.toLowerCase().replace(/[^a-z0-9]/g, '') ?? '')
-  const column = (pattern: RegExp, title: string) => {
-    const first = labels.findIndex(label => pattern.test(label))
-    if (first >= 0 && labels.slice(first + 1).some(label => pattern.test(label)))
-      throw new SheetError(`Keep only one ${title} column.`)
-    return first
-  }
-  const name = column(/^(guestname|guest|name|fullname|guestfullname|nameofguest)$/, 'Name')
-  const mobile = column(/^(guest|registered)?(phone|mobile|mobilephone|contact|cell)(no|number)?$/, 'Phone Number')
-  const room = column(/^(room|suite)(no|number|id)?$/, 'Room Number')
-  if (name < 0 || mobile < 0)
-    throw new SheetError('The first row needs Name and Phone Number. You can also include Room Number.')
-  return { name, mobile, room }
+export type GuestColumns = Record<keyof Guest, number>
+export type GuestLayout = {
+  roomsOnly?: boolean
+  others?: Omit<GuestColumns, 'room'>[]
+  repeatRoom?: boolean
+}
+const fields = ['name', 'mobile', 'room'] as const
+
+function letter(index: number) {
+  let label = ''
+  for (let n = index + 1; n; n = Math.floor((n - 1) / 26))
+    label = String.fromCharCode(65 + (n - 1) % 26) + label
+  return label
 }
 
-export async function readGuestFile(file: File): Promise<(Guest & { row: number })[]> {
-  if (!/\.(xlsx|csv)$/i.test(file.name)) throw new SheetError('Choose an .xlsx or .csv file.')
-  if (file.size > maxBytes) throw new SheetError('Choose a file up to 4 MB.')
-  try {
-    const rows = /\.csv$/i.test(file.name)
-      ? csvRows(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
-      : excelRows(new Uint8Array(await file.arrayBuffer()))
+function prepareSheet(rows: Generator<SheetRow>) {
+  let header: SheetRow | undefined
+  const records: SheetRow[] = []
+  for (const record of rows) {
+    if (!record.cells.some(value => value === null || value.trim())) continue
+    if (!header) {
+      header = record
+      continue
+    }
+    if (records.length >= 500) throw new SheetError('Import up to 500 guests at a time.')
+    records.push(record)
+  }
+  if (!header || !records.length) throw new SheetError('Add guest details below the column headers on the first sheet.')
+  const columns = header.cells.flatMap((cell, index) => {
+    const title = cell?.trim()
+    return title ? [{ title, index, label: letter(index) + ' · ' + title }] : []
+  })
+  if (columns.length < 2) throw new SheetError('Give each column a heading on the first row.')
+  // Only preselect the exact, unique headings from the supplied template.
+  // A missing Room Number requires an explicit choice to ignore that field.
+  const suggested: GuestColumns = { name: -1, mobile: -1, room: -1 }
+  fields.forEach((field, i) => {
+    const found = columns.filter(c => c.title === headers[i])
+    if (found.length === 1) suggested[field] = found[0].index
+  })
+
+  // Keep the source values in memory for remapping. Only the three selected
+  // fields can be returned to the caller and sent for a confirmed import.
+  function read(mapping: GuestColumns, { roomsOnly, others = [], repeatRoom }: GuestLayout = {}) {
+    const people = [mapping, ...others]
+    const selected = people.flatMap(person => roomsOnly ? [person.name] : [person.name, person.mobile])
+    const roomRequired = roomsOnly || repeatRoom || others.length > 0
+    if (roomRequired || mapping.room !== -2) selected.push(mapping.room)
+    if (selected.some(index => !columns.some(c => c.index === index)))
+      throw new SheetError(roomRequired ? 'Choose a column for each field.' :
+        'Choose a column for each field or select “No room column”.')
+    if (new Set(selected).size !== selected.length)
+      throw new SheetError('Use a different column for each field.')
     const guests: (Guest & { row: number })[] = []
-    let columns: ReturnType<typeof headerColumns> | undefined
-    for (const { row, cells } of rows) {
-      if (!columns) {
-        if (cells.some(cell => cell?.trim())) columns = headerColumns(cells)
-        continue
-      }
+    let priorRoom = '', priorRow = 0
+    for (const { row, cells } of records) {
       const field = (index: number) => {
         const cell = cells[index]
         if (cell === null || cell?.trimStart().startsWith('='))
           throw new SheetError(`Row ${row} needs plain text or whole numbers. Paste values instead of formulas.`)
         return cell?.trim() ?? ''
       }
-      const name = field(columns.name)
-      const mobile = field(columns.mobile)
-      const room = field(columns.room)
-      if (!name && !mobile && !room) continue
-      if (guests.length >= 500) throw new SheetError('Import up to 500 guests at a time.')
-      guests.push({ row, name, mobile, room })
+      const explicit = field(mapping.room)
+      // Carry down only by request. A separator breaks the association so
+      // names after a blank line never silently join the preceding room.
+      const room = explicit || (repeatRoom && row === priorRow + 1 ? priorRoom : '')
+      const start = guests.length
+      for (const person of people) {
+        const name = field(person.name)
+        const mobile = roomsOnly ? '' : field(person.mobile)
+        if (!name && !mobile) continue
+        if (guests.length >= 500) throw new SheetError('Import up to 500 guests at a time.')
+        if (repeatRoom && !room) throw new SheetError(`Enter the room for the group starting on row ${row}.`)
+        guests.push({ row, name, mobile, room })
+      }
+      if (explicit && start === guests.length && !repeatRoom)
+        throw new SheetError(`Row ${row} has a room with no guests. Check the selected columns.`)
+      priorRow = row
+      priorRoom = explicit || (start !== guests.length ? room : '')
     }
-    if (!guests.length) throw new SheetError('Add guest details below the column headers on the first sheet.')
+    if (!guests.length) throw new SheetError('No guests found in those columns. Check the mapping.')
     return guests
+  }
+  return { columns, suggested, read, headerRow: header.row }
+}
+
+export async function readGuestSheet(file: File) {
+  if (!/\.(xlsx|csv)$/i.test(file.name)) throw new SheetError('Choose an .xlsx or .csv file.')
+  if (file.size > maxBytes) throw new SheetError('Choose a file up to 4 MB.')
+  try {
+    const bytes = await file.arrayBuffer()
+    return prepareSheet(/\.csv$/i.test(file.name)
+      ? csvRows(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+      : excelRows(new Uint8Array(bytes)))
   } catch (error) {
     if (error instanceof SheetError) throw error
     throw new SheetError(invalid)

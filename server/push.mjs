@@ -82,8 +82,12 @@ async function publicKey(tx) {
   return keys.publicKey
 }
 
+export function canReceiveOrders(me) {
+  return !me.guestId && ['owner', 'mart', 'delivery', 'eventOwner'].includes(me.team)
+}
+
 async function orderPhone(tx, me, data, check) {
-  requireValue(!me.guestId && (me.team === 'owner' || me.team === 'mart'), 'Order access required.', 403)
+  requireValue(canReceiveOrders(me), 'Order access required.', 403)
   if (data.action === 'orderConfig') return { enabled: true, publicKey: await publicKey(tx) }
   if (data.action === 'subscribeOrders') {
     validateSubscription(data.subscription)

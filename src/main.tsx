@@ -36,7 +36,7 @@ import { useEvents } from './events'
 import { Directory, Sheet, Tour } from './Sheets'
 import type { Bookmark } from './Wedding'
 import { roomLabel } from './service/model'
-import Service, { unavailable, useService, type Session } from './service/Service'
+import Service, { SoundCheck, unavailable, useService, type Session } from './service/Service'
 import { Home } from './Home'
 import { locationStatus, useGuestSetup } from './GuestSetup'
 import { pageFromHash, type Page } from './guide'
@@ -48,12 +48,8 @@ const Planner = lazy(() =>
 )
 const Stay = lazy(() => import('./Stay').then((m) => ({ default: m.Stay })).catch(unavailable))
 const WeddingAlerts = lazy(() => import('./WeddingAlerts').catch(unavailable))
-const People = lazy(() =>
-  import('./service/GuestExtras').then((m) => ({ default: m.Directory })).catch(unavailable),
-)
 const serviceTitles: Partial<Record<Page, string>> = {
   mart: 'MJ Mart',
-  directory: 'Guest directory',
   buggy: 'Request a buggy',
   room: 'Room correction',
   medical: 'Medical help',
@@ -249,6 +245,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const session = useService()
   const guest = session.data?.role === 'guest' ? session.data : undefined
   const staff = session.data?.role === 'admin'
+  const delivery = session.data?.role === 'admin' && session.data.team === 'delivery'
   // Only the authenticated session determines access. Keep a guest's intended
   // task (such as checkout) and replace mismatched links in browser history.
   const [mapMode, setMapMode] = useState<'venues' | 'room' | 'login' | RoomLookup>('venues')
@@ -256,6 +253,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
   const isServicePage =
     signingIn || !['home', 'invite', 'map', 'events', 'meals'].includes(requestedPage)
   const page =
+    delivery && requestedPage !== 'map' ? 'admin' :
     staff && isServicePage ? 'admin' : guest && requestedPage === 'admin' ? 'stay' : requestedPage
   useLayoutEffect(() => {
     if (page === requestedPage) return
@@ -263,12 +261,13 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
     setPage(page)
   }, [page, requestedPage])
   const isMap = page === 'map'
+  const needsOrderSound = delivery && session.orderAlerts.sound !== 'on'
   const roomView = isMap && mapMode !== 'venues'
   useLayoutEffect(() => {
     if (guest && mapMode === 'login') setMapMode('room')
   }, [guest, mapMode])
   const planner = page === 'events' || page === 'meals'
-  const service = page === 'mart' || (isServicePage && !guest)
+  const service = page === 'admin' || page === 'mart' || (isServicePage && !guest)
   const [mapStarted, setMapStarted] = useState(isMap)
   useEffect(() => {
     if (isMap) setMapStarted(true)
@@ -566,14 +565,14 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
         {(mapStarted || isMap) && (
           <div
             className={mapFailed ? 'map-layer map-unavailable' : 'map-layer'}
-            inert={!isMap}
-            aria-hidden={!isMap}
+            inert={!isMap || needsOrderSound}
+            aria-hidden={!isMap || needsOrderSound}
           >
             {!mapFailed && (
               <>
                 <ResortMap
                   ref={map}
-                  paused={!isMap || !!panel}
+                  paused={!isMap || needsOrderSound || !!panel}
                   onUnavailable={mapUnavailable}
                   night={night}
                   active={active}
@@ -833,7 +832,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                             <PersonSimpleWalk /> View route
                           </button>
                         )}
-                        <button
+                        {!delivery && <button
                           className="soft"
                           onClick={() => go(active.id === 'medical' ? 'medical' : 'buggy')}
                         >
@@ -848,7 +847,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                               Buggy
                             </>
                           )}
-                        </button>
+                        </button>}
                       </div>
                     )}
                     <small className="disclaimer">
@@ -895,6 +894,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             <Service
               key={staff ? 'desk' : page}
               session={session}
+              onExplore={() => go('map')}
               mart={page === 'mart'}
               label={serviceTitles[page] ?? 'Sign in'}
               close={
@@ -923,17 +923,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                   now={events.now}
                 />
               )}
-              {guest && page === 'directory' && (
-                <div className="guide-page directory-page">
-                  <People
-                    key={guest.deviceId}
-                    data={guest}
-                    send={session.sync}
-                    busy={session.busy}
-                    back={() => go('stay')}
-                  />
-                </div>
-              )}
               {guest &&
                 (page === 'stay' ||
                   page === 'help' ||
@@ -949,7 +938,6 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
                     send={session.sync}
                     busy={session.busy}
                     room={openRoom}
-                    directory={() => go('directory')}
                     buggyStop={buggyStop}
                     initial={page === 'stay' ? undefined : page}
                   />
@@ -967,10 +955,16 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
             </>
           )}
         </Suspense>
-        {!(staff && page === 'admin') && (
+        {delivery && isMap ? (
+          needsOrderSound ? <SoundCheck session={session} /> : (
+            <button className="delivery-return" onClick={() => go('admin')} aria-live="polite">
+              {session.orderAlerts.notice ? 'New order · View orders' : 'Back to orders'}
+            </button>
+          )
+        ) : !(staff && page === 'admin') && (
           <Dock page={page === 'admin' ? 'stay' : page} go={go} unread={unread} />
         )}
-        {panel && (
+        {panel && !needsOrderSound && (
           <Sheet key={panel} title={panels[panel]} close={closePanel} toast={toast}>
             {panel === 'alerts' && (
               <Suspense fallback={<p role="status">Checking notifications…</p>}>
@@ -986,7 +980,7 @@ function App({ preview }: { preview?: typeof import('./simulator/Walk') }) {
               </Suspense>
             )}
             {panel === 'venues' && (
-              <Directory events={events.events} select={select} saved={saved} toggle={toggle} />
+              <Directory events={delivery ? [] : events.events} select={select} saved={saved} toggle={toggle} />
             )}
             {panel === 'tour' && <Tour />}
             {panel === 'gps' && (

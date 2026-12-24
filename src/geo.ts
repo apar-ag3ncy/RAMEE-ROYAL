@@ -1,5 +1,6 @@
 import { passageEast, passageWest } from './flight/passagePlan.ts'
 import { parkingPoints } from './parking.ts'
+import { lawnRun, lawnStair } from './flight/aravali.ts'
 
 // North-up working grid at zoom 19. NW pixel (369408*256, 225331*256).
 // GPS fixes, model geometry and outdoor paths use this grid directly.
@@ -19,7 +20,6 @@ export const landmarks = {
   ...parkingPoints,
   lobby: [741, 529],
   checkin: [701, 450],
-  kids: [652, 544],
   dining: [782, 483],
   cafe: [696, 554],
   roof: [756, 554],
@@ -37,9 +37,9 @@ export const landmarks = {
   spa: [620, 990],
   pool: [550, 1175],
   poolDeck: [567, 1120],
-  fountain: [512, 1331],
-  amphitheatre: [472, 1341],
-  necklace: [442, 1244],
+  fountain: [522, 1328],
+  amphitheatre: [474, 1336],
+  necklace: [471, 1169],
   wing: [666, 1230],
   northWing: [695, 1097],
   endWing: [655, 1311],
@@ -109,7 +109,7 @@ export const nodes: Record<string, Point> = {
   reception: landmarks.checkin,
   forecourt: [669, 470],
   west: [644, 509],
-  kids: [633, 536],
+  receptionBend: [633, 536],
   terrace: [625, 561],
   // Follow the curved perimeter walk painted in flight/grounds.ts. Long
   // chords between entrances can cut across the lawn or flower beds.
@@ -124,10 +124,21 @@ export const nodes: Record<string, Point> = {
   corner: [812, 832],
   gardenTurn: [796, 871],
   gardenEast: [764, 904],
-  southEast: [724, 927],
-  south: [682, 936],
+  southEast: [730, 940],
+  lawnFootEast: [702, 956],
+  south: [686, 957],
+  lawnFootWest: [680, 955],
   southWest: [645, 925],
   lawn: [626, 906],
+  // The lawn has four openings. The one by the spa has a stair on
+  // either side of a curved ledge, with a shared approach from the road.
+  lawnParking: [651, 610],
+  lawnReception: [696, 644],
+  lawnImperial: [722, 722],
+  lawnStairWest: lawnStair(680, lawnRun),
+  lawnStairEast: lawnStair(702, lawnRun),
+  lawnSpaWest: lawnStair(680, 0),
+  lawnSpaEast: lawnStair(702, 0),
   palmTurn: [611, 858],
   palm: [614, 814],
   palmWalk: [606, 788],
@@ -140,27 +151,28 @@ export const nodes: Record<string, Point> = {
   cottageApproach: [611, 917],
   cottageEntry: [605, 936],
   cottageBend: [605, 956],
+  cottageFront: [600.5, 980],
   cottageTurn: [594, 1016],
   cottage: [580, 1044],
   // The spa forecourt runs along the foot of the terrace.
-  terraceFoot: [621, 1062],
-  spaCanopy: [630, 1043],
-  spa: [624.5, 1016],
+  terraceFoot: [638, 1055],
+  spaCanopy: [641, 1037],
+  spa: [621.7, 1016.6],
   cottageSouth: [558, 1086],
   deck: [481, 1131],
   westApproach: [455, 1137],
   car: [426, 1145],
   cottageFork: [377, 1141],
-  // The 1110 stop is on the gate side of the railing. The road
-  // around the end cottage joins the walk where the bank meets it.
+  // The west drive and the cottage forecourt share a level junction.
   path: [362, 1133],
   cottageWest: [349, 1128],
   cottageTip: [324, 1108],
   cottageRear: [320, 1091],
-  laneJunction: [389, 1189],
-  laneFoot: [381, 1177],
-  laneStart: [363, 1159],
-  laneBend: [325, 1138],
+  forecourtWest: [401, 1146],
+  laneJunction: [393, 1156],
+  laneFoot: [377, 1151],
+  laneStart: [345, 1138],
+  laneBend: [318, 1124],
   laneWest: [305, 1106],
   laneTurn: [315, 1083],
   laneRear: [340, 1062],
@@ -177,17 +189,23 @@ export const nodes: Record<string, Point> = {
   upperEast: [491, 1003],
   eastBend: [505, 1007],
   eastLanding: [518, 1015],
-  gardenLane: [397, 1221],
-  necklaceEntry: [396, 1244],
+  necklaceEntry: [471, 1147],
   necklace: landmarks.necklace,
-  westPool: [395, 1267],
-  gardenCurve: [402, 1318],
-  southBend: [413, 1341],
-  southTurn: [429, 1360],
-  southWalk: [452, 1376],
-  seating: [490, 1393],
-  amphitheatre: [478, 1374],
-  outerWalk: [545, 1412],
+  restTurn: [399, 1180],
+  patioEntry: [416, 1155],
+  woodlandPatio: [428, 1176],
+  gardenLane: [411, 1236],
+  westPool: [426, 1290],
+  gardenCurve: [433, 1321],
+  southBend: [439, 1344],
+  southTurn: [449, 1358],
+  southWalk: [466, 1369],
+  seating: [510, 1391],
+  outerSeats: [518, 1371],
+  amphitheatre: [506, 1356],
+  gardenCrossing: [521, 1354],
+  santorini: [545, 1329],
+  outerWalk: [551, 1410],
   end: [600, 1422],
   gardenEntry: [602, 1402],
   gardenWalk: [590, 1365],
@@ -214,33 +232,43 @@ export const nodes: Record<string, Point> = {
   blockAWalk: [649, 1078],
   blockAEntry: [668, 1093],
   roomApproach: [649, 1061],
-  arch: [666, 1029],
-  steps: [670, 966],
+  arch: [667, 1030],
+  spaBend: [679, 996],
+  steps: [675, 965],
 }
 const walks = [
-  'gate drive approach driveBend turn parkingBend parkingTurn parking arrival reception forecourt west kids terrace lawnEntry',
+  'gate drive approach driveBend turn parkingBend parkingTurn parking arrival reception forecourt west receptionBend terrace lawnEntry',
   'drive parkingThree',
   'turn parkingTwo',
   'parkingBend parkingOne',
   'gate gateReturn shoulder gateCars frontage coachTurn busParking',
   'west golfCarts',
-  'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast south southWest lawn',
+  'lawnEntry fork hallTurn hallBend hall east eastTurn bend corner gardenTurn gardenEast southEast lawnFootEast south lawnFootWest southWest lawn',
+  'lawnEntry lawnParking',
+  'hallTurn lawnReception',
+  'hall lawnImperial',
+  'lawnFootWest lawnStairWest lawnSpaWest',
+  'lawnFootEast lawnStairEast lawnSpaEast',
   'lawn palmTurn palm palmWalk westTurn westBend westWalk northWest terraceTurn lawnEntry',
-  'lawn cottageApproach cottageEntry cottageBend cottageTurn cottage cottageSouth deck westApproach car cottageFork',
+  'lawn cottageApproach cottageEntry cottageBend cottageFront cottageTurn cottage cottageSouth deck westApproach car cottageFork',
   'cottageFork path cottageWest cottageTip cottageRear laneRear',
   'laneWest cottageTip',
   'laneJunction laneFoot laneStart laneBend laneWest laneTurn laneRear laneEast gardenWest',
-  'laneJunction gardenLane necklaceEntry westPool gardenCurve southBend southTurn southWalk seating outerWalk end',
-  'necklaceEntry necklace',
+  'laneJunction restTurn gardenLane westPool gardenCurve southBend southTurn southWalk seating outerWalk end',
+  'forecourtWest patioEntry woodlandPatio',
+  'laneJunction forecourtWest car',
+  'forecourtWest cottageFork',
+  'deck necklaceEntry necklace',
+  'westApproach necklaceEntry',
   'westLanding upperWest gardenWest upperBend upperEast eastBend eastLanding',
   'laneEast westCourts upperWest',
   'westLanding middleWest middleEast eastLanding eastCourts',
-  'seating amphitheatre',
+  'seating outerSeats amphitheatre gardenCrossing santorini fountain',
   'end gardenEntry gardenWalk fountain blockB blockBPool fountainTurn deckBend pool',
   'blockBPool blockBNorth blockBNorthBend blockBNorthTurn blockBNorthLanding blockBEntry',
   'fountain blockBSouth blockBSouthBend blockBSouthTurn blockBSouthLanding blockBEntry',
   'roomTurn blockAWalk blockAEntry',
-  'pool rooms roomTurn roomApproach arch steps south',
+  'pool rooms roomTurn roomApproach arch spaBend steps south',
   'roomTurn terraceFoot spaCanopy spa',
 ]
 // Use the same bends and endpoints as the rendered steps, in both directions.
@@ -259,6 +287,10 @@ export const walkingEdges = walks.flatMap((walk) => {
   const keys = walk.split(' ')
   return keys.slice(1).map((key, i) => [keys[i], key])
 })
+// Directions to Aravali stop at the first reachable entrance. Conversely,
+// routes from the venue can start at any opening. Never add a through-route
+// over the event lawn to the graph used for GPS snapping.
+export const lawnEntrances = ['lawnParking', 'lawnReception', 'lawnImperial', 'lawnSpaWest', 'lawnSpaEast']
 export function route(start: string | Point, stop: string) {
   const coords = { ...nodes }
   const links = [...walkingEdges]
@@ -284,12 +316,14 @@ export function route(start: string | Point, stop: string) {
     links.push([pair[0], 'snap'], ['snap', pair[1]])
   }
   const origin = typeof start === 'string' ? start : 'snap'
-  const cost: Record<string, number> = { [origin]: 0 }
+  const origins = origin === 'aravali' ? lawnEntrances : [origin]
+  const cost: Record<string, number> = Object.fromEntries(origins.map((name) => [name, 0]))
   const from: Record<string, string> = {}
   const queue = new Set(Object.keys(coords))
   while (queue.size) {
     const key = [...queue].reduce((a, b) => ((cost[a] ?? Infinity) < (cost[b] ?? Infinity) ? a : b))
     queue.delete(key)
+    if (stop === 'aravali' && lawnEntrances.includes(key)) stop = key
     if (key === stop) break
     for (const [a, b] of links) {
       if (a !== key && b !== key) continue
@@ -303,6 +337,9 @@ export function route(start: string | Point, stop: string) {
   }
   const path: Point[] = []
   for (let k = stop; k; k = from[k]) path.unshift(coords[k])
+  // A GPS fix can project exactly onto the first junction. Keep the named
+  // point once so the first leg has a valid length and heading.
+  if (origin === 'snap' && path.length > 1 && distance(path[0], path[1]) < 1e-8) path.shift()
   const gap = typeof start === 'string' ? 0 : distance(start, coords.snap) * meterPerPixel
   return { path, meters: Math.round(cost[stop] * meterPerPixel), gap }
 }

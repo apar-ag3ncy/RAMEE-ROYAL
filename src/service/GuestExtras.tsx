@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { revealResults } from './scroll'
-import { CaretRight, MagnifyingGlass, VenuePin, Phone } from '../icons'
+import { useEffect, useState } from 'react'
+import { VenuePin } from '../icons'
 import {
   requestTime,
   roomLabel,
@@ -35,7 +34,7 @@ export function PrivateDetails({ data, send, busy }: Props) {
       ) : (
         <>
           <p>
-            For the directory, transfers and past activity, ask reception for the hospitality team.
+            For transfers and past activity, ask reception for the hospitality team.
             Tap below when you’re with them. They have 10 minutes to approve this device.
           </p>
           <button
@@ -48,29 +47,6 @@ export function PrivateDetails({ data, send, busy }: Props) {
         </>
       )}
     </section>
-  )
-}
-
-function Search({
-  value,
-  setValue,
-  label,
-}: {
-  value: string
-  setValue: (v: string) => void
-  label: string
-}) {
-  return (
-    <div className="rs-search">
-      <MagnifyingGlass size={19} aria-hidden />
-      <input
-        aria-label={label}
-        type="search"
-        placeholder="Name or family"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
-    </div>
   )
 }
 
@@ -135,109 +111,5 @@ export function OrderCard({ order, send, busy }: { order: Order; send: Send; bus
           </button>
         ))}
     </article>
-  )
-}
-
-export function Directory({ back, ...props }: Props & { back: () => void }) {
-  return (
-    <>
-      <header className="guide-head">
-        <button onClick={back} aria-label="Back to My Stay">
-          <CaretRight size={16} aria-hidden />
-          My Stay
-        </button>
-        <h1>Guest directory</h1>
-      </header>
-      {props.data.roomOnly ? <PrivateDetails {...props} /> : <GuestList {...props} />}
-    </>
-  )
-}
-
-function GuestList({ data, send, busy }: Props) {
-  const [term, setTerm] = useState('')
-  const [side, setSide] = useState('all')
-  const filters = useRef<HTMLDivElement>(null)
-  const { guest } = data
-  const people = data.directory.filter(
-    (g) =>
-      (side === 'all' || g.side === side || g.side === 'both') &&
-      [g.name, g.family, g.intro, g.room]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(term.toLowerCase().trim()),
-  )
-  const prefs = {
-    listed: guest.listed,
-    shareRoom: !!guest.stay?.shareRoom,
-  }
-  const toggle = (key: keyof typeof prefs, label: string) => (
-    <label>
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        disabled={busy}
-        checked={prefs[key]}
-        onChange={(e) => send({ action: 'listing', ...prefs, [key]: e.target.checked })}
-      />
-    </label>
-  )
-  return (
-    <div className="people">
-      <section className="guide-card sharing">
-        <h2>{guest.name}</h2>
-        {toggle('listed', 'Show me in the directory')}
-        {guest.listed && (
-          <>
-            {guest.room && toggle('shareRoom', 'Show my room')}
-            <p>Other verified guests can see your name, family and introduction.</p>
-          </>
-        )}
-      </section>
-      <div className="people-filters" ref={filters}>
-        <Search
-          label="Search by name or family"
-          value={term}
-          setValue={(next) => {
-            revealResults(filters.current!)
-            setTerm(next)
-          }}
-        />
-        <div className="side-filter">
-          {[
-            ['all', 'All'],
-            ['bride', 'Bride’s side'],
-            ['groom', 'Groom’s side'],
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              aria-pressed={side === key}
-              onClick={() => {
-                revealResults(filters.current!)
-                setSide(key)
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <ul className="guide-card guest-rows">
-        {people.map((p, i) => (
-          <li key={i}>
-            <div>
-              <b>{p.name}</b>
-              {p.family && <small>{p.family}</small>}
-              {p.intro && <p>{p.intro}</p>}
-              {p.room && <small>{roomLabel(p.room)}</small>}
-            </div>
-          </li>
-        ))}
-        {!people.length && (
-          <li>{term || side !== 'all' ? 'No matching guests.' : 'No guests have opted in yet.'}</li>
-        )}
-      </ul>
-    </div>
   )
 }

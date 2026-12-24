@@ -42,5 +42,6 @@ test('old links and the QR sign-in route work independently', () => {
   assert.equal(pageFromHash('#service'), 'mart')
   assert.equal(pageFromHash('#meals'), 'meals')
   assert.equal(pageFromHash('#explore'), 'map')
+  assert.equal(pageFromHash('#directory'), 'stay')
   assert.equal(pageFromHash('#bad'), 'home')
 })

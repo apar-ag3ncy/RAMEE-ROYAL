@@ -23,8 +23,9 @@ import {
   VenuePin,
 } from './icons'
 import type { Place } from './places'
-import { Outfits, eventArt, palettes, type Look } from './Outfits'
+import { Outfits, eventArt, FabricFan, type Look } from './Outfits'
 import { EventDetails } from './EventDetails'
+import { EventPosters, posterTone, venueLabel } from './WeddingPosters'
 import type { Announcement } from './service/weddingModel'
 import { time } from './service/ShopControls'
 import { highlights } from './guide'
@@ -42,6 +43,7 @@ export interface Bookmark {
   itemId?: string
   day?: number
   detail?: string
+  fromPoster?: boolean
   outfit?: Look
 }
 
@@ -171,13 +173,10 @@ function Entry({
   openLook: (look: Look) => void
 }) {
   const { cover, word, invitation } = eventArt(item.id)
-  const colors = invitation && palettes[invitation]
   const outfit = item.dressCode?.split(' · ')[0]
   const Time = timeIcon(item.timeLabel)
   const id = useId()
-  const venue = item.venue.includes('To be confirmed')
-    ? 'Venue to be confirmed'
-    : item.venue.replace(/^(.+) — Starting Point$/, 'Starts at $1')
+  const venue = venueLabel(item.venue)
   return (
     <article
       className="event"
@@ -239,16 +238,13 @@ function Entry({
             aria-haspopup="dialog"
             onClick={() => openLook(invitation)}
           >
-            {colors && !item.invitationChanged && (
-              <span className="event-swatches" aria-hidden="true">
-                {Object.values(colors).map((color) => (
-                  <i key={color} style={{ background: color }} />
-                ))}
-              </span>
-            )}
-            {outfit && <span id={id + '-outfit'} className="event-look">{outfit}</span>}
-            <span className="event-hanger">
-              <Hanger size={18} aria-hidden /> Dress code
+            {item.invitationChanged ? <Hanger size={23} aria-hidden /> : <FabricFan look={invitation} />}
+            <span className="event-style">
+              <span className="event-hanger">Dress code</span>
+              {outfit && <span id={id + '-outfit'} className="event-look">{outfit}</span>}
+            </span>
+            <span className="event-open" aria-hidden>
+              <CaretRight size={17} />
             </span>
           </button>
         )}
@@ -260,24 +256,27 @@ function Entry({
 function DateBar({
   openLook,
   selected,
+  current,
+  setDay,
   changes,
   showUpdates,
   offset,
 }: {
   openLook: (look: Look) => void
   selected: RefObject<number>
+  current: number
+  setDay: (day: number) => void
   changes: Announcement[]
   showUpdates?: boolean
   offset: number
 }) {
   const dates = useRef<HTMLDivElement>(null)
-  const [current, setCurrent] = useState(selected.current)
   const jumping = useRef<number | null>(null)
   const targets = useRef<number[]>([])
   function select(index: number) {
     if (selected.current === index) return
     selected.current = index
-    setCurrent(index)
+    setDay(index)
   }
   useLayoutEffect(() => {
     const bar = dates.current!
@@ -329,6 +328,7 @@ function DateBar({
 
     // Only remeasure when the list, font metrics or viewport actually change.
     const initial = selected.current
+    setDay(initial)
     measure()
     if (offset) {
       scroller.scrollTo({ top: offset, behavior: 'instant' })
@@ -433,6 +433,12 @@ export function Planner({
     days.findIndex((d) => d.date === today),
   )
   const selected = useRef(from.day ?? todayIndex)
+  const [day, setDay] = useState(selected.current)
+  const [posters, setPosters] = useState<Record<string, string>>(() => {
+    const restored = data.events.find(item => item.id === from.itemId && eventArt(item.id).invitation)
+    const featured = restored ?? live
+    return featured && eventArt(featured.id).invitation ? { [featured.date]: featured.id } : {}
+  })
   const [page, setPage] = useState(from)
   const current = data.events.find((e) => e.id === page.detail)
   const content = useRef<HTMLDivElement>(null)
@@ -489,7 +495,7 @@ export function Planner({
   }
   // Same-document entries let the browser Back gesture close one overlay
   // at a time. The underlying scroll pane stays mounted and in position.
-  function open(overlay: { detail: string } | { outfit: Look }) {
+  function open(overlay: { detail: string; fromPoster?: boolean } | { outfit: Look }) {
     const at = position()
     const next = { ...at, ...overlay }
     history.replaceState({ ...history.state, itinerary: at }, '')
@@ -501,6 +507,8 @@ export function Planner({
   const list = data.events.filter((item) =>
     reminders ? data.reminders.includes(item.id) : item.kind === section,
   )
+  const presenting = section === 'event' && !reminders
+  const featured = presenting ? posters[days[day].date] ?? days[day].look : undefined
   const bell = (
     <button
       className="round reminder-filter"
@@ -521,7 +529,7 @@ export function Planner({
         title="Wedding itinerary"
         close={close}
         toast={current ? '' : toast}
-        wedding={{ reminders: bell, sections: tabs }}
+        wedding={{ reminders: bell, sections: tabs, tone: presenting ? posterTone(featured) : undefined }}
       >
         <div className="programme" ref={content} key={reminders ? 'saved' : section + todayIndex}>
           {reminders ? (
@@ -539,8 +547,10 @@ export function Planner({
           ) : (
             list.length > 0 && (
               <DateBar
-                openLook={openLook}
+                openLook={(look) => openLook((featured && eventArt(featured).look) || look)}
                 selected={selected}
+                current={day}
+                setDay={setDay}
                 offset={page.offset}
                 changes={changes}
                 showUpdates={page.showUpdates}
@@ -568,35 +578,49 @@ export function Planner({
           {days.map(({ date, name }) => {
             const entries = list.filter((item) => item.date === date)
             if (!entries.length) return null
+            const cards = presenting ? entries.filter(item => eventArt(item.id).invitation) : []
             return (
               <section
                 key={date}
                 className="celebration-day"
+                data-featured={cards.length > 0 || undefined}
                 aria-label={date.slice(-2) + ' February'}
               >
-                <div className="day-heading">
-                  <time dateTime={date}>{date.slice(-2)} Feb</time>
-                  <h3>{reminders ? 'My reminders' : section === 'meal' ? 'Meals' : name}</h3>
-                </div>
-                {programmeColumns(entries).map((column) => (
-                  <div className="programme-group" key={column[0].id}>
-                    {column.map((item) => (
-                      <Entry
-                        key={item.id}
-                        item={item}
-                        live={live?.id === item.id}
-                        saved={data.reminders.includes(item.id)}
-                        remind={
-                          item.start && item.start > data.now
-                            ? () => data.toggleReminder(item)
-                            : undefined
-                        }
-                        details={() => open({ detail: item.id })}
-                        openLook={openLook}
-                      />
-                    ))}
+                {cards.length > 0 && (
+                  <EventPosters
+                    items={cards}
+                    initial={posters[date]}
+                    live={live?.id}
+                    choose={(id) => setPosters(previous => ({ ...previous, [date]: id }))}
+                    details={(detail) => open({ detail, fromPoster: true })}
+                    outfit={openLook}
+                  />
+                )}
+                <div className="daily-agenda">
+                  <div className="day-heading">
+                    <time dateTime={date}>{date.slice(-2)} Feb</time>
+                    <h3>{reminders ? 'My reminders' : section === 'meal' ? 'Meals' : name}</h3>
                   </div>
-                ))}
+                  {programmeColumns(entries).map((column) => (
+                    <div className="programme-group" key={column[0].id}>
+                      {column.map((item) => (
+                        <Entry
+                          key={item.id}
+                          item={item}
+                          live={live?.id === item.id}
+                          saved={data.reminders.includes(item.id)}
+                          remind={
+                            item.start && item.start > data.now
+                              ? () => data.toggleReminder(item)
+                              : undefined
+                          }
+                          details={() => open({ detail: item.id })}
+                          openLook={openLook}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </section>
             )
           })}
@@ -622,6 +646,7 @@ export function Planner({
       {current && (
         <EventDetails
           item={current}
+          fromPoster={page.fromPoster}
           data={data}
           toast={toast}
           back={back}

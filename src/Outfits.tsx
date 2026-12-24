@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { CaretRight, Hanger, line } from './icons'
 import { eventTime, type ResortEvent } from './events'
 import './outfits.css'
@@ -17,7 +17,7 @@ export type Look = Invitation | 'linen'
 
 // Keep the supplementary suggestions for meals and breaks. The invitation
 // itself and the corresponding schedule entry provide each event's dress code.
-export const palettes: Partial<Record<Look, Record<string, string>>> = {
+export const palettes: Record<Look, Record<string, string>> = {
   haldi: { Marigold: '#ffb522', Coral: '#ed6444', Fuchsia: '#ca2761' },
   sangeet: { Sapphire: '#183664', Silver: '#bdc8dc', Midnight: '#161c35' },
   'mahima-baraat': { Saffron: '#ff962e', Fuchsia: '#e42c71', Marigold: '#ffcf47' },
@@ -26,6 +26,16 @@ export const palettes: Partial<Record<Look, Record<string, string>>> = {
   'after-party': { Denim: '#486fc3', White: '#fff', Silver: '#becde6' },
   'after-after-party': { Lavender: '#c3a6ec', Blush: '#ffd2dc', Blue: '#4582be' },
   linen: { Sky: '#96b4d6', Ivory: '#f6eddb', Sage: '#9aa992' },
+}
+
+export function FabricFan({ look }: { look: Look }) {
+  return (
+    <span className="event-swatches" aria-hidden="true">
+      {Object.values(palettes[look]).map((color) => (
+        <i key={color} className="fabric" style={{ backgroundColor: color }} />
+      ))}
+    </span>
+  )
 }
 
 type EventCard = { word?: string; look?: Look; cover?: string }
@@ -71,6 +81,7 @@ interface WardrobePage {
   tip?: string
   thumb?: string
   updated?: boolean
+  wardrobeUrl?: string
 }
 
 const linen: WardrobePage = {
@@ -78,6 +89,57 @@ const linen: WardrobePage = {
   title: 'Resort mornings',
   when: '16 & 17 Feb · Breakfast & departures',
   tip: 'A cotton dress or a linen shirt with relaxed trousers travels well.',
+}
+
+function StyleGuide({
+  look,
+  enlarge,
+  onError,
+}: {
+  look: WardrobePage
+  enlarge: () => void
+  onError: () => void
+}) {
+  const [theme, ...details] = look.tip?.split(' · ') ?? []
+  const palette = Object.entries(palettes[look.id])
+  return (
+    <article
+      className="look-board"
+      style={{ '--look-tone': look.updated ? '#91aed4' : palette[0][1] } as CSSProperties}
+    >
+      <h3>{look.title}</h3>
+      <p className={look.updated ? 'look-update' : 'look-when'}>
+        {look.updated && <strong>Updated · </strong>}{look.when}
+      </p>
+      <button className="look-illustration" aria-label={'Enlarge ' + look.title} onClick={enlarge}>
+        <img
+          src={'/wardrobe/' + look.id + '.webp'}
+          draggable={false}
+          alt=""
+          onError={onError}
+        />
+      </button>
+      <div className="look-advice">
+        {theme && <strong>{theme}</strong>}
+        {details.length > 0 && <p>{details.join(' · ')}</p>}
+        {look.wardrobeUrl?.startsWith('https://') && (
+          <a href={look.wardrobeUrl} rel="noopener noreferrer" target="_blank">
+            Open wardrobe guide <CaretRight size={14} aria-hidden />
+          </a>
+        )}
+      </div>
+      {!look.updated && (
+        <ul className="look-palette" aria-label="Suggested colours">
+          {palette.map(([name, color]) => (
+            <li key={name}>
+              <i className="fabric" style={{ backgroundColor: color }} />
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  )
 }
 
 export function Outfits({
@@ -93,6 +155,7 @@ export function Outfits({
   const stage = useRef<HTMLDivElement>(null)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const [selected, setSelected] = useState<Look>(initial)
+  const [invitation, setInvitation] = useState(false)
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null)
   const [failed, setFailed] = useState<string>()
   const pages = invitations.flatMap<WardrobePage>((id) => {
@@ -106,6 +169,7 @@ export function Outfits({
             tip: event.dressCode,
             thumb: '/wardrobe/' + id + '-thumb.webp',
             updated: event.invitationChanged,
+            wardrobeUrl: event.wardrobeUrl,
           },
         ]
       : []
@@ -120,6 +184,13 @@ export function Outfits({
   const poster = look.id !== 'linen' && look.id !== failed
   const label = [look.title, look.when, look.tip].join('. ')
   const Zoom = zoom ? ZoomOut : ZoomIn
+  const showInvitation = invitation || !!zoom
+  const toggleZoom = () => setZoom(zoom ? null : { x: 0.5, y: 0.5 })
+
+  function imageFailed() {
+    setFailed(look.id)
+    setZoom(null)
+  }
 
   function choose(i: number) {
     setZoom(null)
@@ -129,7 +200,7 @@ export function Outfits({
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
-    el.querySelector('h2')?.focus({ preventScroll: true })
+    el.focus({ preventScroll: true })
     return () => el.close()
   }, [])
   useLayoutEffect(() => {
@@ -144,7 +215,7 @@ export function Outfits({
     // Put the tapped part of the illustration or printed dress code in view.
     pane.scrollLeft = zoom ? pane.scrollWidth * zoom.x - pane.clientWidth / 2 : 0
     pane.scrollTop = zoom ? pane.scrollHeight * zoom.y - pane.clientHeight / 2 : 0
-  }, [index, zoom])
+  }, [index, zoom, invitation, failed])
 
   return (
     <dialog
@@ -171,12 +242,27 @@ export function Outfits({
           <button className="round" aria-label="Back to itinerary" onClick={back}>
             <CaretRight />
           </button>
-          <h2 tabIndex={-1}>Outfit ideas</h2>
+          {poster ? (
+            <div className="look-modes" role="group" aria-label="Preview">
+              <button aria-pressed={!showInvitation} onClick={() => {
+                setInvitation(false)
+                setZoom(null)
+              }}>
+                Style guide
+              </button>
+              <button aria-pressed={showInvitation} onClick={() => {
+                setInvitation(true)
+                setZoom(null)
+              }}>
+                Invitation
+              </button>
+            </div>
+          ) : <h2>Outfit ideas</h2>}
           {poster && (
             <button
               className="round"
               aria-label={zoom ? 'Fit invitation' : 'Zoom in'}
-              onClick={() => setZoom(zoom ? null : { x: 0.5, y: 0.5 })}
+              onClick={toggleZoom}
             >
               <Zoom size={21} />
             </button>
@@ -205,7 +291,9 @@ export function Outfits({
               }
             }}
           >
-            {poster ? (
+            {poster && !showInvitation ? (
+              <StyleGuide key={look.id} look={look} enlarge={toggleZoom} onError={imageFailed} />
+            ) : poster ? (
               <button
                 className="look-page"
                 aria-pressed={!!zoom}
@@ -233,10 +321,7 @@ export function Outfits({
                   height="1920"
                   draggable={false}
                   alt={label}
-                  onError={() => {
-                    setFailed(look.id)
-                    setZoom(null)
-                  }}
+                  onError={imageFailed}
                 />
               </button>
             ) : (
@@ -251,7 +336,7 @@ export function Outfits({
               </div>
             )}
           </div>
-          {poster && look.updated && (
+          {poster && showInvitation && look.updated && (
             <p className="look-update">
               <strong>Updated details</strong> · {look.when} · {look.tip}
             </p>

@@ -1,19 +1,23 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Bag,
   BellSimple,
   Car,
   CaretRight,
-  RoomKey,
+  Clock,
   Phone,
+  RoomKey,
   ServiceBell,
   UsersThree,
   VenuePin,
   X,
+  line,
+  type Icon,
 } from './icons'
 import { buggyPlaces, desk } from './places'
 import { OrderCard, PrivateDetails } from './service/GuestExtras'
 import { time } from './service/ShopControls'
-import { roomLabel, type GuestSnapshot, type Send } from './service/model'
+import { roomLabel, stageLabel, type GuestSnapshot, type Send } from './service/model'
 import { requestTypes, type RequestKind, type Transfer } from './service/weddingModel'
 
 const types: Record<RequestKind, string> = {
@@ -28,7 +32,27 @@ const types: Record<RequestKind, string> = {
   special: 'Special request',
   room: 'Room correction',
 }
+const Medical = line('M9 3h6v6h6v6h-6v6H9v-6H3V9h6z')
+const Sliders = line(
+  'M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+)
+const Suitcase = line(
+  'M4 7h16q1 0 1 1v11q0 1-1 1H4q-1 0-1-1V8q0-1 1-1ZM9 7V4q0-1 1-1h4q1 0 1 1v3M8 7v13m8-13v13',
+)
 const contacts = ['reception', 'hospitality', 'transport', 'medical'] as const
+const otherServices = ['towels', 'luggage', 'checkout', 'lost', 'special', 'room'] as const
+const Housekeeping = line(
+  'M4 17h16M3 20v-7q0-2 2-2h14q2 0 2 2v7M5 11V6q0-1 1-1h12q1 0 1 1v5M8 11V9h8v2M3 15h18',
+)
+const serviceIcons = {
+  towels: line('M2 6h20M5 6v14h12V6a2 2 0 0 1 4 0v9h-4M5 16h12M5 13h12'),
+  luggage: Suitcase,
+  checkout: line('M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5'),
+  lost: line('M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M8 8a2 2 0 1 1 3 1.8L10 11m0 2v.15'),
+  special: line('M21 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 10.5h.1m3.9 0h.1m3.9 0h.1'),
+  room: RoomKey,
+}
+const contactIcons = { reception: ServiceBell, hospitality: UsersThree, transport: Car, medical: Medical }
 type Props = {
   setup: ReactNode
   connecting: boolean
@@ -36,10 +60,35 @@ type Props = {
   send: Send
   busy: boolean
   room: () => void
-  directory: () => void
   alerts: () => void
   initial?: RequestKind | 'help'
   buggyStop?: string
+}
+
+function StaySection({
+  icon: Symbol,
+  title,
+  status,
+  children,
+}: {
+  icon: Icon
+  title: string
+  status?: string
+  children: ReactNode
+}) {
+  return (
+    <details onToggle={({ currentTarget }) => {
+      if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' })
+    }}>
+      <summary className="stay-row">
+        <Symbol size={21} aria-hidden />
+        {title}
+        {status && <span role="status">{status}</span>}
+        <CaretRight aria-hidden />
+      </summary>
+      {children}
+    </details>
+  )
 }
 
 function TransferInfo({ trip }: { trip?: Transfer }) {
@@ -159,7 +208,7 @@ function HelpForm({
         </>
       )}
       {kind === 'medical' && (
-        <a className="guide-action" href={urgent}>
+        <a className="guide-action" href={urgent} aria-label="Call now for urgent medical help">
           <Phone size={18} aria-hidden />
           Call now for urgent help
         </a>
@@ -197,7 +246,6 @@ export function Stay({
   send,
   busy,
   room,
-  directory,
   alerts,
   initial,
   buggyStop,
@@ -227,33 +275,61 @@ export function Stay({
   }
   const reception = settings?.contacts?.reception ? 'tel:' + settings.contacts.reception : desk
   const phoneList = (
-    <section className="guide-card stay-contacts">
-      <h2>Call the team</h2>
-      <div>
-        {contacts.map((name) => {
-          const number = settings?.contacts?.[name]
-          return (
-            <a href={number ? 'tel:' + number : reception} key={name}>
-              <Phone size={17} />
-              <span>
-                {name}
-                {!number && name !== 'reception' && <small>Via reception</small>}
-              </span>
-            </a>
-          )
-        })}
-      </div>
-      {!kind && (
-        <div>
-          {(['special', 'lost', 'medical', 'buggy'] as const).map((k) => (
-            <button key={k} onClick={() => ask(k)}>
-              {types[k]}
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
+    <div className="stay-contacts">
+      {contacts.map((name) => {
+        const number = settings?.contacts?.[name]
+        const ContactIcon = contactIcons[name]
+        if (!number && name !== 'reception') return null
+        return (
+          <a href={number ? 'tel:' + number : reception} key={name} aria-label={'Call ' + name}>
+            <ContactIcon size={20} aria-hidden />
+            {name}
+          </a>
+        )
+      })}
+    </div>
   )
+  const activeRequests = requests.filter((r) => r.status === 'Received' || r.status === 'Confirmed')
+  const activeOrders = orders.filter((o) => o.status !== 'Cancelled' && o.status !== 'Delivered')
+  const activeCount = activeRequests.length + activeOrders.length
+  const activityStatus = activeCount > 1
+    ? activeCount + ' active'
+    : activeRequests[0]?.status ?? (activeOrders[0] && stageLabel[activeOrders[0].status])
+  const activity = (
+    <div className="stay-activity">
+      {requests.map((r) => (
+        <article key={r.id} className="guide-card request-card">
+          <small>
+            {time.format(r.createdAt)} · {r.team}
+          </small>
+          <h3>{types[r.kind]}</h3>
+          <b role="status" data-status={r.status}>
+            {r.status}
+          </b>
+          <p>{roomLabel(r.room)}</p>
+          {r.pickup && (
+            <p>
+              {r.pickup} → {r.destination}
+            </p>
+          )}
+          {r.note && <p>{r.note}</p>}
+          {r.reply && <p className="reply">{r.reply}</p>}
+          {r.transport && <TransferInfo trip={r.transport} />}
+        </article>
+      ))}
+      {orders.map((order) => (
+        <OrderCard key={order.id} order={order} send={send} busy={busy} />
+      ))}
+      {!requests.length && !orders.length && (
+        <p className="empty-stay">
+          {data.roomOnly
+            ? 'No requests or orders in this session.'
+            : 'No requests or orders yet.'}
+        </p>
+      )}
+    </div>
+  )
+  const wifi = !data.roomOnly && stay.wifi
   return (
     <div className="guide-page stay-page" ref={page}>
       <header className="guide-head">
@@ -268,7 +344,7 @@ export function Stay({
           </button>
         )}
       </header>
-      {kind ? (
+      {kind && (
         <>
           <HelpForm
             stopName={buggyStop}
@@ -283,128 +359,119 @@ export function Stay({
               setSubmitted(true)
             }}
           />
-          {phoneList}
+          {kind !== 'medical' && phoneList}
         </>
-      ) : (
+      )}
+      {submitted && (
         <>
-          {!submitted && (
-            <>
-              <section className="guide-card stay-room">
-                <span className="overline">
-                  <RoomKey size={18} />
-                  {guest.name || 'Your room'}
-                </span>
-                <button disabled={!guest.room} className="room-link" onClick={room}>
-                  <VenuePin size={22} />
-                  {roomLabel(guest.room)}
-                  <CaretRight size={16} />
-                </button>
-                <p>
-                  {guest.room
-                    ? [stay.wing, 'Tap your room to see it on the map'].filter(Boolean).join(' · ')
-                    : 'Your room number will appear here once assigned.'}
-                </p>
-                <dl>
-                  <dt>Checkout</dt>
-                  <dd>{stay.checkout || 'To be confirmed'}</dd>
-                  {!data.roomOnly && (
-                    <>
-                      <dt>Wi-Fi</dt>
-                      <dd>{stay.wifi || 'Ask reception'}</dd>
-                    </>
-                  )}
-                </dl>
-                <button
-                  className="stay-alerts"
-                  aria-haspopup="dialog"
-                  onClick={alerts}
-                  disabled={connecting}
-                >
-                  <BellSimple size={19} aria-hidden />
-                  {connecting ? 'Connecting…' : 'Wedding alerts'}
-                  <CaretRight size={15} aria-hidden />
-                </button>
-                <button className="stay-alerts" onClick={directory}>
-                  <UsersThree size={19} aria-hidden />
-                  Guest directory
-                  <CaretRight size={15} aria-hidden />
-                </button>
-                <button className="quiet" onClick={() => ask('room')}>
-                  Wrong room? Contact hospitality <CaretRight size={14} />
-                </button>
-              </section>
-              {setup}
-              <section className="guide-card room-actions">
-                <h2>
-                  <ServiceBell size={20} />
-                  Room requests
-                </h2>
-                <div>
-                  {(['housekeeping', 'towels', 'luggage', 'checkout'] as const).map((k) => (
-                    <button key={k} onClick={() => ask(k)}>
-                      {types[k]}
+          <h2>My requests &amp; orders</h2>
+          {activity}
+          <button className="guide-action" onClick={() => setSubmitted(false)}>
+            Back to my stay
+          </button>
+        </>
+      )}
+      {/* Keep disclosures open when returning from a request form. */}
+      <div hidden={!!kind || submitted}>
+        <section className="stay-room" aria-live="polite" aria-atomic="true">
+          <h2 className="stay-welcome">Welcome to the <em>MaJaNi wedding</em></h2>
+          {guest.name && <p className="stay-name">{guest.name}</p>}
+          {guest.room ? (
+            <button className="room-link" onClick={room}>
+              <RoomKey size={20} aria-hidden />
+              <strong>{roomLabel(guest.room)}</strong>
+              {stay.wing && <span>{stay.wing}</span>}
+              <span className="stay-map"><VenuePin size={16} aria-hidden />View on map</span>
+            </button>
+          ) : (
+            <p className="stay-pending"><Clock size={18} aria-hidden /><strong>Room pending</strong><span>Your room will appear here once assigned.</span></p>
+          )}
+          {guest.room && !!data.sharedWith?.length && (
+            <div className="room-shares">
+              <h3 id="roommates"><UsersThree size={18} aria-hidden />Shared with</h3>
+              <ul aria-labelledby="roommates">
+                {data.sharedWith.map((name, index) => <li key={index}>{name}</li>)}
+              </ul>
+            </div>
+          )}
+          {(stay.checkout || wifi) && (
+            <dl>
+              {stay.checkout && <div><dt>Checkout</dt><dd>{stay.checkout}</dd></div>}
+              {wifi && <div><dt>Wi-Fi</dt><dd>{wifi}</dd></div>}
+            </dl>
+          )}
+        </section>
+
+        <div className="stay-shortcuts">
+          <button onClick={() => ask('housekeeping')}>
+            <Housekeeping size={24} aria-hidden />
+            Housekeeping
+          </button>
+          <button onClick={() => ask('buggy')} aria-label="Request a buggy">
+            <Car size={24} aria-hidden />
+            Buggy
+          </button>
+          <a href={reception} aria-label="Call reception">
+            <Phone size={24} aria-hidden />
+            Reception
+          </a>
+        </div>
+
+        <div className="stay-menus">
+          <div className="stay-list">
+            <StaySection icon={ServiceBell} title="Room requests">
+              <div className="stay-services">
+                {otherServices.map((type) => {
+                  const Icon = serviceIcons[type]
+                  return (
+                    <button key={type} onClick={() => ask(type)}>
+                      <Icon size={21} aria-hidden />
+                      {type === 'room' && !guest.room ? 'Room help' : types[type]}
                     </button>
-                  ))}
-                </div>
-              </section>
+                  )
+                })}
+              </div>
+            </StaySection>
+            <StaySection icon={Phone} title="Call the team">
+              {phoneList}
+            </StaySection>
+            <StaySection icon={Bag} title="Requests &amp; orders" status={activityStatus}>
+              {!submitted && activity}
+            </StaySection>
+            <StaySection icon={Suitcase} title="My transfers">
               {data.roomOnly ? (
                 <PrivateDetails data={data} send={send} busy={busy} />
               ) : (
-                <section className="guide-card">
-                  <h2>
-                    <Car size={21} />
-                    My transfers
-                  </h2>
+                <>
                   <h3>Arrival</h3>
                   <TransferInfo trip={stay.arrival} />
                   <h3>Departure</h3>
                   <TransferInfo trip={stay.departure} />
-                  <button className="quiet" onClick={() => ask('transfer')}>
-                    Contact transport <CaretRight size={16} />
-                  </button>
-                </section>
+                </>
               )}
-              {phoneList}
-            </>
-          )}
-          <h2 className="stay-activity">My requests &amp; orders</h2>
-          {requests.map((r) => (
-            <article key={r.id} className="guide-card request-card">
-              <small>
-                {time.format(r.createdAt)} · {r.team}
-              </small>
-              <h3>{types[r.kind]}</h3>
-              <b role="status" data-status={r.status}>
-                {r.status}
-              </b>
-              <p>{roomLabel(r.room)}</p>
-              {r.pickup && (
-                <p>
-                  {r.pickup} → {r.destination}
-                </p>
-              )}
-              {r.note && <p>{r.note}</p>}
-              {r.reply && <p className="reply">{r.reply}</p>}
-              {r.transport && <TransferInfo trip={r.transport} />}
-            </article>
-          ))}
-          {orders.map((order) => (
-            <OrderCard key={order.id} order={order} send={send} busy={busy} />
-          ))}
-          {!requests.length && !orders.length && (
-            <p className="empty-stay">
-              {data.roomOnly
-                ? 'No requests or orders in this session. Request access to see earlier activity.'
-                : 'No requests or orders yet.'}
-            </p>
-          )}
-          {submitted && (
-            <button className="guide-action" onClick={() => setSubmitted(false)}>
-              Back to my stay
+              <button className="quiet" onClick={() => ask('transfer')}>
+                Contact transport <CaretRight size={16} aria-hidden />
+              </button>
+            </StaySection>
+          </div>
+
+          <div className="stay-list">
+            <button className="stay-row" aria-haspopup="dialog" onClick={alerts} disabled={connecting}>
+              <BellSimple size={21} aria-hidden />
+              {connecting ? 'Connecting…' : 'Wedding alerts'}
+              <CaretRight aria-hidden />
             </button>
-          )}
-        </>
-      )}
+            {setup && (
+              <StaySection icon={Sliders} title="App permissions">
+                {setup}
+              </StaySection>
+            )}
+          </div>
+        </div>
+        <button className="stay-medical" onClick={() => ask('medical')}>
+          <Medical size={17} aria-hidden /> Medical help
+        </button>
+      </div>
     </div>
   )
 }

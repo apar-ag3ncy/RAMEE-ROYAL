@@ -1,4 +1,4 @@
-export const teams = ['planner', 'hospitality', 'hotel', 'mart', 'transport', 'medical'] as const
+export const teams = ['planner', 'hospitality', 'hotel', 'mart', 'transport', 'medical', 'delivery', 'eventOwner'] as const
 export type Team = (typeof teams)[number]
 export type Side = 'bride' | 'groom' | 'both'
 export type Transfer = {
@@ -21,14 +21,6 @@ export type Stay = {
   departure?: Transfer
   shareRoom?: boolean
   rsvp?: 'yes' | 'no' | 'maybe'
-}
-export type DirectoryEntry = {
-  name: string
-  room?: string
-  roomPlaceId?: string
-  family?: string
-  intro?: string
-  side?: Side
 }
 export const requestTypes = {
   buggy: 'transport',

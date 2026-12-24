@@ -427,3 +427,35 @@ dialog.rs:has(.rs-login) :is(.rs-head, .shop-head) {
     min-height: 44px;
   }
 }
+
+.delivery-return {
+  position: fixed;
+  z-index: 9;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  inset-inline: 0;
+  margin-inline: auto;
+  width: max-content;
+  padding: 13px 25px;
+  white-space: nowrap;
+  color: white;
+  background: #112f55;
+  box-shadow: 0 6px 25px #0d244744;
+  border-radius: 30px;
+}
+.delivery-check {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: #f3f7fe;
+  color: #133259;
+  padding: 24px;
+  overflow: auto;
+}
+.delivery-check div { max-width: 340px }
+.delivery-check p { line-height: 1.55; margin: 14px 0 20px }
+.delivery-check button { display: block; margin: 8px auto; padding: 14px 22px }
+
+.delivery-return, .delivery-check { pointer-events: auto }

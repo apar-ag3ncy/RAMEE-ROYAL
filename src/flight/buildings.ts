@@ -18,7 +18,10 @@ import { fieldstone, joinery, mineralWash, plungeWater, roofDeck } from './finis
 import { outline } from './contours'
 import { cottagePassages } from './cottagePassages'
 import { passages as passagePlans } from './passagePlan'
-import { columnInset, columnStations, doorStation, spaCanopy, spaOrigin, spaRoof, spaWater } from './pavilion'
+import {
+  columnInset, columnStations, doorStation, spaCanopy, spaCanopyHeight,
+  spaGarden, spaOrigin, spaRoof, spaRoofHeight, spaWater,
+} from './pavilion'
 import {
   gardenLevel, lawnDrop, lawnRadius, roundGarden, terrace, terraceFront,
   terraceHeight, upperWalk,
@@ -403,7 +406,7 @@ export function makeBuildings(night: boolean): T.Group {
         ? south
         : mat !== 'plaster' || oz < 0
           ? batches
-          : oz < 80
+          : oz < 65
             ? middle
             : south
     let b = region.get(mat)
@@ -1189,6 +1192,7 @@ export function makeBuildings(night: boolean): T.Group {
     shape.computeVertexNormals()
     return shape
   })
+  const storey = 3.64
   function wing(x1: number, z1: number, x2: number, z2: number, north: boolean) {
     const length = Math.hypot(x2 - x1, z2 - z1) * metre
     const heading = Math.atan2(z1 - z2, x2 - x1)
@@ -1197,7 +1201,6 @@ export function makeBuildings(night: boolean): T.Group {
       // Six rooms either side of each stair, on three guest floors. In B
       // these start one floor up, above the recreation rooms and Emerald Hall.
       const bays = 6
-      const storey = 3.64
       const guestBase = north ? 0 : storey
       const levels = north ? 3 : 4
       const rooftop = 12.1 + guestBase
@@ -1491,7 +1494,7 @@ export function makeBuildings(night: boolean): T.Group {
   wing(686, 1205, 653, 1421, false)
   // The two panel buildings across the drive run at different angles.
   // Between them are lower, staggered utility roofs and a break in the row.
-  function plantRoom(w: number, d: number, top: number, finish: string) {
+  function plantRoom(w: number, d: number, top: number, finish: string, levels = 1) {
     shadow(0, 0, w * 1.52, d * 1.4)
     box(0, (top - 0.28) / 2, 0, w, top - 0.12, d, cream)
     box(0, 0.22, 0, w + 0.1, 0.45, d + 0.11, '#b4a899')
@@ -1511,19 +1514,24 @@ export function makeBuildings(night: boolean): T.Group {
             glass(x, 1.97, 0.045, 1.63, 1.19)
             box(x, 1.31, 0.1, 1.85, 0.13, 0.3)
           }
-          if (top > 6) {
-            glass(x, 5.38, 0.045, 1.63, 1.77)
-            box(x, 4.44, 0.1, 1.85, 0.14, 0.3)
+          for (let level = 1; level < levels; level++) {
+            const centre = level * storey + 1.74
+            glass(x, centre, 0.045, 1.63, 1.77)
+            box(x, centre - 0.94, 0.1, 1.85, 0.14, 0.3)
           }
         }
       })
     }
   }
   site(781, 1208, -0.26, () => {
-    plantRoom(14.1, 24.3, 7.35, lime)
-    panels(0, 7.36, -2.93, 12.87, 18.34, 3)
-    panels(-3.88, 7.36, 8.72, 4.66, 4.93, 1)
-    for (const x of [2.03, 4.38]) roofUnit(x, 7.35, 10.14)
+    // Detached plant/panel block across the rear drive, floors 0–2.
+    // Use the hotel's floor spacing while keeping its numbered bays separate.
+    const levels = 3
+    const top = levels * storey
+    plantRoom(14.1, 24.3, top, lime, levels)
+    panels(0, top + 0.01, -2.93, 12.87, 18.34, 3)
+    panels(-3.88, top + 0.01, 8.72, 4.66, 4.93, 1)
+    for (const x of [2.03, 4.38]) roofUnit(x, top, 10.14)
   })
   site(758, 1381, -0.088, () => {
     frame(0, -23.9, 0, () => plantRoom(11.08, 10.52, 4.68, '#87918a'))
@@ -1544,12 +1552,19 @@ export function makeBuildings(night: boolean): T.Group {
   site(...origin, 0, () => {
     const walk = outline(terrace, origin)
     const wallEnd = (terraceFront.length - 1) * walk.steps
-    const railStart = walk.steps / 2
+    // The drive and terrace meet flush up to the round poolside lawn.
+    const wallStart = 4 * walk.steps
+    const railStart = 6 * walk.steps
     function poolSide(geometry: T.BufferGeometry) {
-      geometry.setIndex(new T.BufferAttribute(geometry.index!.array.slice(0, wallEnd * 6), 1))
+      geometry.setIndex(new T.BufferAttribute(geometry.index!.array.slice(wallStart * 6, wallEnd * 6), 1))
       return geometry
     }
     surface(poolSide(walk.strip(-0.12, base)), 0, '#ebdfca', 'stone')
+    // A continuous stone coping follows the retaining wall from the
+    // circular lawn to the spa. Stop at both flush road junctions.
+    surface(poolSide(walk.strip(base - 0.09, base + 0.074, 0.14)), 0, '#cec4b2', 'stone')
+    surface(poolSide(walk.strip(base + 0.074, base + 0.074, 0.14, -0.14)), 0, '#f6efdc')
+    surface(poolSide(walk.strip(base + 0.074, base, -0.14)), 0, '#d4c7b7')
     const lawn = {
       x: (roundGarden[0] - origin[0]) * metre,
       z: (roundGarden[1] - origin[1]) * metre,
@@ -1590,7 +1605,6 @@ export function makeBuildings(night: boolean): T.Group {
       const width = Math.hypot(a.x - b.x, a.z - b.z)
       const [x, z] = between(start, end, 0.5)
       frame(x, z, direction(start, end), () => {
-        box(0, base + 0.043, 0, width + 0.023, 0.136, 0.29, '#ece4d4', 'stone')
         for (const h of [0.19, 0.96])
           box(0, base + h, 0, width + 0.035, 0.048, 0.045, cobalt, 'metal')
         const bars = Math.ceil(width / 0.34)
@@ -1855,7 +1869,9 @@ export function makeBuildings(night: boolean): T.Group {
     })
     onWall(0.51 - 1.48 / c.span, () => windowBay(1.84, 1.17, base))
     onWall(0.51 + 0.91 / c.span, () => lamp(0, base + 2.51, 0.036, 1.24))
-    plunge(c, y, courtSide)
+    // Dry courts keep the continuous paving, without coping, water or
+    // the poolside accessories used in the other garden-side courtyards.
+    if (c.dryRoom === undefined) plunge(c, y, courtSide)
     const [dx, dz] = facade(0.51)
     const face = direction(facade(0.43), facade(0.58))
     frame(dx, dz, face, () => {
@@ -1915,11 +1931,14 @@ export function makeBuildings(night: boolean): T.Group {
         box(0, base + h + cap / 2, z + 0.009, w + 0.04, cap, going + 0.018, lime, 'paving')
       }
       shadow(0, 0.71, 2.03, 1.02, base + 0.012)
-      const x = 1.7
-      shadow(x, 0.82, 1.68, 1.5, base + 0.017)
-      cyl(x, base + 0.315, 0.85, 0.465, 0.63, lime, 14)
-      cyl(x, base + 0.626, 0.85, 0.423, 0.025, bronze, 14)
-      foliage(x, base + 0.626, 0.85, 0.536)
+      // Keep the narrow spa-side drive clear along the dry courts.
+      if (gardenSide || c.dryRoom === undefined) {
+        const x = 1.7
+        shadow(x, 0.82, 1.68, 1.5, base + 0.017)
+        cyl(x, base + 0.315, 0.85, 0.465, 0.63, lime, 14)
+        cyl(x, base + 0.626, 0.85, 0.423, 0.025, bronze, 14)
+        foliage(x, base + 0.626, 0.85, 0.536)
+      }
       shadow(0, 0, width, 2.22, base + 0.018)
     })
   }
@@ -1950,7 +1969,7 @@ export function makeBuildings(night: boolean): T.Group {
         return bay ? 0.084 - 1.614 * Math.min(1, (t - bay[0]) * 6, (bay[1] - t) * 6) : 0.084
       }
       const opening = well
-        ? { x: (389 - origin[0]) * metre, z: (1103 - origin[1]) * metre, r: 1.72 }
+        ? { x: (397 - origin[0]) * metre, z: (1109 - origin[1]) * metre, r: 1.91 }
         : undefined
       const lower = curve.strip(0, soffit, -0.39)
       const shade = Array.from({ length: lower.attributes.position.count }, (_, i) =>
@@ -2097,29 +2116,48 @@ export function makeBuildings(night: boolean): T.Group {
     }),
   )
 
-  // The spa sits below the cottage rail. Its glazed entry and canopy
-  // follow separate curves around the recessed pool beside the forecourt.
+  // The entrance is at pool level, but the white scalloped roof projects
+  // above the cottage walk. The canopy sweeps around the water on its own arc.
   site(...spaOrigin, 0, () => {
+    // The printed plan shows water within the tapered return. Keep its
+    // outline distinct from the surrounding darker green in the aerial.
+    const garden = outline(spaGarden, spaOrigin)
+    surface(garden.slab(), 0.034, '#597245', 'turf')
+    surface(garden.strip(-0.04, 0.071, 0.18), 0, '#b0a68b', 'stone')
+    surface(garden.strip(0.071, 0.071, 0.18, 0), 0, '#ede2c8')
     const spaBasin = outline(spaWater, spaOrigin)
-    surface(spaBasin.slab(), 0.18, '#ffffff', 'water')
-    surface(spaBasin.strip(-0.05, 0.26, 0.21), 0, cream)
-    surface(spaBasin.strip(0.26, 0.26, 0.21, 0), 0, lime)
-    surface(spaBasin.strip(0.26, 0.16), 0, cobalt)
+    // The basin fan winds in the opposite direction to the wall strips.
+    const rim = spaBasin.perimeter().reverse()
+    surface(basin(rim, [-3.9, 8.6], 0), 0.09, '#acd770', 'water')
+    surface(spaBasin.strip(-0.05, 0.16, 0.21), 0, roof, 'stone')
+    surface(spaBasin.strip(0.16, 0.16, 0.21, 0), 0, cream, 'paving')
+    surface(spaBasin.strip(0.16, 0.06), 0, cobalt)
 
     const pavilion = outline(spaRoof, spaOrigin)
     const canopy = outline(spaCanopy, spaOrigin)
-    shadow(0, 0, 24, 35)
-    surface(pavilion.strip(-0.1, 5.16), 0, cream)
+    const top = spaRoofHeight
+    const eave = spaCanopyHeight
+    const soffitHeight = eave - 0.32
+    surface(canopy.slab(), 0.016, '#e2d8ca', 'paving')
+    shadow(0, 0, 24, 35, 0.036)
+    surface(pavilion.strip(-0.1, top), 0, '#ffffff')
     surface(pavilion.strip(0, 0.34, 0.06), 0, roof, 'stone')
-    surface(pavilion.slab(), 4.96, '#f3ede2', 'roof')
-    curvedShadow(pavilion, 4.98, 0.22)
-    surface(pavilion.strip(5.16, 5.16, 0.055, -0.22), 0)
-    surface(pavilion.strip(5.07, 5.16, 0.055), 0)
-    surface(pavilion.strip(5.16, 4.96, -0.22), 0)
-    for (const [u, v] of [[614, 1006], [624, 1002], [631, 995], [618, 992], [626, 980]]) {
-      const x = (u - spaOrigin[0]) * metre, z = (v - spaOrigin[1]) * metre
-      cyl(x, 5.03, z, 0.16, 0.16, cream, 10)
-      cyl(x, 5.14, z, 0.21, 0.08, rail, 10, 'metal')
+    surface(pavilion.slab(), top - 0.17, '#fbfaf7')
+    curvedShadow(pavilion, top - 0.15, 0.22)
+    surface(pavilion.strip(top, top, 0.055, -0.22), 0)
+    surface(pavilion.strip(top - 0.09, top, 0.055), 0)
+    surface(pavilion.strip(top, top - 0.17, -0.22), 0)
+
+    // Two tall windows face the pool and a smaller one turns towards Block A.
+    for (const [t, width, height] of [[1, 0.56, 1.7], [1.33, 0.56, 1.7], [3.67, 0.43, 1.1]]) {
+      const { x, z, yaw } = pavilion.station(t)
+      const y = (eave + top) / 2
+      frame(x, z, yaw, () => {
+        box(0, y, 0, width + 0.09, height + 0.09, 0.11, '#203049', 'metal')
+        piece(planeShape, 0, y, 0.058, width, height, 1,
+          night ? '#b29270' : '#35465b', 'pane', 0.12, 1, 0.05)
+        box(0, y - height / 2, 0.05, width + 0.14, 0.055, 0.16, lime)
+      })
     }
 
     // Set narrow glazing spans into the rounded wall. Keep the doorway
@@ -2155,26 +2193,31 @@ export function makeBuildings(night: boolean): T.Group {
       faces[i + 2] = first
     }
     soffit.computeVertexNormals()
-    surface(soffit, 4.08, '#ddbd9b', 'paving')
-    surface(canopy.strip(4.08, 4.47), 0, '#b57456', 'paving')
-    surface(canopy.strip(4.13, 4.19, 0.025), 0, '#86513d', 'metal')
-    surface(canopy.strip(4.41, 4.48, 0.036), 0, '#f1d0ab', 'paving')
-    surface(canopy.slab(), 4.47, '#d59c7d', 'paving')
-    // The pale roof joint sweeps from the white pavilion to the eaves
-    // in line with the fan of paving on the approach from the pool.
-    const joint = new T.CubicBezierCurve(
-      new T.Vector2(607, 1014), new T.Vector2(620, 1010),
-      new T.Vector2(634, 1019), new T.Vector2(647, 1033),
-    )
-    const seam = joint.getPoints(18).map(({ x, y }): Point =>
-      [(x - spaOrigin[0]) * metre, (y - spaOrigin[1]) * metre],
-    )
-    surface(ribbon(seam, 0.17, 4.465, 4.51), 0, '#f5dabc', 'paving')
+    surface(soffit, soffitHeight, '#f5e8d8')
+    surface(canopy.strip(soffitHeight, eave), 0, '#b57f61')
+    surface(canopy.strip(soffitHeight + 0.04, soffitHeight + 0.09, 0.025), 0, '#8a513c', 'metal')
+    surface(canopy.strip(eave - 0.055, eave + 0.01, 0.036), 0, '#e6c1a1')
+    // Split the lid at the return between the two red sweeps. Shared edges
+    // keep the white taper flush with the canopy at every zoom level.
+    const edge = canopy.perimeter()
+    const tip = 6 * canopy.steps
+    const split = (start: number, a: Point, b: Point) => new T.CubicBezierCurve(
+      new T.Vector2(...edge[start]), new T.Vector2(...a),
+      new T.Vector2(...b), new T.Vector2(...edge[tip]),
+    ).getPoints(18).slice(1, -1).map(({ x, y }): Point => [x, y])
+    const north = 14 * canopy.steps, south = 15 * canopy.steps
+    const poolEdge = split(south, [3.8, 1.65], [7, 6.3])
+    const wingEdge = split(north, [4.6, 0.8], [7.9, 4.4])
+    const terracotta = '#d5a481'
+    surface(flagstones([...edge.slice(south), ...edge.slice(0, tip + 1), ...poolEdge.slice().reverse()]), eave, terracotta)
+    surface(flagstones([...edge.slice(tip, north + 1), ...wingEdge]), eave, terracotta)
+    surface(flagstones([...edge.slice(north, south + 1), ...poolEdge, edge[tip], ...wingEdge.slice().reverse()]), eave)
     for (const t of columnStations) {
       const { x, z, yaw } = canopy.station(t)
       frame(x, z, yaw, () => {
-        post(0, -columnInset, 4.1, 0.16)
-        cyl(0, 4.045, -1.09, 0.13, 0.09, fixture, 10, 'light')
+        post(0, -columnInset, soffitHeight, 0.16)
+        cyl(0, soffitHeight - 0.035, -1.09, 0.13, 0.09, fixture, 10, 'light')
+        if (night) piece(groundShape, 0, 0.05, -1.09, 4.2, 1, 4.2, '#ffead2', 'glow')
       })
     }
   })

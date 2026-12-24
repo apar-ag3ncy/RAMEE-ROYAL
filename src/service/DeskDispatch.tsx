@@ -6,6 +6,7 @@ import {
   ChangedRecord,
   Empty,
   FormTitle,
+  limitedDesk,
   matches,
   Search,
   textField,
@@ -27,6 +28,8 @@ export const teamLabels: Record<Team, string> = {
   transport: 'Transport',
   planner: 'Wedding planners',
   mart: 'MJ Mart',
+  eventOwner: 'Event owner',
+  delivery: 'Delivery',
   medical: 'Medical',
   hotel: 'Hotel',
 }
@@ -79,11 +82,12 @@ function RideFields({ prefix, value }: { prefix: string; value?: Transfer }) {
 
 const journeys = ['arrival', 'departure'] as const
 export function Transfers({ data, send, busy }: DeskProps) {
+  const readOnly = limitedDesk(data.team)
   const listHeading = useDeskListPosition()
   const [guest, setGuest] = useState<Guest>()
   const [query, setQuery] = useState('')
   const close = () => setGuest(undefined)
-  if (guest) {
+  if (guest && !readOnly) {
     const latest = data.guests.find((g) => g.id === guest.id)
     if (!latest?.active || latest.name !== guest.name ||
         journeys.some((j) => JSON.stringify(latest.stay?.[j]) !== JSON.stringify(guest.stay?.[j])))
@@ -120,16 +124,26 @@ export function Transfers({ data, send, busy }: DeskProps) {
   const guests = data.guests.filter(
     (g) =>
       g.active !== false &&
-      matches(query, g.name, ...journeys.map((j) => g.stay?.[j]?.driver ?? '')),
+      g.name &&
+      matches(query, g.name, roomLabel(g.room), ...journeys.map((j) => g.stay?.[j]?.driver ?? '')),
   )
   return (
     <>
       <div className="desk-bar" ref={listHeading}>
         <h3>Guest transfers</h3>
       </div>
-      <Search label="Guest or driver" value={query} change={setQuery} />
+      {readOnly && <small>Arrival and departure times only</small>}
+      <Search label={readOnly ? 'Guest or room' : 'Guest or driver'} value={query} change={setQuery} />
       {!guests.length && <Empty query={query} message="Guests will appear after registration." />}
-      {guests.map((g) => (
+      {guests.map((g) => readOnly ? (
+        <div key={g.id} className="desk-guest">
+          <span>
+            {g.name} · {roomLabel(g.room)}
+            <small>Arrival · {g.stay?.arrival?.time || 'Pending'}</small>
+            <small>Departure · {g.stay?.departure?.time || 'Pending'}</small>
+          </span>
+        </div>
+      ) : (
         <button key={g.id} className="desk-guest" disabled={busy} onClick={() => setGuest(g)}>
           <span>
             {g.name}
@@ -241,13 +255,14 @@ function RequestForm({
 
 const departments = [...new Set(Object.values(requestTypes))]
 export function Requests({ data, send, busy }: DeskProps) {
+  const readOnly = limitedDesk(data.team)
   const listHeading = useDeskListPosition()
   const [history, setHistory] = useState(false)
   const [query, setQuery] = useState('')
   const [team, setTeam] = useState('')
   const [edit, setEdit] = useState<StayRequest>()
   const requests = data.requests ?? []
-  if (edit) {
+  if (edit && !readOnly) {
     const close = () => setEdit(undefined)
     if (changed(edit, requests)) return <ChangedRecord close={close} />
     return <RequestForm request={edit} send={send} busy={busy} close={close} />
@@ -278,7 +293,8 @@ export function Requests({ data, send, busy }: DeskProps) {
           {history ? 'View open' : 'History'} <CaretRight size={14} aria-hidden />
         </button>
       </div>
-      {(!data.team || data.team === 'owner') && (
+      {readOnly && <small>Request summaries only · Medical requests are private.</small>}
+      {(!data.team || data.team === 'owner' || readOnly) && (
         <select
           className="desk-filter"
           aria-label="Filter by team"
@@ -286,7 +302,7 @@ export function Requests({ data, send, busy }: DeskProps) {
           onChange={(e) => setTeam(e.target.value)}
         >
           <option value="">All teams</option>
-          {departments.map((t) => (
+          {departments.filter(t => !readOnly || t !== 'medical').map((t) => (
             <option key={t} value={t}>
               {teamLabels[t]}
             </option>
@@ -318,10 +334,10 @@ export function Requests({ data, send, busy }: DeskProps) {
           {r.transport && <small>{Object.values(r.transport).filter(Boolean).join(' · ')}</small>}
           {r.reply && <small>Reply · {r.reply}</small>}
           <div className="desk-bar">
-            <small>{r.assignee ? 'Assigned to ' + r.assignee : 'Unassigned'}</small>
+            {!readOnly && <small>{r.assignee ? 'Assigned to ' + r.assignee : 'Unassigned'}</small>}
             {history ? (
               r.updatedAt && <small>Closed · {time.format(r.updatedAt)}</small>
-            ) : (
+            ) : !readOnly && (
               <button className="desk-primary" disabled={busy} onClick={() => setEdit(r)}>
                 Manage
               </button>

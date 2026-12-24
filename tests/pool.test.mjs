@@ -2,11 +2,35 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ShapeUtils, Triangle, Vector3 } from 'three'
 import { route } from '../src/geo.ts'
-import { poolLayout, poolSteps } from '../src/flight/poolLayout.ts'
+import { poolLayout, poolRim, poolSteps } from '../src/flight/poolLayout.ts'
 import { world } from '../src/flight/registration.ts'
 
 const pool = poolLayout()
 const steps = poolSteps(pool.arc)
+
+test('the concave wall, outer rim and overflow form a single continuous cap', () => {
+  const rim = poolRim(pool)
+  const edges = new Map(), heights = new Set()
+  for (let i = 0; i < rim.index.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k =>
+      new Vector3().fromBufferAttribute(rim.attributes.position, rim.index.getX(i + k)),
+    )
+    const triangle = new Triangle(a, b, c)
+    assert.ok(triangle.getArea() > 0)
+    if (a.y === b.y && b.y === c.y) {
+      assert.ok(triangle.getNormal(new Vector3()).y > 0)
+      heights.add(a.y)
+    }
+    // Only the two bottom edges can be open where they meet the ground.
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+      if (!p.y && !q.y) continue
+      const edge = [p.toArray().join(), q.toArray().join()].sort().join('|')
+      edges.set(edge, (edges.get(edge) ?? 0) + 1)
+    }
+  }
+  assert.equal(heights.size, 3)
+  for (const [edge, count] of edges) assert.equal(count, 2, edge)
+})
 
 test('both pool dividers stay in the basin and meet the coping at both ends', () => {
   const { ring, sills } = pool

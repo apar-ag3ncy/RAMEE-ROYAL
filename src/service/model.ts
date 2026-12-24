@@ -1,4 +1,4 @@
-import type { Announcement, DirectoryEntry, Stay, Team, WeddingCommand, WeddingData } from './weddingModel'
+import type { Announcement, Stay, Team, WeddingCommand, WeddingData } from './weddingModel'
 // All monetary amounts are whole INR. Timestamps are Unix milliseconds.
 export const photos = [
   'kurkure',
@@ -93,7 +93,7 @@ export type GuestSnapshot = Shared & {
   roomOnly?: boolean
   accessRequestedAt?: number
   guest: Guest
-  directory: DirectoryEntry[]
+  sharedWith?: string[]
 }
 export type Snapshot = (
   | AdminSnapshot
@@ -108,6 +108,7 @@ export type Command =
   | { action: 'login'; unified: true; code: string }
   | { action: 'login'; mobile: string; password: string }
   | { action: 'importGuests'; rows: import('./guestImport.mjs').GuestRow[] }
+  | { action: 'importRooms'; rows: { id: string; name: string; room: string; previous: string }[] }
   | { action: 'logout' }
   | {
       action: 'saveProduct'
@@ -116,10 +117,12 @@ export type Command =
       previous?: Product
     }
   | { action: 'deleteProduct'; id: string; previous: Product }
+  | { action: 'setAvailability'; id: string; available: boolean; previous: boolean }
   | { action: 'addCategory'; name: string }
   | { action: 'updateCategory'; name: string; nextName: string; position: number; previous: string[] }
   | { action: 'removeCategory'; name: string; moveTo?: string }
   | { action: 'saveGuest'; id?: string; name: string; room: string; stay?: Stay }
+  | { action: 'setGuestRoom'; id: string; room: string; previous: string }
   | { action: 'requestAccess' }
   | { action: 'approveDevice' | 'signOutGuest' | 'resetGuestPassword' | 'restore' | 'revoke'; id: string }
   | { action: 'listing'; listed: boolean; shareRoom?: boolean }

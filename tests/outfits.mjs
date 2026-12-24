@@ -27,6 +27,9 @@ async function check(width, height) {
   const sheet = page.getByRole('dialog', { name: 'Wedding itinerary' })
   const looks = page.getByRole('dialog', { name: 'Outfit ideas' })
   const selected = looks.locator('.look-tab[aria-pressed="true"]')
+  const board = looks.locator('.look-stage .look-board')
+  const guide = button(looks, 'Style guide')
+  const invitation = button(looks, 'Invitation')
   const poster = looks.locator('.look-page img')
   const offset = () => sheet.locator('.sheet-content').evaluate((el) => el.scrollTop)
   async function tapSticky(name) {
@@ -35,8 +38,32 @@ async function check(width, height) {
     await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2)
   }
 
+  async function checkGuide(event) {
+    await board.waitFor()
+    assert.equal(await guide.getAttribute('aria-pressed'), 'true')
+    assert.equal(await invitation.getAttribute('aria-pressed'), 'false')
+    assert.equal(await selected.getAttribute('aria-label'), event.title)
+    const art = button(board, 'Enlarge ' + event.title).locator('img')
+    await art.evaluate((img) => img.decode())
+    assert.equal(await art.getAttribute('src'), '/wardrobe/' + event.id + '.webp')
+    await button(looks, 'Zoom in').waitFor()
+    for (const part of [event.title, ...event.dressCode.split(' · ')]) {
+      await board.getByText(part).first().waitFor()
+    }
+    const colours = await board.locator('.look-palette li').allInnerTexts()
+    assert.equal(colours.length, 3)
+    assert.ok(colours.every((name) => name.trim()), 'Each colour should have a visible name')
+    assert.equal(new Set(colours).size, 3)
+    assert.ok(
+      await looks.locator('.look-stage').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      'Style guide should fit the screen width for ' + event.title,
+    )
+  }
+
   async function checkPoster(event) {
-    await looks.waitFor()
+    await poster.waitFor()
+    assert.equal(await guide.getAttribute('aria-pressed'), 'false')
+    assert.equal(await invitation.getAttribute('aria-pressed'), 'true')
     await poster.evaluate((img) => img.decode())
     assert.equal(await selected.getAttribute('aria-label'), event.title)
     assert.equal(await poster.getAttribute('src'), '/wardrobe/' + event.id + '.webp')
@@ -57,6 +84,12 @@ async function check(width, height) {
     assert.ok(fit, 'Complete invitation should fit on screen for ' + event.title)
   }
 
+  async function checkBothViews(event) {
+    await checkGuide(event)
+    await invitation.tap()
+    await checkPoster(event)
+  }
+
   async function checkSuggestion(title, event) {
     const trigger = button(sheet, 'Event details for ' + title)
     await trigger.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
@@ -64,7 +97,7 @@ async function check(width, height) {
     await trigger.tap()
     const details = page.getByRole('dialog', { name: title, exact: true })
     await button(details, 'What to wear').tap()
-    await checkPoster(event)
+    await checkBothViews(event)
     await page.keyboard.press('Escape')
     await looks.waitFor({ state: 'hidden' })
     await button(details, 'Close').tap()
@@ -74,7 +107,7 @@ async function check(width, height) {
 
   async function jump(name) {
     await tapSticky(name)
-    const first = sheet.getByRole('region', { name, exact: true }).locator('.event').first()
+    const first = sheet.getByRole('region', { name, exact: true }).locator('.poster-view, .event').first()
     await page.waitForFunction(
       (row) => {
         const rect = row.getBoundingClientRect()
@@ -98,7 +131,7 @@ async function check(width, height) {
     assert.equal(await sheet.locator('header img').count(), 0)
     assert.ok(!images.some((src) => src.startsWith('/wardrobe/') && !src.endsWith('-preview.webp')))
     await tapSticky('Outfit ideas')
-    await checkPoster(invitations[0])
+    await checkGuide(invitations[0])
     const thumbs = looks.locator('.look-tab')
     assert.equal(await thumbs.count(), 7)
     await thumbs.locator('img').evaluateAll((photos) => Promise.all(photos.map((p) => p.decode())))
@@ -106,6 +139,18 @@ async function check(width, height) {
       const box = await tab.boundingBox()
       assert.ok(box.width >= 44 && box.height >= 44, 'Each look has a reachable touch target')
     }
+    await page.screenshot({
+      path: '/private/tmp/mj-style-guide-' + width + '.png',
+      animations: 'disabled',
+    })
+    await button(board, 'Enlarge ' + invitations[0].title).tap()
+    await button(looks, 'Fit invitation').waitFor()
+    await page.keyboard.press('Escape')
+    await checkGuide(invitations[0])
+    await button(looks, invitations[1].title).tap()
+    await checkGuide(invitations[1])
+    await page.keyboard.press('ArrowLeft')
+    await checkBothViews(invitations[0])
     await page.screenshot({
       path: '/private/tmp/mj-outfits-' + width + '.png',
       animations: 'disabled',
@@ -121,28 +166,44 @@ async function check(width, height) {
     await checkPoster(invitations[6])
     await page.keyboard.press('ArrowRight')
     await checkPoster(invitations[0])
+    await guide.tap()
+    await checkGuide(invitations[0])
     await button(looks, 'Back to itinerary').tap()
     await looks.waitFor({ state: 'hidden' })
     await checkSuggestion('Fiesta de Haldi', invitations[0])
     await checkSuggestion('Aaina-e-Ishq', invitations[1])
+    // Fail one full image only. The smaller itinerary art should still work.
+    await page.route(
+      '**/wardrobe/pheras.webp',
+      (route) => route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' } }),
+      { times: 1 },
+    )
     for (const event of invitations) {
       const open = button(sheet, 'Dress code for ' + event.title)
       await open.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
       await sheet.locator('[data-event="' + event.id + '"] .event-cover[src]').waitFor()
       const before = await offset()
       await open.tap()
-      await checkPoster(event)
+      if (event.id === 'pheras') {
+        await looks.locator('.look-note').getByText(event.dressCode, { exact: true }).waitFor()
+        await button(looks, 'Retry image').tap()
+      }
+      await checkBothViews(event)
       await page.goBack()
       await looks.waitFor({ state: 'hidden' })
       assert.ok(Math.abs((await offset()) - before) <= 1, event.id + ' lost scroll position')
     }
     await jump('16 February')
     await tapSticky('Outfit ideas')
-    await checkPoster(invitations[2])
+    await checkBothViews(invitations[2])
     await button(looks, 'Back to itinerary').tap()
     await jump('17 February')
     await tapSticky('Outfit ideas')
     await looks.getByText('Resort mornings', { exact: true }).first().waitFor()
+    assert.equal(await looks.locator('.look-stage img').count(), 0)
+    assert.equal(await guide.count(), 0)
+    assert.equal(await invitation.count(), 0)
+    assert.equal(await button(looks, 'Zoom in').count(), 0)
     await button(looks, 'Back to itinerary').tap()
     await button(sheet, 'Meals').tap()
     await checkSuggestion('Mexican Lunch', invitations[0])
@@ -152,7 +213,7 @@ async function check(width, height) {
       'Checkout should be the only original photo in the planner',
     )
     assert.deepEqual(errors, [])
-    console.log(width + 'px seven complete invitations, zoom, navigation and scroll retention OK')
+    console.log(width + 'px seven style guides, complete invitations, zoom and navigation OK')
   } finally {
     await page.close()
   }

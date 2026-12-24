@@ -69,11 +69,16 @@ test('every pair of adjacent cottages shares a divider with independent doors', 
   }
   assert.equal(count, 17)
 })
-test('all plunge pool rims stay clear of masonry and leave a path to the gate', () => {
+test('only the four spa-end patios are dry and the remaining pools clear the walls and gates', () => {
   const count = { front: 0, rear: 0 }
+  const dry = []
   for (const { courts, label, side } of groups) {
-    count[side] += courts.length
     for (const c of courts) {
+      if (c.dryRoom !== undefined) {
+        dry.push([label, c.dryRoom])
+        continue
+      }
+      count[side]++
       const walls = [...c.rear, c.front(1), c.front(0)]
       for (const p of poolRim(c, side)) {
         const margin = clearance(p, walls)
@@ -82,7 +87,11 @@ test('all plunge pool rims stay clear of masonry and leave a path to the gate', 
       }
     }
   }
-  assert.deepEqual(count, { front: 10, rear: 7 })
+  assert.deepEqual(dry, [
+    ['Block 3 front', 1103], ['Block 3 front', 1102],
+    ['Block 4 front', 1101], ['Block 4 rear', 1121],
+  ])
+  assert.deepEqual(count, { front: 7, rear: 6 })
 })
 test('courtyard walls, stair treads and planters stay on the terrace', () => {
   for (const { courts, label } of groups)

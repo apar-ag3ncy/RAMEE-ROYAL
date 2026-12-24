@@ -10,7 +10,21 @@ const dir = process.env.VIEWS ?? '/private/tmp/royal-architecture'
 mkdirSync(dir, { recursive: true })
 // X and Y on the ground plan, target elevation, camera bearing, pitch, distance.
 const views = {
-  necklace: [442, 1244, 0, -92, 52, 44],
+  southPlan: [540,1220,0,0,89.9,142],
+  santorini: [516,1328,1,0,85,52],
+  woods: [477,1240,3,-74,54,93],
+  terraceJunction: [391,1157,4,0,81,74],
+  woodlandDrive: [398,1164,3.5,-145,35,60],
+  rearSolar: [781,1208,5.5,104,29,42],
+  rearSolarPlan: [781,1208,9,0,89,48],
+  lawnOverview: [690,755,0,-114,89,158],
+  lawnSpa: [690,932,1,0,57,35],
+  lawnHall: [739,710,1,113,57,45],
+  lawnNorth: [651,605,1,160,63,65],
+  lawnAccess: [703,632,0,90,68,58],
+  spaPatios: [581,974,9,24,84,44],
+  restArea: [425,1180,5,35,56,28],
+  necklace: [471, 1169, 5, -92, 52, 35],
   blockAFountain: [646, 1098, 1, -47, 36, 22],
   blockBFountain: [604, 1308, 1, -47, 36, 22],
   blockBPlan: [608, 1304, 0, -100, 89.9, 76],
@@ -21,7 +35,7 @@ const views = {
   northSurvey: [790, 542, 0, 0, 89.9, 193],
   spaTop: [630, 1007, 0, 0, 89.9, 48],
   spaEntry: [624, 1013, 0, 19, 12, 9.6],
-  spaFront: [620, 1000, 2.5, 45, 20, 32],
+  spaFront: [624, 1003, 2.5, 12, 18, 36],
   gateInside: [556, 235, 2.6, 61, 15, 28],
   rearDrive: [708, 1337, 0, 0, 89.9, 83],
   rearEnd: [699, 1422, 4.6, 35, 26, 55],
@@ -44,6 +58,9 @@ const views = {
   northRoad: [613, 926, 4, -115, 58, 21],
   northEntry: [611, 931, 4, 164, 30, 30],
   northCorner: [615, 930, 4, 24, 89, 64],
+  cottageLink: [582, 922, 7.5, -104, 44, 27],
+  cottageLinkPlan: [577, 927, 7, -114, 89, 43],
+  cottageLinkGrade: [574, 904, 7, 169, 29, 45],
   spaDrive: [620, 943, 4, 123, 34, 42],
   westPassage: [452, 1103, terraceHeight + 3, 26, 46, 25],
   eastPassage: [554, 1028, terraceHeight + 3, 53, 53, 28],
@@ -126,8 +143,10 @@ try {
     terrain.updateMatrixWorld()
     for (const [start, stop] of [
       ['cottage', 'gardenWest'], ['car', 'gardenWest'],
+      ['cottageApproach', 'eastCourts'], ['lawn', 'cottageTip'], ['lawn', 'woodlandPatio'],
       ['eastCourts', 'westLanding'], ['westCourts', 'westLanding'], ['laneEast', 'westCourts'],
-      ['gardenLane', 'necklace'], ['westPool', 'necklace'],
+      ['woodlandPatio', 'path'], ['gardenLane', 'gardenWest'], ['laneJunction', 'deck'],
+      ['gardenLane', 'necklace'], ['westPool', 'necklace'], ['terraceFoot', 'spa'],
     ]) {
       const path = route(start, stop).path.map(world)
       for (let i = 1; i < path.length; i++) {
@@ -143,7 +162,20 @@ try {
         }
       }
     }
-    // Probe the assembled water surface, including the downstairs patios.
+    // Both sweeps of the canopy must be covered, leaving the basin open to the sky.
+    const { spaRoofHeight, spaCanopyHeight } = await import('/src/flight/pavilion.ts')
+    for (const [u, v, height, material] of [
+      [620, 990, spaRoofHeight - 0.17, 'plaster'], [640, 1042, spaCanopyHeight, 'plaster'],
+      [607, 1055, 0.034, 'turf'],
+      [653, 1001, spaCanopyHeight, 'plaster'], [605, 1034, 0.09, 'water'],
+    ]) {
+      const [x, z] = world([u, v])
+      ray.ray.origin.set(x, spaRoofHeight + 1, z)
+      const hit = ray.intersectObject(group).find(({ object }) => !object.material.transparent)
+      if (hit?.object.name !== 'Buildings • ' + material || Math.abs(hit.point.y - height) > 0.01)
+        throw Error(`Unexpected spa surface at ${u}, ${v}: ${hit?.object.name} at ${hit?.point.y}`)
+    }
+    // Check every patio against the assembled water or dry tile surface.
     const [ox, oz] = world(cottageOrigin)
     for (const block of cottageBlocks) {
       const curve = curves(block)
@@ -153,12 +185,15 @@ try {
           const [u, v] = court.at(0.25, 0.5)
           ray.ray.origin.set(ox + u, base + 1.5, oz + v)
           const hit = ray.intersectObject(group).find(({ object }) => !object.material.transparent)
-          if (hit?.object.name !== 'Buildings • water' || Math.abs(hit.point.y - base - 0.516) > 0.01)
-            throw Error(`Missing ${side} plunge pool at ${u}, ${v}`)
+          const dry = court.dryRoom !== undefined
+          const material = dry ? 'paving' : 'water'
+          const level = base + (dry ? 0.48 : 0.516)
+          if (hit?.object.name !== 'Buildings • ' + material || Math.abs(hit.point.y - level) > 0.01)
+            throw Error(`Missing ${side} ${material} for ${court.dryRoom ?? 'plunge pool'} at ${u}, ${v}`)
         }
       }
     }
-    // Probe the former tread footprints and the handrails over the closed openings.
+    // The west opening joins the road directly. The spa side retains its rail.
     for (const { name, head, foot } of [
       { name: 'west', head: [389.79, 1156.35], foot: [387, 1189] },
       { name: 'spa', head: [589.97, 1051.03], foot: [621, 1062] },
@@ -174,8 +209,8 @@ try {
       }
       ray.ray.direction.set(x - u, 0, z - v).normalize()
       ray.ray.origin.set(x, terraceHeight + 0.96, z).sub(ray.ray.direction)
-      if (!ray.intersectObject(group).some(({ distance }) => Math.abs(distance - 1) < 0.1))
-        throw Error('Missing handrail at ' + name + ' terrace')
+      const rail = ray.intersectObject(group).some(({ distance }) => Math.abs(distance - 1) < 0.1)
+      if (rail !== (name === 'spa')) throw Error('Incorrect rail at ' + name + ' terrace')
     }
     ray.ray.direction.set(0, -1, 0)
     // The mapped road at 1101 must be open across its width. Cast from

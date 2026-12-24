@@ -441,15 +441,15 @@ dialog.rs:has(.desk) {
   margin-block: 8px;
   padding: 11px;
 }
-.desk .desk-guest:is(:hover, :focus-visible),
-.desk-product:has(.desk-edit:is(:hover, :focus-visible)) {
+.desk button.desk-guest:is(:hover, :focus-visible),
+.desk-product:has(button.desk-edit:is(:hover, :focus-visible)) {
   background: var(--blue);
   color: white;
   box-shadow: 0 8px 18px #173e8028;
 }
-.desk .desk-guest:is(:hover, :focus-visible) small,
-.desk-product:has(.desk-edit:is(:hover, :focus-visible)) .desk-switch,
-.desk-product:has(.desk-edit:is(:hover, :focus-visible)) .desk-edit small {
+.desk button.desk-guest:is(:hover, :focus-visible) small,
+.desk-product:has(button.desk-edit:is(:hover, :focus-visible)) .desk-switch,
+.desk-product:has(button.desk-edit:is(:hover, :focus-visible)) .desk-edit small {
   color: #e9f1ff;
 }
 .desk .desk-edit,
@@ -937,6 +937,7 @@ dialog.rs:has(.desk) {
 .desk .desk-sound[aria-pressed='true'] {
   background: #e8f1ff;
   color: var(--blue);
+  opacity: 1;
 }
 .desk-phone-alerts {
   display: flex;

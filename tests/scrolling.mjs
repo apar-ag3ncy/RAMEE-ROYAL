@@ -83,6 +83,9 @@ try {
     await swipe('.shop-list', '.shop-head', '.wedding-dock')
     await tap('My Stay')
     await signIn('204')
+    // The compact overview can fit on one screen. Expand the list before swiping.
+    await page.locator('.stay-page summary').filter({ hasText: 'Room requests' }).tap()
+    await page.getByRole('button', { name: 'Extra towels' }).waitFor()
     await swipe('.stay-page', '.stay-page .guide-head', '.wedding-dock')
     await tap('My Stay')
     await page.waitForFunction(() => document.querySelector('.stay-page')?.scrollTop === 0)

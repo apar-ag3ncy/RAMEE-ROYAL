@@ -7,7 +7,6 @@ export const pages = [
   'events',
   'meals',
   'map',
-  'directory',
   'mart',
   'stay',
   'help',
@@ -23,6 +22,7 @@ export function orderFromHash(hash: string) {
 export function pageFromHash(hash: string): Page {
   if (orderFromHash(hash)) return 'admin'
   const key = hash.slice(1)
+  if (key === 'directory') return 'stay'
   if (key === 'service') return 'mart'
   if (key === 'explore') return 'map'
   if (key === 'updates') return 'events'

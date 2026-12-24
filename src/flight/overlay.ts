@@ -1,12 +1,13 @@
 import { labelCenter, mapToolsBounds, type VisibleLabel } from '../labels'
 import type { MapProps } from '../Map'
-import { position, type Point } from '../geo'
+import { distance, meterPerPixel, position, type Point } from '../geo'
 import { parkingPoints } from '../parking'
 import { orientMarker } from '../LocationMarker'
 import { places } from '../places'
 import { groundHeight, markerHeight, roomHeight, world } from './registration'
 import type { MapPose } from './navigation'
 import { line, perspective, type ScreenPoint, type Viewport } from './projection'
+import { guideDirection, previewWalk, walkedPart } from './routeGuide'
 
 const pins = places.map((place) => {
   const [x, z] = world(position(place.location))
@@ -32,6 +33,11 @@ export function overlay(frame: HTMLElement) {
   const buttons = Array.from(frame.querySelectorAll<HTMLButtonElement>('.pin'))
   const area = frame.querySelector<SVGPathElement>('.uncertainty')!
   const route = frame.querySelector<SVGPathElement>('#ground-route')!
+  const solid = frame.querySelector<SVGPathElement>('.route-solid')!
+  const dashed = frame.querySelector<SVGPathElement>('.route-ahead')!
+  const cutout = frame.querySelector<SVGEllipseElement>('#route-window ellipse')!
+  const guide = frame.querySelector<HTMLElement>('.route-guide')!
+  let plan: Point[] = []
   const ends = frame.querySelectorAll<SVGCircleElement>('.path circle')
   const compass = frame.parentElement!.querySelector<HTMLElement>('.north')
   // Read widths only after a layout or typeface change, never in the camera loop.
@@ -80,16 +86,69 @@ export function overlay(frame: HTMLElement) {
       area.removeAttribute('d')
     }
     let entrance: ScreenPoint | undefined
-    if (track) {
-      const pts = track.map((pt) => {
+    let guided = false
+    let showGuide = false
+    // Zooming out can put a guest well off the walkway under the marker.
+    // In that case keep the blue GPS dot and preview the actual path.
+    const live =
+      track?.length &&
+      state.origin === 'live' &&
+      fix &&
+      distance(track[0], fix.point) * meterPerPixel < 6
+    if (!live && plan.length) plan = []
+    if (track?.length) {
+      const { behind, ahead } = live
+        ? { behind: walkedPart(plan, track), ahead: track }
+        : previewWalk(track)
+      if (live && !behind.length) plan = track
+      const project = (pt: Point) => {
         const groundPoint = world(pt)
         return screen(...groundPoint, groundHeight(...groundPoint) + 0.25)
-      })
-      route.setAttribute('d', line(pts))
-      routeEnd(ends[0], pts[0])
-      entrance = pts.at(-1)
+      }
+      const tail = behind.map(project)
+      const next = ahead.map(project)
+      const start = next[0]
+      route.setAttribute('d', line([...tail, ...next]))
+      solid.setAttribute('d', line([...tail, start]))
+      dashed.setAttribute('d', line(next))
+      routeEnd(ends[0], tail[0] ?? start)
+      entrance = next.at(-1)!
       routeEnd(ends[1], entrance)
+
+      // Leave the destination clear on a short walk. At a distant GPS fix
+      // preserve the blue dot separately, without drawing across buildings.
+      const clearance = Math.hypot(entrance.x - start.x, entrance.y - start.y)
+      const disc = Math.min(
+        116,
+        Math.max(54, Math.min(w, h) * 0.16),
+        Math.max(36, clearance * 1.35),
+      )
+      const direction = guideDirection(next, disc / 2)
+      if (direction !== undefined && (clearance > 20 || entrance.depth <= 1)) {
+        const near =
+          live &&
+          point &&
+          point.depth > 1 &&
+          Math.hypot(point.x - start.x, point.y - start.y) < disc * 0.38
+        const center = near ? point : start
+        guided = !!near
+        showGuide = true
+        guide.style.setProperty('--disc', disc.toFixed(2) + 'px')
+        guide.style.setProperty('--direction', direction + 'rad')
+        placeButton(guide, center.x, center.y)
+        // Keep the line out of the arrow even on browsers that don't blur
+        // the map behind translucent layers.
+        cutout.setAttribute(
+          'transform',
+          `translate(${center.x} ${center.y}) rotate(22) scale(${disc})`,
+        )
+      }
     }
+    if (!showGuide && guide.style.visibility === 'visible') {
+      show(guide, false)
+      cutout.setAttribute('transform', 'scale(0)')
+    }
+    user?.toggleAttribute('data-guided', guided)
     shown.length = 0
     for (let i = 0; i < pins.length; i++) {
       const { place, x, z, y } = pins[i]

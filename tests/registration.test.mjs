@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { distance, grid, landmarks, nodes, position, route } from '../src/geo.ts'
+import { spaRoofHeight } from '../src/flight/pavilion.ts'
 import {
   gardenLevel, groundHeight, lawnDrop, markerHeight, roundGarden, terraceHeight, world,
 } from '../src/flight/registration.ts'
@@ -30,7 +31,7 @@ test('GPS fixes and snapped routes keep subpixel precision and distances in metr
 test('landmark pins clear the model surface while GPS stays at ground level', () => {
   const tops = {
     gate: 6.05,
-    spa: 5.18,
+    spa: spaRoofHeight,
     parking: 1.49,
     lobby: 14.21,
     dining: 6.9,
@@ -45,7 +46,6 @@ test('landmark pins clear the model surface while GPS stays at ground level', ()
     endWing: 20.8,
     recreation: 16.6,
     emeraldHall: 16.6,
-    kids: 2.25,
     entryWing: 1.44,
     bend: 4.39,
   }
@@ -71,21 +71,22 @@ test('the cottage walk and pool deck are projected at their own elevations', () 
   assert.equal(groundHeight(...world(nodes.terraceFoot)), 0)
 })
 
-test('Necklace Garden opens onto the outer road below the separate circular lawn', () => {
-  assert.deepEqual(position('necklace'), [442, 1244])
-  for (const start of ['reception', 'pool']) {
+test('Necklace Garden is on the circular lawn with access via its north steps', () => {
+  assert.deepEqual(position('necklace'), roundGarden)
+  for (const start of ['reception', 'pool', 'woodlandPatio']) {
     assert.deepEqual(route(start, 'necklace').path.slice(-2),
       [nodes.necklaceEntry, position('necklace')])
   }
-  assert.equal(groundHeight(...world(nodes.necklaceEntry)), 0)
-  assert.equal(groundHeight(...world(nodes.necklace)), 0)
-  assert.equal(markerHeight('necklace'), 0.5)
+  assert.equal(groundHeight(...world(nodes.necklaceEntry)), terraceHeight)
+  assert.equal(markerHeight('necklace'), terraceHeight - lawnDrop + 0.5)
   assert.deepEqual(roundGarden, [471, 1169])
   assert.equal(groundHeight(...world(roundGarden)), terraceHeight - lawnDrop)
 })
 
-test('the spa forecourt and outer garden path stay at deck level', () => {
-  for (const point of [[601, 1055], [610, 1058], [389, 1168]]) {
+test('the spa stays at deck level while the west road meets the terrace', () => {
+  for (const point of [[389, 1168], nodes.forecourtWest, nodes.woodlandPatio])
+    assert.equal(groundHeight(...world(point)), terraceHeight)
+  for (const point of [[601, 1055], [610, 1058], nodes.gardenCurve]) {
     assert.equal(groundHeight(...world(point)), 0)
   }
 })

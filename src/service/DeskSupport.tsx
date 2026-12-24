@@ -85,7 +85,7 @@ export function GuestDetails({ guest, room, onEdit }: {
               placeholder="College roommate"
             />
           </label>
-          <small>Guests choose what to share in the directory.</small>
+          <small>Roommates see each other’s names only.</small>
         </div>
       </details>
     </div>

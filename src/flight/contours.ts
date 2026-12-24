@@ -84,5 +84,6 @@ export function outline(points: Point[], origin: Point, steps = 6) {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4)
     return geo
   }
-  return { station, strip, slab, count, steps }
+  const perimeter = () => samples.map(({ x, z }): Point => [x, z])
+  return { station, strip, slab, perimeter, count, steps }
 }

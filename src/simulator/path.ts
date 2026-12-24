@@ -1,4 +1,4 @@
-import { distance, grid, meterPerPixel, nodes, route, type Point } from '../geo.ts'
+import { distance, grid, lawnEntrances, meterPerPixel, nodes, route, type Point } from '../geo.ts'
 
 export const resortPin: Point = [24.4941136, 73.654232]
 export type Signal = 'clear' | 'drift' | 'weak' | 'outside'
@@ -18,8 +18,8 @@ export const paths = [
   walk('Reception → Pool', 'reception', 'pool'),
   walk('Gate → Reception', 'gate', 'reception'),
   walk('Reception → Hall', 'reception', 'hall'),
-  walk('Lawn → Cottages', 'lawn', 'cottage'),
-  walk('Pool → Garden', 'pool', 'fountain'),
+  walk('Lawn → Cottages', 'aravali', 'cottage'),
+  walk('Pool → Garden', 'pool', 'santorini'),
   walk('Gate → Pool', 'gate', 'pool'),
 ]
 
@@ -81,10 +81,13 @@ export function nearestStop(point: Point) {
     'Main Gate': nodes.gate,
     Reception: nodes.reception,
     'Imperial Hall': nodes.hall,
-    'Aravali Lawn': nodes.lawn,
+    'Aravali Lawn': lawnEntrances.map((key) => nodes[key]).reduce((a, b) =>
+      distance(point, a) < distance(point, b) ? a : b,
+    ),
     Cottages: nodes.cottage,
     'Infinity Pool': nodes.pool,
-    'Santorini Garden': nodes.fountain,
+    'Necklace Garden': nodes.necklace,
+    'Santorini Garden': nodes.santorini,
     'Rooms & Suites': nodes.rooms,
     'Tamara Spa': nodes.spa,
     Parking: nodes.parking,

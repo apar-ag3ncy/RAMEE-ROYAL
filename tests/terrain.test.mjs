@@ -42,11 +42,11 @@ test('both cottage road entrances meet the paving across the full opening', () =
   const walk = outline(terrace, cottageOrigin)
   const [u, v] = world(cottageOrigin)
   const north = terraceFront.length - 1
-  for (const [start, end] of [[-3, 0.5], [north, north + 2]]) {
+  for (const [start, end] of [[-3, 3.5], [north, north + 5]]) {
     for (let i = start * walk.steps; i <= end * walk.steps; i++) {
       const { x, z } = walk.station((walk.count + i) / walk.steps)
       const gap = terraceHeight - sample(u + x, v + z)
-      assert.ok(gap >= 0 && gap < 0.03, `Cottage paving gap at ${i} is ${gap} m`)
+      assert.ok(gap >= 0 && gap < 0.003, `Cottage paving gap at ${i} is ${gap} m`)
     }
   }
 })
@@ -63,12 +63,14 @@ test('guest directions follow the road surface at the north junction', () => {
   }
 })
 
-test('the north drive stays level across a car width through both turns', () => {
+test('the spa and rounded cottage drives stay level across a car width', () => {
   // Survey stations and transverse directions on the curved paving.
   for (const [u, v, dx, dz] of [
     [611, 858, 1, 0], [615, 889, 1, -0.41], [626, 906, 1, -0.85],
     [636, 917, 1, -1.12], [645, 925, 0.61, -1], [655, 930, 0.4, -1],
     [618, 911, 0.7, 1], [611, 917, 1, 0.75], [608, 924, 1, 0.3], [605, 932, 1, 0],
+    [305, 1106, 1, 0], [310, 1091, 55, 10], [315, 1083, 50, 18],
+    [325, 1073, 40, 28], [340, 1062, 25, 39],
   ]) {
     const [x, z] = world([u, v])
     const offset = 1.5 / Math.hypot(dx, dz)
@@ -87,8 +89,23 @@ test('the lawn, turning circle and rear lane stay level while the pool stays bel
     assert.equal(groundHeight(x, z), gardenLevel)
     assert.ok(Math.abs(sample(x, z) - gardenLevel) < 0.025)
   }
-  for (const point of [nodes.laneJunction, nodes.terraceFoot, nodes.south, landmarks.pool]) {
+  for (const point of [nodes.terraceFoot, nodes.south, landmarks.pool]) {
     const [x, z] = world(point)
     assert.ok(Math.abs(sample(x, z)) < 0.001)
   }
+})
+
+test('the road descends from the patio toward Santorini without a break at the cottage', () => {
+  const lane = ['forecourtWest', 'laneJunction', 'restTurn', 'gardenLane', 'westPool', 'gardenCurve']
+  let last = terraceHeight
+  for (let i = 1; i < lane.length; i++) {
+    for (let j = 0; j <= 24; j++) {
+      const p = world(between(nodes[lane[i - 1]], nodes[lane[i]], j / 24))
+      const height = sample(...p)
+      assert.ok(Math.abs(height - groundHeight(...p)) < 0.04)
+      assert.ok(height <= last + 0.001 && last - height < 0.2)
+      last = height
+    }
+  }
+  assert.ok(last < 0.001)
 })

@@ -95,7 +95,7 @@ export function Dock({ page, go, unread }: Navigation & { unread?: boolean }) {
       ? 'home'
       : page === 'meals'
         ? 'events'
-        : ['help', 'buggy', 'medical', 'room', 'directory'].includes(page)
+        : ['help', 'buggy', 'medical', 'room'].includes(page)
           ? 'stay'
           : page
   const index = tabs.findIndex(([id]) => id === selected)

@@ -4,6 +4,9 @@ import { revealResults } from './scroll'
 import type { AdminSnapshot, Send } from './model'
 
 export type DeskProps = { data: AdminSnapshot; busy: boolean; send: Send }
+export function limitedDesk(team: AdminSnapshot['team']) {
+  return team === 'delivery' || team === 'eventOwner'
+}
 export function textField(fields: FormData, key: string) {
   return String(fields.get(key) ?? '').trim()
 }

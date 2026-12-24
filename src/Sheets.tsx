@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   BookmarkSimple,
   ForkKnife,
@@ -20,6 +20,7 @@ export function Sheet({
   close,
   toast,
   cover,
+  fromPoster,
   wedding,
 }: {
   title: string
@@ -27,7 +28,8 @@ export function Sheet({
   close: () => void
   toast: ReactNode
   cover?: string
-  wedding?: { reminders: ReactNode; sections: ReactNode }
+  fromPoster?: boolean
+  wedding?: { reminders: ReactNode; sections: ReactNode; tone?: string }
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const y = useRef<number | null>(null)
@@ -52,7 +54,9 @@ export function Sheet({
     <dialog
       ref={ref}
       open={wedding ? true : undefined}
-      className={wedding ? 'planner tab-panel' : undefined}
+      className={wedding ? 'planner tab-panel' : fromPoster ? 'poster-dialog' : undefined}
+      data-showcase={!!wedding?.tone || undefined}
+      style={wedding?.tone ? { '--showcase': wedding.tone } as CSSProperties : undefined}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
@@ -126,12 +130,11 @@ const aliases: Record<string, string> = {
   imperial: 'banquet wedding hall',
   games: 'kids play zone games zone',
   lawn: 'aravalli lawns entrance aravali lawns entrance aravali garden',
-  garden: 'santorini gardens gazebo',
+  garden: 'santorini gardens fountain',
   amphitheatre: 'amphitheater outdoor seating',
-  kids: 'playground',
   amangiri: 'upper amangiri garden cottage upper garden amangiri bagh',
   butterfly: 'butterfly gardens',
-  necklace: 'necklace gardens gazebo outer road lawn',
+  necklace: 'necklace gardens circular lawn poolside cottages',
   radda: 'aradda club',
   pool: 'poolside',
   amritam: 'amritam restaurant first floor',
@@ -161,6 +164,8 @@ const nearbyView: Record<string, string> = {
   tanatan: 'reception-side',
   radda: 'reception-night',
   amritam: 'entrance',
+  lawn: 'lawn',
+  garden: 'fountain',
   majestic: 'hall-front',
   emerald: 'wing',
   pearl: 'reception-night',

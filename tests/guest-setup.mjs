@@ -182,6 +182,10 @@ try {
 
     const guest = await open('#stay', { geo: 'denied', installed: true })
     await guest.login()
+    const permissions = guest.page.locator('summary').filter({ hasText: 'App permissions' })
+    await permissions.waitFor()
+    assert.equal(await guest.card.isVisible(), false)
+    await permissions.tap()
     await guest.card.getByText(/Get wedding updates on this phone/).waitFor()
     assert.doesNotMatch(await guest.card.innerText(), /\btest\b|sound check/i)
     await guest.tap('Allow both')

@@ -84,9 +84,9 @@ add(
   'Gardens',
   landmarkIcons.lawn,
   'lawn',
-  'lawn',
+  'aravali',
   'Central gardens',
-  'The large green lawn between the reception block and the cottages hosts open-air weddings and evening gatherings.',
+  'Enter from the parking side, between Reception and Imperial Hall, opposite Imperial Hall or by the steps near Tamara Spa.',
   0,
 )
 add(
@@ -152,7 +152,7 @@ add(
   'spa',
   'spa',
   'Poolside pavilion',
-  'Look for the curved pavilion between the cottages and Room Block A. The spa entrance faces the pool deck.',
+  'From the pool deck, look for the curved red canopy between the cottages and Room Block A.',
   1,
 )
 add(
@@ -161,9 +161,9 @@ add(
   'Gardens',
   landmarkIcons.garden,
   'fountain',
-  'fountain',
+  'santorini',
   'South gardens',
-  'The garden and amphitheatre are beyond the pool, opposite Room Block B. Look for the circular fountain.',
+  'South of the infinity pool, opposite Room Block B. Look for the stone circle beside the amphitheatre.',
   1,
 )
 add(
@@ -329,18 +329,8 @@ add(
   Flower,
   'necklace',
   'necklace',
-  'By the gazebo · Outer road',
-  'Look for the octagonal gazebo beside the outer road. Necklace Garden is the lawn between the gazebo and the road.',
-)
-add(
-  'kids',
-  'Kids Play Area',
-  'Leisure',
-  GameController,
-  'kids',
-  'kids',
-  'Outside the lobby',
-  'Follow the drive around reception towards Aravali Lawn. The play area is on the grass beside the lobby terrace.',
+  'Poolside cottage walk',
+  'Follow the cottage walk beside the infinity pool. Three short steps lead down to the circular lawn.',
 )
 add(
   'amphitheatre',
@@ -350,7 +340,7 @@ add(
   'amphitheatre',
   'amphitheatre',
   'Santorini Garden',
-  'The curved tiers face the fountain. Follow the outer garden path to reach the seating.',
+  'The pale curved seating is on the west side of Santorini Garden, facing the stone circle.',
 )
 add(
   'fitness',

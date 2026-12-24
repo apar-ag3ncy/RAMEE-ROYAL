@@ -135,13 +135,53 @@ export const ResortMap = forwardRef<MapControls, MapProps>(function ResortMap(pr
         style={{ display: props.track ? '' : 'none' }}
       >
         <defs>
-          <path id="ground-route" />
+          <mask
+            id="route-window"
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width="100%"
+            height="100%"
+            stroke="none"
+          >
+            <rect width="100%" height="100%" fill="white" />
+            <ellipse fill="black" rx=".5" ry=".385" transform="scale(0)" />
+          </mask>
         </defs>
-        <use href="#ground-route" stroke="#153258e0" strokeWidth="8" />
-        <use href="#ground-route" stroke="#fff" strokeWidth="4" />
-        <circle r="6" fill="#153258" stroke="#fff" strokeWidth="3" />
-        <circle r="6" fill="#fff" stroke="#153258" strokeWidth="2" />
+        <g mask="url(#route-window)">
+          <path id="ground-route" />
+          <path className="route-solid" />
+          <path className="route-ahead" />
+          <circle r="5" fill="#333b3b" stroke="white" strokeWidth="2.5" />
+        </g>
+        <circle r="6" fill="white" stroke="#ffffff70" strokeWidth="4" />
       </svg>
+      <div className="route-guide" aria-hidden>
+        <svg className="route-ring" viewBox="0 0 280 214">
+          <ellipse
+            cx="140"
+            cy="107"
+            rx="139"
+            ry="106"
+            fill="none"
+            stroke="white"
+            vectorEffect="non-scaling-stroke"
+            strokeDasharray="6.24 6.24"
+          />
+        </svg>
+        <div className="route-glass" />
+        <svg className="route-arrow" viewBox="-22 -22 44 44">
+          <path
+            fill="white"
+            fillRule="evenodd"
+            d="
+            M-10.7 -7.5 Q-13.6 -15.7 -4.6 -12.6 L18.4 -3.3
+            Q24 .1 18.4 3.4 L-2.3 11.9 Q-10.3 14.2 -7.5 5.6
+            L-5.2 0 Z M.6 -1.4 Q-2.1 -1.4 -.8 1.3 L9.6 1.3
+            Q12.8 0 9.6 -1.2 Z"
+          />
+        </svg>
+      </div>
       {places.map((p) => {
         const focused = props.active?.id === p.id
         const room = focused && props.roomPin

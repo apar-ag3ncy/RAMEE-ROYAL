@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { guestMobile } from '../src/service/guestPassword.mjs'
 import { requireValue } from './validation.mjs'
@@ -14,9 +14,27 @@ function checkLimits(attempts, ipHash) {
   }
 }
 
-// Only a phone already on the active guest list can enrol. The first sign-in
-// establishes a password, but does not establish ownership of the phone.
-// Private guest details still require the existing per-device approval.
+// This number is a username, not proof of phone ownership. Only staff can
+// supply a guest's name and room. The first sign-in creates neither.
+async function createGuest(tx, mobile, ipHash, now) {
+  // Bound new accounts separately from bad passwords. Allow a full wedding
+  // group on the same Wi-Fi without locking out returning guests.
+  const rateKey = 'signup:' + ipHash
+  const result = await tx.execute({
+    sql: `INSERT INTO attempts(ipHash, failures, expires) VALUES (?, 1, ?)
+      ON CONFLICT(ipHash) DO UPDATE SET failures=failures+1 WHERE failures<360`,
+    args: [rateKey, now + 300_000],
+  })
+  requireValue(result.rowsAffected, 'Too many new sign-ins. Please try again in five minutes.', 429)
+  const id = randomUUID()
+  await tx.batch([
+    { sql: "INSERT INTO guests(id,name,room) VALUES(?,'','')", args: [id] },
+    { sql: "INSERT INTO stays(guestId,mobile,profile) VALUES(?,?,'{}')", args: [id, mobile] },
+    'UPDATE serviceFeed SET revision=revision+1 WHERE id=1',
+  ])
+  return id
+}
+
 export async function guestLogin(store, data, ipHash, token, previous) {
   const mobile = guestMobile(data.mobile)
   const { password } = data
@@ -30,8 +48,8 @@ export async function guestLogin(store, data, ipHash, token, previous) {
     args: [ipHash, account, Date.now()],
   })
   const lookup = {
-    sql: `SELECT g.id,p.salt,p.verifier FROM stays s JOIN guests g ON g.id=s.guestId
-      LEFT JOIN guestLogins p ON p.guestId=g.id WHERE s.mobile=? AND g.active=1`,
+    sql: `SELECT g.id,g.active,p.salt,p.verifier FROM stays s JOIN guests g ON g.id=s.guestId
+      LEFT JOIN guestLogins p ON p.guestId=g.id WHERE s.mobile=?`,
     args: [mobile],
   }
   const [attempts, result] = await store.db.batch([limits(), lookup], 'read')
@@ -54,16 +72,19 @@ export async function guestLogin(store, data, ipHash, token, previous) {
     // A simultaneous first login, change of phone or desk reset must never
     // overwrite the winner, even when a conditional database write is retried.
     const record = current.rows[0]
-    if (guest && record?.id === guest.id && record.salt === guest.salt &&
-        record.verifier === guest.verifier && (guest.verifier === null || matches)) {
-      if (guest.verifier === null) {
+    const unchanged = guest?.active && record?.active && record.id === guest.id &&
+      record.salt === guest.salt && record.verifier === guest.verifier
+    // Include inactive rows in both reads so a revoked number stays blocked.
+    if ((!guest && !record) || (unchanged && (guest.verifier === null || matches))) {
+      const id = record?.id ?? await createGuest(tx, mobile, ipHash, now)
+      if (!record?.verifier) {
         await tx.execute({
           sql: 'INSERT INTO guestLogins(guestId,salt,verifier) VALUES(?,?,?)',
-          args: [guest.id, salt, key.toString('base64url')],
+          args: [id, salt, key.toString('base64url')],
         })
       }
       await tx.execute({ sql: 'DELETE FROM attempts WHERE ipHash=?', args: [account] })
-      return store.startSession(tx, token, previous, guest.id, undefined, { named: false })
+      return store.startSession(tx, token, previous, id, undefined, { named: false })
     }
 
     await tx.batch([ipHash, account].map(hash => ({

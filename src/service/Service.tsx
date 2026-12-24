@@ -32,9 +32,12 @@ class RequestError extends Error {
   }
 }
 
+const isGuestImport = (command?: Command) =>
+  command?.action === 'importGuests' || command?.action === 'importRooms'
+
 async function request(signal: AbortSignal, tag: string, command?: Command, actor?: string) {
   const upload = command?.action === 'saveProduct' && command.image
-  const endpoint = upload ? '/api/service?image=1' : command?.action === 'importGuests'
+  const endpoint = upload ? '/api/service?image=1' : isGuestImport(command)
     ? '/api/service?guests=1' : '/api/service'
   const response = await fetch(endpoint, {
     cache: 'no-store',
@@ -97,7 +100,7 @@ export function useService() {
       const controller = new AbortController()
       active.current = controller
       const uploading = command?.action === 'saveProduct' && command.image
-      const timeout = setTimeout(() => controller.abort(), uploading || command?.action === 'importGuests' ? 45000 : 15000)
+      const timeout = setTimeout(() => controller.abort(), uploading || isGuestImport(command) ? 45000 : 15000)
       if (command) {
         revision.current = ''
         writing.current = true
@@ -253,7 +256,7 @@ function Login({
         <h3>{staff ? 'Staff sign-in' : 'Guest sign-in'}</h3>
         {!staff && (
           <>
-            <p className="rs-login-hint">First time? Choose a password now and use it again next time.</p>
+            <p className="rs-login-hint">New here? Choose a password to create your account. Use it again next time.</p>
             <label htmlFor="rs-mobile">Mobile number <span aria-hidden="true">User ID</span></label>
             <input
               id="rs-mobile"
@@ -267,7 +270,7 @@ function Login({
               autoFocus
               readOnly={busy}
               maxLength={32}
-              placeholder="Registered mobile number"
+              placeholder="Your mobile number"
               aria-invalid={issue === 'mobile'}
               aria-describedby={issue === 'mobile' ? 'rs-mobile-help' : undefined}
             />
@@ -327,13 +330,32 @@ function Login({
   )
 }
 
+export function SoundCheck({ session }: { session: Session }) {
+  const { orderAlerts, sync, busy } = session
+  return (
+    <section className="delivery-check" aria-labelledby="delivery-heading">
+      <div>
+        <ServiceBell size={36} aria-hidden />
+        <h2 id="delivery-heading">Listen for new orders</h2>
+        <p>{orderAlerts.sound === 'unavailable'
+          ? 'This browser could not start audio. Try again or use a browser with sound support.'
+          : 'Delivery requires order sounds. Turn up your device volume and tap below to hear the chime.'}</p>
+        <button className="primary" onClick={() => orderAlerts.prepare(true)}>Enable order sound</button>
+        <button disabled={busy} onClick={() => sync({ action: 'logout' })}>Sign out</button>
+      </div>
+    </section>
+  )
+}
+
 export default function Service({
+  onExplore,
   close,
   session,
   mart,
   wrongRoom,
   label,
 }: {
+  onExplore?: () => void
   close: () => void
   session: Session
   mart: boolean
@@ -382,9 +404,11 @@ export default function Service({
               Sign out
             </button>
           )}
-          <button className="round" aria-label="Close" disabled={busy} onClick={close}>
-            <X aria-hidden />
-          </button>
+          {(!staff || data.team !== 'delivery') && (
+            <button className="round" aria-label="Close" disabled={busy} onClick={close}>
+              <X aria-hidden />
+            </button>
+          )}
         </header>
       )}
       {error && (
@@ -438,7 +462,9 @@ export default function Service({
           />
         </Suspense>
       )}
-      {staff && (
+      {staff && data.team === 'delivery' && session.orderAlerts.sound !== 'on' ? (
+        <SoundCheck session={session} />
+      ) : staff && (
         <Suspense
           fallback={
             <div className="rs-empty" role="status">
@@ -446,7 +472,7 @@ export default function Service({
             </div>
           }
         >
-          <Admin data={data} busy={busy} send={sync} alerts={session.orderAlerts} />
+          <Admin onExplore={onExplore} data={data} busy={busy} send={sync} alerts={session.orderAlerts} />
         </Suspense>
       )}
     </dialog>
