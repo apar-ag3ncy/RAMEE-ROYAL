@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { grid, inside, landmarks, position, nodes, route, distance } from '../src/geo.ts'
 import { passageEast, passageWest } from '../src/flight/passagePlan.ts'
+import { seatingTiers } from '../src/flight/amphitheatre.ts'
 import { gardenLevel, groundHeight, roomFountains, terraceHeight, world } from '../src/flight/registration.ts'
 
 test('supplied pin and landmarks stay on the same north-up grid', () => {
@@ -160,6 +161,7 @@ test('the two Block B exits lead around opposite sides of the fountain to the sa
 })
 
 test('Santorini and the crescent share the clearing south of the pool', () => {
+  const seating = seatingTiers()[0]
   assert.ok(landmarks.amphitheatre[0] < landmarks.fountain[0])
   assert.ok(landmarks.fountain[1] > landmarks.pool[1])
   assert.ok(distance(nodes.santorini, landmarks.fountain) < 25)
@@ -167,8 +169,8 @@ test('Santorini and the crescent share the clearing south of the pool', () => {
     for (const stop of ['santorini', 'amphitheatre']) {
       checkWalk(start, stop, (point) => {
         assert.ok(distance(point, landmarks.fountain) > 17)
-        for (const seat of [[492, 1306], [472, 1336], [483, 1354], [503, 1365]])
-          assert.ok(distance(point, seat) > 7)
+        for (const seat of seating)
+          assert.ok(distance(point, seat) > 4, 'Keep the walk over a metre clear of the seating')
       })
     }
   }

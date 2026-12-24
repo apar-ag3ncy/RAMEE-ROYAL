@@ -12,6 +12,8 @@ mkdirSync(dir, { recursive: true })
 const views = {
   southPlan: [540,1220,0,0,89.9,142],
   santorini: [516,1328,1,0,85,52],
+  amphitheatrePlan: [495,1332.3,0,8.1,89.9,23.68],
+  amphitheatreSeats: [486,1336,0.6,86,32,22],
   woods: [477,1240,3,-74,54,93],
   terraceJunction: [391,1157,4,0,81,74],
   woodlandDrive: [398,1164,3.5,-145,35,60],

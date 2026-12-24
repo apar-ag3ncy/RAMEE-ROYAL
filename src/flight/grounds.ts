@@ -8,6 +8,7 @@ import { spaCanopy, spaGarden, spaRoof, spaWater } from './pavilion'
 import { gardenHeight, roomFountains, terrace as cottageTerrace, terraceFront } from './registration'
 import { resortTerrain } from './terrain'
 import { lawnSteps } from './lawnSteps'
+import { seatingTiers } from './amphitheatre'
 import { landmarks, meterPerPixel as m, nodes, walkingEdges } from '../geo'
 import { islands, strips } from '../parking'
 import * as THREE from 'three'
@@ -837,26 +838,16 @@ export function makeGrounds(
   group.add(gardenFountain())
   glow(fx, fy, 31, '#e9d7be')
 
-  // Offset the five pale terraces along the west side of the clearing.
-  // Each row shares its curved boundary with the next, including both ends.
-  const seating = new THREE.CatmullRomCurve3(
-    [[492, 1306], [479, 1320], [472, 1335], [474, 1346], [486, 1357], [503, 1365]]
-      .map(([x, y]) => new THREE.Vector3(x, y, 0)),
-  ).getSpacedPoints(36)
-  const shadowLine = new Path2D()
-  for (const p of seating) shadowLine.lineTo(p.x, p.y)
-  line(c, shadowLine, 19, '#18202738')
-  line(c, shadowLine, 14, '#19212255')
-  const arc = (offset: number) => seating.map((p, i) => {
-    const prev = seating[Math.max(0, i - 1)]
-    const next = seating[Math.min(seating.length - 1, i + 1)]
-    const tangent = next.clone().sub(prev).normalize()
-    return new THREE.Vector2(X(p.x - offset * tangent.y), -Z(p.y + offset * tangent.x))
-  })
+  // Use the actual outline for the contact shadow and tree clearance.
+  const seating = seatingTiers()
+  const footprint = new Path2D()
+  for (const p of seating[0]) footprint.lineTo(...p)
+  footprint.closePath()
+  line(c, footprint, 4, '#18202729')
+  line(c, footprint, 1.4, '#19212255')
   const limestone = new THREE.MeshLambertMaterial({ color: '#dccfb2' })
-  const back = arc(2.5 * 2.55).reverse()
-  for (let row = 0; row < 5; row++) {
-    const shape = new THREE.Shape([...arc((row - 2.5) * 2.55), ...back])
+  for (const [row, outline] of seating.entries()) {
+    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))
     const tier = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, {
       depth: 0.25, bevelEnabled: false,
     }), limestone)
@@ -1895,15 +1886,17 @@ export function makeGrounds(
     for (let u = 412; u <= 537; u += 10) {
       const x = u + between(-4, 4), y = v + between(-4, 4)
       if (!clearance.isPointInPath(woodland, x, y) || !clearOfWalk(x, y, 8)) continue
-      clearance.lineWidth = 25
-      if (clearance.isPointInStroke(shadowLine, x, y)) continue
+      clearance.lineWidth = 12
+      if (clearance.isPointInPath(footprint, x, y) || clearance.isPointInStroke(footprint, x, y)) continue
       clearance.lineWidth = 15
       const fringe = clearance.isPointInStroke(woodland, x, y)
       tree(x, y, fringe ? between(2.8, 4.3) : between(3.8, 7.2))
       bush(x + between(-4, 4), y + between(-4, 4), between(1.9, 3.6), 1.1, pick(green))
     }
   }
-  // Scrub at the property edge follows the outer bend, without formal beds.
+  // Keep perimeter planting at its original positions, independent of the
+  // number of trees that fit behind the amphitheatre.
+  s = 1686324556
   along(plantedEdge(gardenWall, 9), 9, (x, y) => {
     const u = x + between(-3, 3), v = y + between(-4, 4)
     if (!clearOfWalk(u, v, 13)) return
